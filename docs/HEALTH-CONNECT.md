@@ -1,0 +1,8 @@
+# Android Health Connect — phase 2
+Browser cannot directly read device Health Connect. Proposed thin Kotlin companion (native permission/sync screens, shared Django UI where appropriate) using Android Health Connect SDK and authenticated versioned API. No assumption that Zepp/Helio exposes all metrics. Verify Android versions, SDK availability, permissions and actual source coverage on Samsung before implementation.
+## Scope
+Optional read: sleep sessions, resting heart rate, HRV, steps, weight, exercise sessions and supported heart-rate data. Optional write: completed Project12 exercise sessions/duration; only supported types, separate consent. Avoid duplicating existing workouts; preserve source and record IDs, units, timestamps, timezone, revisions and deletions. Incremental sync with change tokens where supported, idempotent upserts, bounded retries, manual sync first; background sync only with permission and platform support. Never infer missing measurements as zero.
+## Privacy
+Granular opt-in, explain purpose, revoke/disconnect, delete imported data, encrypted transport/storage controls, minimal retention, no ads or sale, no secrets in WebView URLs, secure token storage. Verify Play health permissions/declarations and distribution requirements before release. User can use site without companion. Trends support reflection, not diagnosis or automatic training clearance.
+## Acceptance
+Test permission denied/revoked, partial data, duplicate sources, offline retry, edits/deletions, account isolation and export. Phase 1 only reserves clean API/model boundaries; no native work blocking launch.
