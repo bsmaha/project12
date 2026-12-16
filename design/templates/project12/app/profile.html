@@ -1,4 +1,4 @@
-{% extends "project12/base.html" %}
+{% extends "project12/base.html" %}{% load static %}
 {# settings_groups: [{title, rows: [{label, value, url, danger?}]}]. Each row opens its own small edit page. #}
 {% block title %}Profile · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
@@ -17,3 +17,4 @@
   {% include "project12/includes/_tabbar.html" with active="profile" %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

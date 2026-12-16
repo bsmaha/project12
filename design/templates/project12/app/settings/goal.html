@@ -1,0 +1,8 @@
+{% extends "project12/app/settings/_base.html" %}
+{% block title %}Pull-up goal · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Pull-up goal</h1>
+<p class="p12-lede">Your number, your pace. Changing it doesn't change past results.</p>
+{% include "project12/includes/_stepper.html" with name="goal_pullups" value=form.goal_pullups.value label="strict pull-ups" %}
+<label class="p12-field">Check-in date (optional)<input type="date" name="target_date" value="{{ form.target_date.value|date:'Y-m-d'|default:'' }}"><span class="p12-help">A reminder to check in, never a deadline.</span></label>
+{% endblock %}

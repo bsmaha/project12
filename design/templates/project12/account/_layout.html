@@ -1,0 +1,8 @@
+{% extends "project12/base.html" %}
+{% comment %}Shared narrow layout for sign-up, sign-in, reset and verify. Child templates fill "account".{% endcomment %}
+{% block body %}
+<main class="p12-screen" style="padding:24px 16px;gap:22px">
+  <a class="p12-brand" href="{% url 'home' %}" style="min-height:48px">{% include "project12/includes/_brand_mark.html" %}Project12</a>
+  {% block account %}{% endblock %}
+</main>
+{% endblock %}

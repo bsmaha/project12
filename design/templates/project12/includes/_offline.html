@@ -5,7 +5,7 @@
   <span style="display:grid;gap:2px"><strong data-p12-offline-title>You're offline</strong>
     <span style="font-size:.9375rem;color:#E6E3DC">Keep logging. <span data-p12-pending-count>0</span> set(s) are kept on this phone and will save when you're back online. Don't close this page.</span></span>
 </div>
-<section class="p12-panel p12-panel--outline" data-p12-recover hidden aria-live="polite">
+<section class="p12-panel p12-panel--outline" data-p12-recover hidden aria-live="polite">{% csrf_token %}
   <strong style="font-size:1.1875rem">Not saved before you left</strong>
   <ul data-p12-recover-list style="margin:0;padding-left:20px"></ul>
   <div class="p12-actionbar__row">

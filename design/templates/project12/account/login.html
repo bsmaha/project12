@@ -1,0 +1,15 @@
+{% extends "project12/account/_layout.html" %}
+{% block title %}Sign in · Project12{% endblock %}
+{% block account %}
+<h1 class="p12-h1">Welcome back</h1>
+<form method="post" novalidate style="display:grid;gap:16px">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+  {% if form.errors %}<div class="p12-alert" role="alert"><span>That email and password don't match. Try again or reset your password.</span></div>{% endif %}
+  <label class="p12-field">Email<input type="email" name="username" autocomplete="email" inputmode="email" value="{{ form.username.value|default:'' }}" required></label>
+  <label class="p12-field">Password<input type="password" name="password" autocomplete="current-password" required></label>
+  <label style="display:flex;align-items:center;gap:12px;min-height:48px"><input type="checkbox" name="remember" checked style="width:24px;height:24px;accent-color:var(--p12-blue)">Keep me signed in on this phone</label>
+  <button class="p12-btn p12-btn--primary">Sign in</button>
+</form>
+<a href="{% url 'password_reset' %}" style="font-weight:700;min-height:44px;display:inline-flex;align-items:center">Forgot your password?</a>
+<p style="margin-top:auto;text-align:center">New here? <a href="{% url 'signup' %}" style="font-weight:700">Create an account</a></p>
+{% endblock %}

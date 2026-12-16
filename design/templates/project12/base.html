@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{% static 'project12/css/app.css' %}">
 {% block head %}{% endblock %}
 </head>
-<body class="p12 {% block body_class %}{% endblock %}">
+<body class="p12 {% block body_class %}{% endblock %}"{% if request.user.is_authenticated %} data-p12-user="{{ request.user.pk }}"{% endif %}>
 {% block body %}{% endblock %}
 {% block scripts %}{% endblock %}
 </body>

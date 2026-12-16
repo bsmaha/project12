@@ -1,0 +1,9 @@
+{% extends "project12/app/settings/_base.html" %}
+{% comment %}One email on training days, opt-in, at most one a day, never on rest days. time_choices: [(value, label)].{% endcomment %}
+{% block title %}Reminders · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Reminders</h1>
+<p class="p12-lede">One email on training days. Off by default, never more than one a day.</p>
+<label class="p12-option"><input type="checkbox" name="email_enabled" {% if form.email_enabled.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Email reminder</span><span class="p12-option__note">Sent to {{ user.email }} · {{ user.profile.timezone }}</span></span></label>
+<label class="p12-field">Time<select name="send_time">{% for v, l in time_choices %}<option value="{{ v }}"{% if v == form.send_time.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+{% endblock %}

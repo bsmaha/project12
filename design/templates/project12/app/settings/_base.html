@@ -1,0 +1,18 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}One small form per setting. Children fill "fields"; set save_label / danger in context or blocks.
+Saving changes only future, unstarted sessions; the view says so in a message on Profile.{% endcomment %}
+{% block body %}
+<form class="p12-screen" method="post">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'profile' as u %}{% include "project12/includes/_back.html" with href=u label="Profile" %}</header>
+  <main class="p12-screen__body">
+    {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+    {% block fields %}{% endblock %}
+  </main>
+  <div class="p12-actionbar">
+    {% block submit %}<button class="p12-btn p12-btn--primary">Save</button>{% endblock %}
+    <a href="{% url 'profile' %}" style="text-align:center;font-weight:700;min-height:48px;display:flex;align-items:center;justify-content:center">Cancel</a>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

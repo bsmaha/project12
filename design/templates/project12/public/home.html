@@ -31,11 +31,14 @@
 </div></section>
 
 <section><div class="p12-wrap p12-section">
-  <h2 style="margin:0;font-size:2.5rem">How it works</h2>
-  <ol class="p12-grid-3">
-    <li class="p12-tile"><span class="p12-mono" style="color:var(--p12-blue);font-weight:700">01</span><h3 style="margin:0">Start where you are</h3><p class="p12-lede">Tell us your pull-up count today (zero is fine), the time you have and the equipment nearby.</p></li>
-    <li class="p12-tile"><span class="p12-mono" style="color:var(--p12-blue);font-weight:700">02</span><h3 style="margin:0">Train, log what you did</h3><p class="p12-lede">One tap logs a set. Got 5 of 6? Log 5. Partial days count; nothing gets marked done that wasn't.</p></li>
-    <li class="p12-tile"><span class="p12-mono" style="color:var(--p12-blue);font-weight:700">03</span><h3 style="margin:0">Rest and adjust</h3><p class="p12-lede">Can't train today? Postpone, skip or do a shorter version. Recovery days stay where they belong.</p></li>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">How it works</h2><span style="color:var(--p12-muted)">Screens from the app, with sample data</span></div>
+  <ol class="p12-shots">
+    <li><img src="{% static 'project12/img/app-today.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Today screen: four exercises, about 15 minutes, a Start workout button and Can't train today">
+      <div><h3><span class="p12-mono">01</span>Today's workout</h3><p class="p12-lede">Know exactly what to do: a short list, about 15 minutes. Can't train today? Move it in two taps.</p></div></li>
+    <li><img src="{% static 'project12/img/app-workout.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Workout screen during rest: demo video button, set 1 done 8, set 2 partial 6 of 8, a 0:51 rest timer and Start set 3">
+      <div><h3><span class="p12-mono">02</span>Active exercise</h3><p class="p12-lede">Demo video, reps and rest timer on one screen. One tap logs a set; got 6 of 8? Log 6.</p></div></li>
+    <li><img src="{% static 'project12/img/app-progress.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Progress screen: 3 of 12 strict pull-ups, 41 sessions, and a test chart rising from 0 to 3">
+      <div><h3><span class="p12-mono">03</span>Progress</h3><p class="p12-lede">See your improvements over time. Partial days count too.</p></div></li>
   </ol>
 </div></section>
 

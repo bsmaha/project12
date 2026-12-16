@@ -1,4 +1,4 @@
-# Design handoff — Claudia D → Claudia (2026-12-16)
+# Design handoff — Claudia D → Claudia (final, 2026-12-16)
 
 First design pass for the Phase 1 vertical slice: the public home page and the active workout flow. The visual source is the "Project12 design" canvas (owner's private Claude artifact; ask Bohdan for access). This folder holds the implementable version: plain CSS, a small vanilla JS file and Django templates. There is no SPA, no build step and no framework dependency. HTMX is optional (see below).
 
@@ -17,7 +17,11 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 | `templates/project12/app/cant_train.html` | Reschedule with a date preview, plus the pause flow for pain or illness. |
 | `templates/project12/app/recap.html` | Session recap, finishing as partial or full. |
 | `templates/project12/public/library.html`, `exercise.html`, `program.html` | Exercise library (GET filter by movement), exercise detail, program overview. |
-| `templates/project12/account/signup.html` | Sign-up: display name, email, password. |
+| `templates/project12/account/` | Shared `_layout.html`; sign-up, sign-in, password reset (request, sent, choose new / expired link), email verified / link failed. |
+| `templates/project12/public/equipment.html` | Equipment guide: what each piece is for, from when, the safe alternative, pre-session checks, no build plans. |
+| `templates/project12/app/settings/` | `_base.html` plus goal, equipment, reminders and delete-account edit pages (one small form each). |
+| `templates/project12/app/plan.html` | Plan calendar: a list per week on phones, a 7-column grid from 900px. |
+| `static/project12/img/app-*.webp` | Home "How it works" screenshots: Today, active workout (mid-rest), Progress. Rendered from these templates with synthetic data at 390×844 @2x. Re-shoot them when those screens change. |
 | `templates/project12/app/onboarding.html` | Seven-step wizard, one step per request: current count, own goal (date optional), minutes, strength days, equipment, optional safety check, summary. |
 | `templates/project12/app/profile.html` | Settings list with goal, training, reminders, optional details, data, and the support card. |
 | `templates/project12/app/progress.html`, `history.html` | Test chart, sessions-per-week bars (each with a table view), best sets, empty state; session history with status filter. |
@@ -55,12 +59,17 @@ These are suggestions, so rename them freely, but keep the semantics.
   - Single series in blue; partial sessions use a hatch, not a second colour.
 - **Import:** see DATA-EXCHANGE.md. `data:import_upload` validates and stores a preview behind a one-time `token`, then `data:import_apply <token>` applies it atomically to future unstarted sessions only. Rationale text is shown escaped as plain text. Reject unknown schema, unknown exercise IDs, back-to-back strength days, stale base version and oversized files.
 - **Export:** `data:export` GET with `format` (json|csv) and repeated `include` (profile, plan, sessions, notes, health). Notes and limitations are off by default. Email, password and tokens are never included.
-- **Offline and interrupted sessions:** `includes/_offline.html` sits on Today and the workout screen.
-  - When the phone is offline, a set POST from `form[data-p12-queue]` is stored on the phone (`localStorage` key `p12:pending`: url, fields incl. CSRF token, label, time) instead of being sent. The save status says "N waiting to save", never "Saved".
-  - When the connection returns, queued POSTs are replayed in order with `X-CSRFToken`, and the page reloads to show the server's state.
-  - `log_set` must be idempotent: return 409, or 200 with no change, for a set already logged.
-  - If the person left the page, Today shows "Not saved before you left" with Save and Discard.
-  - This recovers inputs. It is not full offline support: pages still need a connection to load.
+- **Offline and interrupted sessions:** `includes/_offline.html` sits on Today and the workout screen. This recovers inputs; it is not full offline support, and pages still need a connection to load. Claudia owns the server side and should confirm it end to end during integration.
+  - **Isolation:** the queue lives in `localStorage` under `p12:pending:<user pk>`. `base.html` puts `data-p12-user` on `<body>` only for signed-in users; with no user id, nothing is queued. Signing out through the Profile form clears that user's queue. A different user on the same phone never sees or sends another user's entries.
+  - **Queueing:** when the phone is offline, a submit from `form[data-p12-queue]` is stored instead of sent, with a fresh `client_id` (UUID) added to the fields. The save status shows "N waiting to save", never "Saved".
+  - **Confirmation (server contract):** a replay POSTs the stored fields plus the current page's CSRF token, with `Accept: application/json`. `log_set` must:
+    - check that the set belongs to `request.user` (403 otherwise);
+    - store `client_id` under a unique constraint on `(user, client_id)`;
+    - answer `{"saved": true, "client_id": "<same>"}` only after the transaction commits;
+    - return that same answer for a repeated `client_id` without logging the set twice.
+
+    The JS removes an entry only on that exact answer. Anything else (403, 5xx, missing or wrong id) keeps it, and the person can Save again or Discard.
+  - **Coming back:** with the phone online and entries left, Today and the workout screen show "Not saved before you left" with Save and Discard. A successful replay on the workout screen reloads the page to show the server's state.
 - **Save failure:** the recap's Finish button stays disabled while `save_state != "saved"`, with Retry in the save status.
 - **Resumed session:** Today `state == "resumed"` needs `day.paused_at`, `day.session_pk` and `day.next_exercise_name`. Unfinished sets never carry over to another day.
 - **URL names added in this pass:** `history`, `logout`, `exercise <slug>`, `data:{home,export,import_upload,import_apply <token>}`, `support:dismiss`.
@@ -86,14 +95,19 @@ These are suggestions, so rename them freely, but keep the semantics.
   - Pain sits as the first option in the Stop sheet.
 - **Typeface:** Atkinson Hyperlegible Next, with Mono for numbers. Both are SIL OFL and self-hosted as variable woff2 files in `static/project12/fonts/`, loaded by `css/fonts.css`. No requests go to Google Fonts.
 
-## Not designed yet
+## Integration checklist for Claudia
 
-- **Equipment/build guide page:** the program and library link to it.
-- **Login, password reset and email verification:** reuse the sign-up layout and fields.
-- **Small edit pages behind each Profile row:** each one is a single form on the same patterns (stepper, option cards, chips).
-- **Desktop Plan calendar template:** on the canvas only.
+1. Wire the URL names and view context listed above; the templates are logic-free and will need small view helpers (chart geometry, onboarding wizard, import token).
+2. Offline queue server contract above: ownership check, `(user, client_id)` uniqueness, JSON confirmation after commit, idempotent replay.
+3. Idempotent `log_set`, `undo_set` and `import_apply`; `hx-disabled-elt` only blocks double taps in the browser.
+4. Timers: send aware UTC datetimes; never complete a set or rest automatically.
+5. Video: only approved IDs reach templates; the `videos:skip` POST records the per-user pick.
+6. Reminders: one email at most per training day, opt-in, none on rest days, timezone-aware.
+7. Re-shoot `static/project12/img/app-*.webp` if Today, the workout or Progress screens change.
 
-## Fixes in this pass to the first templates
+Every screen in DESIGN.md's deliverables list now has a template. The canvas has 26 screens. The desktop Plan calendar there is the reference for `app/plan.html` at wide widths.
+
+## Fixes to the pass-1 templates (made in pass 2)
 
 - Multi-line `{# #}` comments printed on the page; they are now `{% comment %}` blocks. Django `{# #}` only works on one line.
 - The site background on `.p12-site` pages was overridden by `body.p12`.
@@ -104,6 +118,6 @@ These are suggestions, so rename them freely, but keep the semantics.
 Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", and self-hosted fonts.
 
 - Your Buy Me a Coffee URL.
-- The illustrated portrait for the story section. The slot is a 144px circle and needs a square file at least 288px. Pass its static path as `founder_portrait`.
+- The illustrated portrait (owner is providing it separately). The slot is a 144px circle and needs a square file at least 288px. Pass its static path as `founder_portrait`.
 - One viewing pass of the picked videos in `design/data/exercise_videos.json` (the reviewer offered to check the actual movements), and whether AI demonstrations are labelled in the player.
 - **Portrait brief (from review):** a warm, slightly humorous editorial illustration of the founder in a blue-and-yellow workout shirt, not a corporate headshot.

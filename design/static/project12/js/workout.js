@@ -119,16 +119,22 @@
 
   // Offline: a set logged while offline is kept on this phone (localStorage) and sent when the connection
   // returns. It is never shown as saved until the server accepts it. This is recovery, not full offline mode.
-  var KEY = "p12:pending";
-  function loadQ() { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
-  function storeQ(q) { try { if (q.length) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); } catch (e) {} }
+  // Isolation: one queue per signed-in user (data-p12-user), cleared on sign-out. No user id, no queue.
+  var owner = document.querySelector("[data-p12-user]");
+  var KEY = owner && owner.dataset.p12User ? "p12:pending:" + owner.dataset.p12User : null;
+  function loadQ() { if (!KEY) return []; try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
+  function storeQ(q) { if (!KEY) return; try { if (q.length) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); } catch (e) {} }
+  function newId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
   var banner = document.querySelector("[data-p12-offline]");
   var recover = document.querySelector("[data-p12-recover]");
   function refresh() {
     var q = loadQ();
     document.querySelectorAll("[data-p12-pending-count]").forEach(function (el) { el.textContent = q.length; });
     if (banner) banner.hidden = navigator.onLine;
-    if (recover) {
+    document.querySelectorAll('form[action*="logout"]').forEach(function (f) {
+    f.addEventListener("submit", function () { if (KEY) { try { localStorage.removeItem(KEY); } catch (e) {} } });
+  });
+  if (recover) {
       recover.hidden = !(navigator.onLine && q.length);
       var list = recover.querySelector("[data-p12-recover-list]");
       if (list) list.replaceChildren.apply(list, q.map(function (item) {
@@ -144,21 +150,29 @@
     var q = loadQ();
     if (!q.length || !navigator.onLine) return Promise.resolve();
     var item = q[0];
-    var body = new URLSearchParams(item.fields);
-    return fetch(item.url, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CSRFToken": item.fields.csrfmiddlewaretoken || "" } })
-      .then(function (r) {
-        if (!r.ok && r.status !== 409) throw new Error("save failed"); // 409 = already saved (idempotent)
-        storeQ(loadQ().slice(1));
+    // Use the current page's CSRF token: one stored with the entry goes stale after signing in again.
+    var tokenEl = document.querySelector("input[name=csrfmiddlewaretoken]");
+    var token = tokenEl ? tokenEl.value : "";
+    var fields = Object.assign({}, item.fields, { csrfmiddlewaretoken: token });
+    var body = new URLSearchParams(fields);
+    // Confirmation: the entry leaves the queue only when the server answers {"saved": true, "client_id": <same id>}.
+    // A retry of the same client_id must return that same answer without logging the set twice.
+    return fetch(item.url, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CSRFToken": token, "Accept": "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("save failed"); return r.json(); })
+      .then(function (ack) {
+        if (!ack || ack.saved !== true || ack.client_id !== item.fields.client_id) throw new Error("not confirmed");
+        storeQ(loadQ().filter(function (x) { return x.fields.client_id !== item.fields.client_id; }));
         return flush();
       });
   }
   document.querySelectorAll("form[data-p12-queue]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
-      if (navigator.onLine) return;
+      if (navigator.onLine || !KEY) return;
       e.preventDefault();
       var fields = {};
       new FormData(form, e.submitter || undefined).forEach(function (v, k) { fields[k] = v; });
       var url = (e.submitter && e.submitter.getAttribute("formaction")) || form.action;
+      fields.client_id = newId();
       var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, at: Date.now() }); storeQ(q);
       refresh();
     }, true);
@@ -168,6 +182,9 @@
     refresh();
     var had = loadQ().length;
     flush().then(function () { if (had && document.querySelector("form[data-p12-queue]")) location.reload(); else refresh(); }).catch(refresh);
+  });
+  document.querySelectorAll('form[action*="logout"]').forEach(function (f) {
+    f.addEventListener("submit", function () { if (KEY) { try { localStorage.removeItem(KEY); } catch (e) {} } });
   });
   if (recover) {
     recover.querySelector("[data-p12-recover-save]").addEventListener("click", function () {
