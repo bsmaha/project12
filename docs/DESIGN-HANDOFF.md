@@ -21,6 +21,7 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 | `templates/project12/public/equipment.html` | Equipment guide: what each piece is for, from when, the safe alternative, pre-session checks, no build plans. |
 | `templates/project12/app/settings/` | `_base.html` plus goal, equipment, reminders and delete-account edit pages (one small form each). |
 | `templates/project12/app/plan.html` | Plan calendar: a list per week on phones, a 7-column grid from 900px. |
+| `static/project12/img/founder-portrait-288.webp`, `-432.webp` | Owner-provided ink portrait, cropped square on white, served at 2×/3× for the 144px circle on the home page (18 KB / 34 KB, from a 2.2 MB source). |
 | `static/project12/img/app-*.webp` | Home "How it works" screenshots: Today, active workout (mid-rest), Progress. Rendered from these templates with synthetic data at 390×844 @2x. Re-shoot them when those screens change. |
 | `templates/project12/app/onboarding.html` | Seven-step wizard, one step per request: current count, own goal (date optional), minutes, strength days, equipment, optional safety check, summary. |
 | `templates/project12/app/profile.html` | Settings list with goal, training, reminders, optional details, data, and the support card. |
@@ -115,9 +116,8 @@ Every screen in DESIGN.md's deliverables list now has a template. The canvas has
 
 ## Needs owner decision
 
-Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", and self-hosted fonts.
+Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", self-hosted fonts, and the founder's ink portrait.
 
 - Your Buy Me a Coffee URL.
-- The illustrated portrait (owner is providing it separately). The slot is a 144px circle and needs a square file at least 288px. Pass its static path as `founder_portrait`.
 - One viewing pass of the picked videos in `design/data/exercise_videos.json` (the reviewer offered to check the actual movements), and whether AI demonstrations are labelled in the player.
 - **Portrait brief (from review):** a warm, slightly humorous editorial illustration of the founder in a blue-and-yellow workout shirt, not a corporate headshot.

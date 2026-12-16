@@ -66,9 +66,7 @@
 
 <section class="p12-band"><div class="p12-wrap p12-section p12-cols" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:64px">
   <div style="display:grid;gap:16px"><div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-      {% comment %} Founder illustration: square, ≥288px, e.g. static/project12/img/founder-portrait.webp.
-         Pass its static path as founder_portrait; nothing renders until then (avoids a missing-file error with ManifestStaticFilesStorage). {% endcomment %}
-      {% if founder_portrait %}<img class="p12-portrait" src="{% static founder_portrait %}" alt="Illustrated portrait of the founder" width="144" height="144">{% endif %}
+      <img class="p12-portrait" src="{% static 'project12/img/founder-portrait-288.webp' %}" srcset="{% static 'project12/img/founder-portrait-288.webp' %} 2x, {% static 'project12/img/founder-portrait-432.webp' %} 3x" width="144" height="144" loading="lazy" decoding="async" alt="Ink illustration of the founder: long hair, striped headband, moustache and beard, smiling">
       <div style="display:grid;gap:12px;flex:1 1 240px"><p class="p12-eyebrow" style="font-size:.9375rem">Why this exists</p>
     <h2 style="margin:0;font-size:2.125rem;line-height:1.15">I have a gym in my backyard. I hadn't used it in years.</h2></div>
     </div>
