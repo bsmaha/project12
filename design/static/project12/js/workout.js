@@ -86,7 +86,7 @@
       f.title = root.dataset.title || "Exercise demonstration";
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.allowFullscreen = true;
-      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(root.dataset.videoId) + "?autoplay=1&cc_load_policy=1&rel=0&playsinline=1";
+      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(root.dataset.videoId) + "?autoplay=1&cc_load_policy=1&rel=0&playsinline=1" + (root.dataset.start ? "&start=" + parseInt(root.dataset.start, 10) : "");
       slot.replaceChildren(f);
       root.classList.add("is-open");
       btn.hidden = true; if (close) close.hidden = false;

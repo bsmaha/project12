@@ -34,7 +34,7 @@ These are suggestions, so rename them freely, but keep the semantics.
 - **`stop` POST:** `reason` is one of `pain`, `unwell`, `time` or `pause`. `pain` and `unwell` pause progression.
 - **`save_state`** is `saved`, `saving` or `error`. Render `saved` only after the transaction commits. The error state shows Retry, which resubmits `#p12-log`.
 - **Timers:** pass aware datetimes (`rest.ends_at`, `hold.started_at`, `session.started_at`). The JS counts from these timestamps, so a locked phone or a background tab stays correct after reload. Rest never advances to the next set automatically.
-- **Video:** `exercise.video = {provider_id, display_length}` holds approved IDs only. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
+- **Video:** `exercise.video = {provider_id, start_seconds, channel}` holds approved IDs only. The picked videos and the search method are in `design/data/exercise_videos.json` and `docs/VIDEO-SEARCH.md`. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
 
 ## HTMX (optional)
 
@@ -55,7 +55,7 @@ These are suggestions, so rename them freely, but keep the semantics.
   - No autoplay, no animation that carries meaning, no shame language.
   - The Stop control is always in the top bar.
   - Pain sits as the first option in the Stop sheet.
-- **Typeface:** Atkinson Hyperlegible Next, with Mono for numbers. Both are SIL OFL. **Recommendation:** self-host them under `static/` before launch, so Google Fonts doesn't receive visitor IPs. The CDN `<link>` in `base.html` is for development only.
+- **Typeface:** Atkinson Hyperlegible Next, with Mono for numbers. Both are SIL OFL and self-hosted as variable woff2 files in `static/project12/fonts/`, loaded by `css/fonts.css`. No requests go to Google Fonts.
 
 ## Not designed yet
 
@@ -72,6 +72,8 @@ The desktop Plan calendar exists on the canvas only, as a static board; there is
 
 ## Needs owner decision
 
-- Brand direction: the mark (a blue tile with a yellow bar), the blue and yellow accents, and the wordmark "Project12".
+Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", and self-hosted fonts.
+
+
 - Founder story copy on the home page. It is drawn from TRAINING.md and carries no name or photo.
-- Approved exercise video IDs, and whether AI demonstrations are labelled in the player.
+- One viewing pass of the picked videos in `design/data/exercise_videos.json`, and whether AI demonstrations are labelled in the player.

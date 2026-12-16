@@ -1,9 +1,9 @@
-{# exercise.video: {provider_id, seconds, title} or None. One tap loads and plays; nothing loads before that. #}
+{# exercise.video: {provider_id, start_seconds, channel, display_length} or None (rank-1 approved video, see design/data/exercise_videos.json). One tap loads and plays; nothing loads before that. #}
 {% if exercise.video %}
-<div class="p12-video" data-p12-video data-video-id="{{ exercise.video.provider_id }}" data-title="{{ exercise.name }} demonstration">
+<div class="p12-video" data-p12-video data-video-id="{{ exercise.video.provider_id }}" data-start="{{ exercise.video.start_seconds|default:0 }}" data-title="{{ exercise.name }} demonstration">
   <button type="button" class="p12-btn p12-video__poster" data-p12-video-play>
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0057B7"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>
-    Play demo<span class="p12-video__len">{{ exercise.video.display_length }} · captions</span>
+    Play demo<span class="p12-video__len">{{ exercise.video.channel }}</span>
   </button>
   <div data-p12-video-slot></div>
   <button type="button" class="p12-btn p12-btn--block" data-p12-video-close hidden>Close video · back to set {{ current_set.number }}</button>
