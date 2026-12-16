@@ -1,0 +1,33 @@
+{% extends "project12/base.html" %}
+{# form: Django form with display_name, email, password1. Standard errors render under each field. #}
+{% block title %}Create your account · Project12{% endblock %}
+{% block body %}
+<main class="p12-screen" style="padding:24px 16px">
+  <a class="p12-brand" href="{% url 'home' %}" style="min-height:48px">{% include "project12/includes/_brand_mark.html" %}Project12</a>
+  <div style="display:grid;gap:6px;margin:22px 0">
+    <h1 class="p12-h1">Create your account</h1>
+    <p class="p12-lede">Free. No public profile, no leaderboards.</p>
+  </div>
+  <form method="post" novalidate style="display:grid;gap:16px">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+    <label class="p12-field">What should we call you?
+      <input type="text" name="display_name" autocomplete="nickname" value="{{ form.display_name.value|default:'' }}" required aria-describedby="h-name">
+      <span class="p12-help" id="h-name">A first name or nickname. Only you see it.</span>
+      {% for e in form.display_name.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}
+    </label>
+    <label class="p12-field">Email
+      <input type="email" name="email" autocomplete="email" inputmode="email" value="{{ form.email.value|default:'' }}" required>
+      {% for e in form.email.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}
+    </label>
+    <label class="p12-field">Password
+      <input type="password" name="password1" autocomplete="new-password" minlength="10" required aria-describedby="h-pw">
+      <span class="p12-help" id="h-pw">At least 10 characters.</span>
+      {% for e in form.password1.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}
+    </label>
+    <button class="p12-btn p12-btn--primary">Create account</button>
+  </form>
+  <p style="color:var(--p12-muted);line-height:1.5">We'll email a link to confirm your address. By continuing you agree to the <a href="{% url 'privacy' %}">privacy notice</a>.</p>
+  <p style="margin-top:auto;text-align:center">Already have an account? <a href="{% url 'login' %}" style="font-weight:700">Sign in</a></p>
+</main>
+{% endblock %}

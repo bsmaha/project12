@@ -1,6 +1,6 @@
-{# Buy me a coffee — app only, never on public pages or during a workout.
+{% comment %} Buy me a coffee — app only, never on public pages or during a workout.
    Recap: render when show_support is true. The view decides: session finished in full, support_url set,
-   and the user hasn't seen or dismissed it in the last 30 days. Profile: always, as a plain link. #}
+   and the user hasn't seen or dismissed it in the last 30 days. Profile: always, as a plain link. {% endcomment %}
 {% if support_url %}
 <section class="p12-support" aria-label="Support Project12">
   <p>Project12 is free and has no ads. If it's helping you and you'd like to keep it free for everyone else, a coffee helps cover hosting.</p>

@@ -2,6 +2,7 @@
 {# Active workout. phase: "set" | "rest" | "hold" | "done". One screen, swapped by HTMX or full reload. #}
 {% block title %}{{ attempt.exercise.name }} · Project12{% endblock %}
 {% block body %}
+{% include "project12/includes/_offline.html" %}
 <div class="p12-screen" id="p12-workout">
   <header class="p12-topbar">
     {% url 'today' as today_url %}{% include "project12/includes/_back.html" with href=today_url label="Today" %}
@@ -24,7 +25,7 @@
     {% include "project12/includes/_video_demo.html" with exercise=attempt.exercise %}
     {% include "project12/includes/_set_rows.html" %}
 
-    <form id="p12-log" method="post" style="flex:1;display:grid;align-content:center"
+    <form id="p12-log" method="post" data-p12-queue data-p12-label="{{ attempt.exercise.name }}, set {{ current_set.number }}" style="flex:1;display:grid;align-content:center"
           action="{% if phase == 'rest' %}{% url 'workouts:next_set' attempt.pk %}{% elif phase == 'hold' and not hold.started_at %}{% url 'workouts:start_hold' current_set.pk %}{% else %}{% url 'workouts:log_set' current_set.pk %}{% endif %}"
           hx-boost="true" hx-target="#p12-workout" hx-select="#p12-workout" hx-swap="outerHTML" hx-disabled-elt="[data-p12-primary]">
       {% csrf_token %}

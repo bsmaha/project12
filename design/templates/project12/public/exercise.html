@@ -1,0 +1,37 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %} exercise: {pk, name, summary, pattern, stage_label, equipment_label, steps[], cues[], mistakes[], stop_if,
+              facts: [(label, value)], alternatives: [{name, note}], videos: [approved queue, see _video_demo.html], instructions}
+   current_set is not set on public pages; the video include falls back to "Back" wording. {% endcomment %}
+{% block title %}{{ exercise.name }} · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" with active="exercises" %}
+<main class="p12-wrap" style="padding-block:40px 88px;display:grid;gap:28px">
+  <a href="{% url 'exercises' %}" style="font-weight:700;justify-self:start;min-height:44px;display:inline-flex;align-items:center">← All exercises</a>
+  <div style="display:grid;gap:12px">
+    <div class="p12-tags"><span class="p12-tag" style="background:#fff">{{ exercise.pattern }}</span><span class="p12-tag" style="background:#fff">{{ exercise.stage_label }}</span><span class="p12-tag" style="background:#fff">{{ exercise.equipment_label }}</span></div>
+    <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">{{ exercise.name }}</h1>
+    <p class="p12-lede" style="font-size:1.25rem;max-width:720px">{{ exercise.summary }}</p>
+  </div>
+  <div class="p12-split">
+    <div style="display:grid;gap:28px">
+      <section aria-label="Demonstration">{% include "project12/includes/_video_demo.html" %}</section>
+      <section style="display:grid;gap:12px"><h2 style="margin:0;font-size:1.75rem">How to do it</h2>
+        <ol style="margin:0;padding-left:28px;display:grid;gap:10px;font-size:1.1875rem;line-height:1.5">{% for s in exercise.steps %}<li>{{ s }}</li>{% endfor %}</ol></section>
+      <section class="p12-split" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+        <div class="p12-panel"><h2 style="margin:0;font-size:1.3125rem">Cues</h2><ul style="margin:0;padding-left:22px;display:grid;gap:6px">{% for c in exercise.cues %}<li>{{ c }}</li>{% endfor %}</ul></div>
+        <div class="p12-panel"><h2 style="margin:0;font-size:1.3125rem">Common mistakes</h2><ul style="margin:0;padding-left:22px;display:grid;gap:6px">{% for m in exercise.mistakes %}<li>{{ m }}</li>{% endfor %}</ul></div>
+      </section>
+    </div>
+    <aside style="display:grid;gap:16px">
+      <section class="p12-panel"><h2 style="margin:0;font-size:1.3125rem">In the program</h2>
+        <dl class="p12-facts-list">{% for k, v in exercise.facts %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl></section>
+      {% if exercise.alternatives %}<section class="p12-panel"><h2 style="margin:0;font-size:1.3125rem">Alternatives</h2>
+        {% for a in exercise.alternatives %}<div style="border-top:1px solid var(--p12-line-soft);padding-top:10px"><strong>{{ a.name }}</strong><br><span style="color:var(--p12-ink-2)">{{ a.note }}</span></div>{% endfor %}</section>{% endif %}
+      <section class="p12-panel p12-panel--outline"><h2 style="margin:0;font-size:1.1875rem">Stop if</h2><p class="p12-lede">{{ exercise.stop_if }}</p></section>
+    </aside>
+  </div>
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

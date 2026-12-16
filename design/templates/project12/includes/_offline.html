@@ -1,0 +1,15 @@
+{% comment %} Offline banner + recovery card. Both start hidden; workout.js shows them from navigator.onLine and the
+   on-phone queue (localStorage "p12:pending"). The server never learns about queued sets until they're sent. {% endcomment %}
+<div class="p12-banner" data-p12-offline role="status" hidden>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFD500" stroke-width="2.2" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M2 8.5a15 15 0 0 1 5-2.8M22 8.5a15 15 0 0 0-8.5-3.4M5 12.5a10 10 0 0 1 4-2M19 12.5a10 10 0 0 0-2.5-1.6M8.5 16.5a5 5 0 0 1 5.5-.6M12 20h.01M3 3l18 18"/></svg>
+  <span style="display:grid;gap:2px"><strong data-p12-offline-title>You're offline</strong>
+    <span style="font-size:.9375rem;color:#E6E3DC">Keep logging. <span data-p12-pending-count>0</span> set(s) are kept on this phone and will save when you're back online. Don't close this page.</span></span>
+</div>
+<section class="p12-panel p12-panel--outline" data-p12-recover hidden aria-live="polite">
+  <strong style="font-size:1.1875rem">Not saved before you left</strong>
+  <ul data-p12-recover-list style="margin:0;padding-left:20px"></ul>
+  <div class="p12-actionbar__row">
+    <button type="button" class="p12-btn" style="background:var(--p12-ink);color:#fff;border-color:var(--p12-ink)" data-p12-recover-save>Save these</button>
+    <button type="button" class="p12-btn" data-p12-recover-discard>Discard</button>
+  </div>
+</section>

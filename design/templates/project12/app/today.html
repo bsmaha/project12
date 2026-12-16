@@ -3,6 +3,7 @@
 {% block title %}Today · Project12{% endblock %}
 {% block body %}
 <div class="p12-screen">
+  {% include "project12/includes/_offline.html" %}
   <main class="p12-screen__body" style="padding-top:20px">
     <div style="display:flex;justify-content:space-between;align-items:baseline">
       <h1 class="p12-h1" style="font-size:2.125rem">Today</h1>
@@ -13,9 +14,10 @@
         {% if day.state == "rest" %}Rest day{% elif day.state == "resumed" %}In progress{% elif day.state == "overdue" %}Missed {{ day.overdue_from|date:"l" }}{% else %}{{ day.kind }} · Week {{ day.week }} Day {{ day.number }}{% endif %}
       </span>
       <h2 style="margin:0;font-size:1.5rem;line-height:1.2">{% if day.state == "rest" %}Recovery is part of the plan{% elif day.state == "resumed" %}{{ day.done_count }} of {{ day.exercise_count }} exercises done{% else %}{{ day.title }}{% endif %}</h2>
-      <p class="p12-lede">{% if day.state == "rest" %}Optional: an easy walk, comfortable mobility.{% else %}About {{ day.minutes }} minutes · {{ day.exercise_count }} exercises{% endif %}</p>
+      <p class="p12-lede">{% if day.state == "rest" %}Optional: an easy walk, comfortable mobility.{% elif day.state == "resumed" %}Paused {{ day.paused_at|time:"G:i" }}. Your logged sets are saved. Unfinished sets don't carry over to tomorrow.{% else %}About {{ day.minutes }} minutes · {{ day.exercise_count }} exercises{% endif %}</p>
       {% if day.state != "rest" %}
       <a class="p12-btn p12-btn--primary" href="{% url 'workouts:start' day.pk %}">{% if day.state == "resumed" %}Resume · {{ day.next_exercise_name }}{% elif day.state == "overdue" %}Do it now · {{ day.minutes }} min{% else %}Start workout{% endif %}</a>
+      {% if day.state == "resumed" %}<a class="p12-btn" href="{% url 'workouts:recap' day.session_pk %}">Finish as partial</a>{% endif %}
       {% endif %}
     </section>
     {% if day.state != "rest" %}

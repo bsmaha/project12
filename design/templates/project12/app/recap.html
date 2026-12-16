@@ -28,7 +28,8 @@
     </label>
   </main>
   <div class="p12-actionbar">
-    <button class="p12-btn p12-btn--primary" name="finish" value="{% if session.is_complete %}full{% else %}partial{% endif %}">{% if session.is_complete %}Finish{% else %}Finish as partial{% endif %}</button>
+    <button class="p12-btn p12-btn--primary" name="finish" {% if save_state != "saved" %}disabled aria-describedby="p12-finish-note"{% endif %} value="{% if session.is_complete %}full{% else %}partial{% endif %}">{% if session.is_complete %}Finish{% else %}Finish as partial{% endif %}</button>
+    {% if save_state != "saved" %}<span id="p12-finish-note" style="text-align:center;color:var(--p12-muted)">Finish unlocks once everything is saved.</span>{% endif %}
     {% if next_attempt %}<a class="p12-btn" href="{% url 'workouts:attempt' next_attempt.pk %}">Resume {{ next_attempt.exercise.name|lower }}</a>{% endif %}
   </div>
 </form>

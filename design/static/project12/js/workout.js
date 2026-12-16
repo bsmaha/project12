@@ -11,9 +11,11 @@
     var form = input.form;
     var submit = form && form.querySelector("[data-p12-primary]");
     var delta = root.querySelector("[data-p12-delta]");
+    var min = parseInt(input.min || "0", 10) || 0;
     function render() {
-      var n = Math.max(0, parseInt(input.value, 10) || 0);
+      var n = Math.max(min, parseInt(input.value, 10) || 0);
       input.value = n;
+      if (isNaN(target)) return; // plain stepper (onboarding, goals): no target labels
       var partial = n < target;
       if (submit) submit.textContent = n === target ? "Done · " + n + " " + unit : "Log " + n + " of " + target + (partial ? " · partial" : "");
       if (delta) {
@@ -113,6 +115,67 @@
       slot.replaceChildren(); controls.hidden = true; play.hidden = false; play.focus();
     });
   });
+
+
+  // Offline: a set logged while offline is kept on this phone (localStorage) and sent when the connection
+  // returns. It is never shown as saved until the server accepts it. This is recovery, not full offline mode.
+  var KEY = "p12:pending";
+  function loadQ() { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
+  function storeQ(q) { try { if (q.length) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); } catch (e) {} }
+  var banner = document.querySelector("[data-p12-offline]");
+  var recover = document.querySelector("[data-p12-recover]");
+  function refresh() {
+    var q = loadQ();
+    document.querySelectorAll("[data-p12-pending-count]").forEach(function (el) { el.textContent = q.length; });
+    if (banner) banner.hidden = navigator.onLine;
+    if (recover) {
+      recover.hidden = !(navigator.onLine && q.length);
+      var list = recover.querySelector("[data-p12-recover-list]");
+      if (list) list.replaceChildren.apply(list, q.map(function (item) {
+        var li = document.createElement("li");
+        li.textContent = (item.label || "A set") + (item.fields.actual ? " · " + item.fields.actual + " reps" : "") + " · " + new Date(item.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        return li;
+      }));
+    }
+    var save = document.getElementById("p12-save");
+    if (save && q.length) { save.className = "p12-save"; save.textContent = q.length + " waiting to save"; }
+  }
+  function flush() {
+    var q = loadQ();
+    if (!q.length || !navigator.onLine) return Promise.resolve();
+    var item = q[0];
+    var body = new URLSearchParams(item.fields);
+    return fetch(item.url, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CSRFToken": item.fields.csrfmiddlewaretoken || "" } })
+      .then(function (r) {
+        if (!r.ok && r.status !== 409) throw new Error("save failed"); // 409 = already saved (idempotent)
+        storeQ(loadQ().slice(1));
+        return flush();
+      });
+  }
+  document.querySelectorAll("form[data-p12-queue]").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (navigator.onLine) return;
+      e.preventDefault();
+      var fields = {};
+      new FormData(form, e.submitter || undefined).forEach(function (v, k) { fields[k] = v; });
+      var url = (e.submitter && e.submitter.getAttribute("formaction")) || form.action;
+      var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, at: Date.now() }); storeQ(q);
+      refresh();
+    }, true);
+  });
+  window.addEventListener("offline", refresh);
+  window.addEventListener("online", function () {
+    refresh();
+    var had = loadQ().length;
+    flush().then(function () { if (had && document.querySelector("form[data-p12-queue]")) location.reload(); else refresh(); }).catch(refresh);
+  });
+  if (recover) {
+    recover.querySelector("[data-p12-recover-save]").addEventListener("click", function () {
+      flush().then(function () { location.reload(); }).catch(function () { refresh(); alert("Still couldn't save. Your sets are kept on this phone."); });
+    });
+    recover.querySelector("[data-p12-recover-discard]").addEventListener("click", function () { storeQ([]); refresh(); });
+  }
+  refresh();
 
   // Sheets: <button data-p12-open="id"> opens <dialog id="id">.
   document.addEventListener("click", function (e) {

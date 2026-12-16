@@ -16,7 +16,13 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 | `templates/project12/app/swap.html` | Substitution. |
 | `templates/project12/app/cant_train.html` | Reschedule with a date preview, plus the pause flow for pain or illness. |
 | `templates/project12/app/recap.html` | Session recap, finishing as partial or full. |
-| `templates/project12/includes/_*.html` | Reusable pieces: set rows, rep counter, rest timer, hold timer, video demo, save status, stop sheet, tab bar and back link. |
+| `templates/project12/public/library.html`, `exercise.html`, `program.html` | Exercise library (GET filter by movement), exercise detail, program overview. |
+| `templates/project12/account/signup.html` | Sign-up: display name, email, password. |
+| `templates/project12/app/onboarding.html` | Seven-step wizard, one step per request: current count, own goal (date optional), minutes, strength days, equipment, optional safety check, summary. |
+| `templates/project12/app/profile.html` | Settings list with goal, training, reminders, optional details, data, and the support card. |
+| `templates/project12/app/progress.html`, `history.html` | Test chart, sessions-per-week bars (each with a table view), best sets, empty state; session history with status filter. |
+| `templates/project12/app/data.html`, `import_preview.html` | Export (JSON/CSV, choose what's included) and plan-revision import with checks, diff, apply or reject. |
+| `templates/project12/includes/_*.html` | Reusable pieces: set rows, rep counter, stepper, rest timer, hold timer, video demo, save status, stop sheet, offline banner and recovery card, support card, site header/footer, tab bar and back link. |
 
 **Coordination:** nothing here touches shared templates yet, because none exist. Move `design/templates` and `design/static` into the app layout when the scaffold lands, and change paths as you see fit. The templates were render-checked against Django 5.2 using synthetic context and stub URLs only.
 
@@ -41,6 +47,24 @@ These are suggestions, so rename them freely, but keep the semantics.
 - **Timers:** pass aware datetimes (`rest.ends_at`, `hold.started_at`, `session.started_at`). The JS counts from these timestamps, so a locked phone or a background tab stays correct after reload. Rest never advances to the next set automatically.
 - **Video:** `exercise.videos` is the approved queue, a list of `{provider_id, start_seconds, channel}` starting at the user's current pick. `Different video` steps through the list and POSTs to `videos:skip` (form fields `skipped` and `chosen`) to remember the choice. The picked videos and the search method are in `design/data/exercise_videos.json` and `docs/VIDEO-SEARCH.md`. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
 
+- **Onboarding:** session-stored wizard. Nothing touches the plan until step 7 posts "Start my plan". The view supplies `back_to_back` (strength days adjacent, including Sun→Mon) and `gentle_start` (any safety answer is yes → Stage 1 without hanging or overhead pulling). Safety answers are optional and private.
+- **Progress charts:** the view precomputes geometry, so the templates stay logic-free.
+  - Test points come as `x`/`y` in a 340×190 viewBox.
+  - Weekly bars come as percentages of plot height.
+  - Every chart has a `<details>` table with the same numbers.
+  - Single series in blue; partial sessions use a hatch, not a second colour.
+- **Import:** see DATA-EXCHANGE.md. `data:import_upload` validates and stores a preview behind a one-time `token`, then `data:import_apply <token>` applies it atomically to future unstarted sessions only. Rationale text is shown escaped as plain text. Reject unknown schema, unknown exercise IDs, back-to-back strength days, stale base version and oversized files.
+- **Export:** `data:export` GET with `format` (json|csv) and repeated `include` (profile, plan, sessions, notes, health). Notes and limitations are off by default. Email, password and tokens are never included.
+- **Offline and interrupted sessions:** `includes/_offline.html` sits on Today and the workout screen.
+  - When the phone is offline, a set POST from `form[data-p12-queue]` is stored on the phone (`localStorage` key `p12:pending`: url, fields incl. CSRF token, label, time) instead of being sent. The save status says "N waiting to save", never "Saved".
+  - When the connection returns, queued POSTs are replayed in order with `X-CSRFToken`, and the page reloads to show the server's state.
+  - `log_set` must be idempotent: return 409, or 200 with no change, for a set already logged.
+  - If the person left the page, Today shows "Not saved before you left" with Save and Discard.
+  - This recovers inputs. It is not full offline support: pages still need a connection to load.
+- **Save failure:** the recap's Finish button stays disabled while `save_state != "saved"`, with Retry in the save status.
+- **Resumed session:** Today `state == "resumed"` needs `day.paused_at`, `day.session_pk` and `day.next_exercise_name`. Unfinished sets never carry over to another day.
+- **URL names added in this pass:** `history`, `logout`, `exercise <slug>`, `data:{home,export,import_upload,import_apply <token>}`, `support:dismiss`.
+
 ## HTMX (optional)
 
 `workout.html` puts `hx-boost` plus `hx-select="#p12-workout"` on the log form. Views can return the full page and HTMX swaps the screen without a reload. If HTMX is not loaded, the form does a normal POST and redirect. `hx-disabled-elt` blocks a double tap on the primary button, but the server must still enforce uniqueness.
@@ -64,22 +88,22 @@ These are suggestions, so rename them freely, but keep the semantics.
 
 ## Not designed yet
 
-These are still to come from the DESIGN.md deliverables:
+- **Equipment/build guide page:** the program and library link to it.
+- **Login, password reset and email verification:** reuse the sign-up layout and fields.
+- **Small edit pages behind each Profile row:** each one is a single form on the same patterns (stepper, option cards, chips).
+- **Desktop Plan calendar template:** on the canvas only.
 
-- Account and onboarding
-- Progress and history
-- Profile and settings
-- Import preview and export
-- The program, exercise library and equipment pages
-- Empty, loading and offline states, beyond what the save status covers
+## Fixes in this pass to the first templates
 
-The desktop Plan calendar exists on the canvas only, as a static board; there is no template for it yet. The next pass should cover the vertical slice in this order: signup, then onboarding, then history.
+- Multi-line `{# #}` comments printed on the page; they are now `{% comment %}` blocks. Django `{# #}` only works on one line.
+- The site background on `.p12-site` pages was overridden by `body.p12`.
+- `[hidden]` didn't hide elements that have a display style (the video controls, cards); there is now a global `.p12 [hidden]` rule.
 
 ## Needs owner decision
 
 Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", and self-hosted fonts.
 
-
 - Your Buy Me a Coffee URL.
 - The illustrated portrait for the story section. The slot is a 144px circle and needs a square file at least 288px. Pass its static path as `founder_portrait`.
-- One viewing pass of the picked videos in `design/data/exercise_videos.json`, and whether AI demonstrations are labelled in the player.
+- One viewing pass of the picked videos in `design/data/exercise_videos.json` (the reviewer offered to check the actual movements), and whether AI demonstrations are labelled in the player.
+- **Portrait brief (from review):** a warm, slightly humorous editorial illustration of the founder in a blue-and-yellow workout shirt, not a corporate headshot.

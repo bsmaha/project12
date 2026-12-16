@@ -3,16 +3,7 @@
 {% block title %}Project12 · From zero to twelve{% endblock %}
 {% block body_class %}p12-site{% endblock %}
 {% block body %}
-<header class="p12-header"><div class="p12-wrap">
-  <a class="p12-brand" href="{% url 'home' %}">{% include "project12/includes/_brand_mark.html" %}Project12</a>
-  <nav class="p12-nav" aria-label="Main">
-    <a class="p12-hide-sm" href="{% url 'program' %}">Program</a>
-    <a class="p12-hide-sm" href="{% url 'exercises' %}">Exercises</a>
-    <a class="p12-hide-sm" href="{% url 'equipment' %}">Equipment</a>
-    <a href="{% url 'login' %}">Sign in</a>
-    <a class="p12-btn p12-btn--primary" style="min-height:48px;font-size:1.125rem" href="{% url 'signup' %}">Start</a>
-  </nav>
-</div></header>
+{% include "project12/includes/_site_header.html" %}
 
 <main>
 <section class="p12-band"><div class="p12-wrap p12-hero">
@@ -72,8 +63,8 @@
 
 <section class="p12-band"><div class="p12-wrap p12-section p12-cols" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:64px">
   <div style="display:grid;gap:16px"><div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-      {# Founder illustration: square, ≥288px, e.g. static/project12/img/founder-portrait.webp.
-         Pass its static path as founder_portrait; nothing renders until then (avoids a missing-file error with ManifestStaticFilesStorage). #}
+      {% comment %} Founder illustration: square, ≥288px, e.g. static/project12/img/founder-portrait.webp.
+         Pass its static path as founder_portrait; nothing renders until then (avoids a missing-file error with ManifestStaticFilesStorage). {% endcomment %}
       {% if founder_portrait %}<img class="p12-portrait" src="{% static founder_portrait %}" alt="Illustrated portrait of the founder" width="144" height="144">{% endif %}
       <div style="display:grid;gap:12px;flex:1 1 240px"><p class="p12-eyebrow" style="font-size:.9375rem">Why this exists</p>
     <h2 style="margin:0;font-size:2.125rem;line-height:1.15">I have a gym in my backyard. I hadn't used it in years.</h2></div>
@@ -92,8 +83,5 @@
 </div></section>
 </main>
 
-<footer><div class="p12-wrap" style="padding-block:40px 48px;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;color:var(--p12-muted)">
-  <span>Project12 · free and open source · no public profiles, no leaderboards</span>
-  <span style="display:flex;gap:24px;flex-wrap:wrap"><a href="{% url 'privacy' %}" style="color:inherit">Privacy</a><a href="{% url 'safety' %}" style="color:inherit">Safety</a></span>
-</div></footer>
+{% include "project12/includes/_site_footer.html" %}
 {% endblock %}
