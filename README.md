@@ -5,7 +5,7 @@ From zero to twelve: rebuild strength one day at a time. A free, open-source, mo
 ## Specifications
 
 - [Product](docs/PRODUCT.md)
-- [Design](docs/DESIGN.md)
+- [Design](docs/DESIGN.md) · [Design handoff](docs/DESIGN-HANDOFF.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Training](docs/TRAINING.md)
 - [Workout behavior](docs/WORKOUTS.md)

@@ -1,0 +1,7 @@
+{# Timed hold. current_set.target is seconds. hold.started_at set once the user taps Start hold. #}
+<div class="p12-timer" data-p12-timer {% if hold.started_at %}data-started-at="{{ hold.started_at|date:'c' }}"{% endif %} data-total="{{ current_set.target }}">
+  <span class="p12-timer__label" data-p12-label>{% if hold.started_at %}Holding{% else %}Ready{% endif %}</span>
+  <span class="p12-timer__value" role="timer" data-p12-time>0:00</span>
+  <span class="p12-counter__label">of {{ current_set.target }} seconds</span>
+  <div class="p12-timer__track" aria-hidden="true"><div class="p12-timer__fill" data-p12-fill></div></div>
+</div>

@@ -1,0 +1,10 @@
+{# current_set: {number, target, unit}. The number input is the real value; +/- are conveniences. #}
+<div class="p12-counter" data-p12-counter data-target="{{ current_set.target }}" data-unit="{{ current_set.unit|default:'reps' }}">
+  <label class="p12-counter__label" for="p12-actual">Reps done in set {{ current_set.number }}</label>
+  <div class="p12-counter__row">
+    <button type="button" class="p12-btn p12-btn--round" data-step="-1" aria-label="One rep fewer">−</button>
+    <input id="p12-actual" class="p12-counter__value" type="number" name="actual" inputmode="numeric" min="0" max="99" value="{{ current_set.target }}" aria-describedby="p12-delta">
+    <button type="button" class="p12-btn p12-btn--round" data-step="1" aria-label="One rep more">+</button>
+  </div>
+  <span id="p12-delta" class="p12-counter__delta" data-p12-delta>Matches target</span>
+</div>

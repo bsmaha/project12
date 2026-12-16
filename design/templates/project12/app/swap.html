@@ -1,0 +1,20 @@
+{% extends "project12/base.html" %}
+{% block title %}Swap exercise · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'workouts:swap' attempt.pk %}">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'workouts:attempt' attempt.pk as u %}{% include "project12/includes/_back.html" with href=u label="Back to set" %}</header>
+  <main class="p12-screen__body">
+    <div><h1 class="p12-h1">Swap {{ attempt.exercise.name|lower }}</h1><p class="p12-lede">Same targets. Sets already logged stay as {{ attempt.exercise.name|lower }}.</p></div>
+    <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Approved alternatives</legend>
+      {% for alt in alternatives %}<label class="p12-option"><input type="radio" name="alternative" value="{{ alt.pk }}" {% if forloop.first %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ alt.name }}</span><span class="p12-option__note">{{ alt.note }}</span></span></label>
+      {% empty %}<p class="p12-lede">No approved alternative for this movement. Skip it today rather than improvising.</p>{% endfor %}
+    </fieldset>
+    <fieldset class="p12-chips" style="grid-template-columns:repeat(2,minmax(0,1fr))"><legend>Why? (optional)</legend>
+      {% for v, l in swap_reasons %}<label class="p12-chip"><input type="radio" name="reason" value="{{ v }}"><span>{{ l }}</span></label>{% endfor %}
+    </fieldset>
+    <p style="margin:0;color:var(--p12-muted)">Discomfort? Consider stopping this exercise instead.</p>
+  </main>
+  {% if alternatives %}<div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Use this exercise</button></div>{% endif %}
+</form>
+{% endblock %}
