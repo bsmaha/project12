@@ -1,0 +1,76 @@
+"""Opt-in training-day reminders and Monday summaries. Cron runs this every 15 minutes under flock.
+
+Idempotent: EmailDelivery.key is unique per user/kind/local date, claimed before sending, so overlapping runs or retries
+never send twice. A failed send is retried on later runs, at most 3 attempts. No health details in any email.
+"""
+import datetime as dt
+
+from django.core.management.base import BaseCommand
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts import emails
+from accounts.models import EmailDelivery, Profile
+from training.models import ScheduledSession
+
+MAX_ATTEMPTS = 3
+QUIET_START, QUIET_END = dt.time(21, 30), dt.time(5, 0)
+
+
+def claim(user, kind, key):
+    try:
+        with transaction.atomic():
+            return EmailDelivery.objects.create(user=user, kind=kind, key=key)
+    except IntegrityError:
+        d = EmailDelivery.objects.get(key=key)
+        return d if d.sent_at is None and d.attempts < MAX_ATTEMPTS else None
+
+
+def deliver(d, template, subject, **ctx):
+    d.attempts += 1
+    try:
+        emails.send(template, d.user, subject, **ctx)
+        d.sent_at = timezone.now()
+        d.last_error = ""
+    except Exception as e:  # noqa: BLE001 - recorded, retried next run
+        d.last_error = type(e).__name__
+    d.save(update_fields=["attempts", "sent_at", "last_error"])
+    return d.sent_at is not None
+
+
+class Command(BaseCommand):
+    help = "Send due reminder and weekly summary emails."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--dry-run", action="store_true")
+
+    def handle(self, *args, dry_run=False, **opts):
+        sent = 0
+        settings_link = emails.absolute(reverse("settings_reminders"))
+        for p in Profile.objects.filter(reminder_enabled=True, onboarded_at__isnull=False, paused_at__isnull=True,
+                                        user__is_active=True, user__email_verified_at__isnull=False).select_related("user"):
+            now = p.local_now()
+            if now.time() >= QUIET_START or now.time() < QUIET_END or now.time() < p.reminder_time:
+                continue
+            day = now.date()
+            s = ScheduledSession.objects.filter(user=p.user, date=day, status="planned", started_at__isnull=True).first()
+            if s is not None:
+                if dry_run:
+                    self.stdout.write(f"would remind user {p.user_id}")
+                else:
+                    d = claim(p.user, "reminder", f"reminder:{p.user_id}:{day.isoformat()}")
+                    if d and deliver(d, "reminder", "Today's Project12 session", title=s.title, minutes=s.minutes,
+                                     link=emails.absolute(reverse("today")), settings_link=settings_link):
+                        sent += 1
+            if day.weekday() == 0:
+                last = day - dt.timedelta(days=7)
+                wk = ScheduledSession.objects.filter(user=p.user, date__gte=last, date__lt=day)
+                if wk.exists() and not dry_run:
+                    d = claim(p.user, "weekly", f"weekly:{p.user_id}:{day.isoformat()}")
+                    if d and deliver(d, "weekly", "Your Project12 week", done=wk.filter(status="completed").count(),
+                                     partial=wk.filter(status="partial").count(), planned=wk.count(),
+                                     next_planned=ScheduledSession.objects.filter(user=p.user, date__gte=day, date__lt=day + dt.timedelta(days=7)).count(),
+                                     link=emails.absolute(reverse("progress")), settings_link=settings_link):
+                        sent += 1
+        self.stdout.write(f"reminders: {sent} sent")

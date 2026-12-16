@@ -1,0 +1,674 @@
+import datetime as dt
+import functools
+import zoneinfo
+
+from django.conf import settings
+
+from core.context import support_link
+from django.contrib.auth.decorators import login_required
+from django.db.models import F
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
+
+from . import catalog, planner, workouts
+from .models import (Exercise, ExerciseVideo, PullupTest, ScheduledSession, SessionExercise, SetResult,
+                     UserVideoChoice)
+from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
+                         target_text)
+
+
+# ---- gate ---------------------------------------------------------------------------------------------------------
+
+def app_view(onboarded=True):
+    """Signed in, email confirmed and (by default) onboarded. Every app view filters by request.user."""
+    def deco(view):
+        @functools.wraps(view)
+        @login_required
+        def wrapper(request, *args, **kwargs):
+            user = request.user
+            if not user.email_verified_at and not user.is_staff:
+                return redirect("verify_sent")
+            if onboarded and not user.profile.onboarded_at:
+                return redirect("onboarding")
+            return view(request, *args, **kwargs)
+        return wrapper
+    return deco
+
+
+def wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
+
+
+# ---- onboarding ---------------------------------------------------------------------------------------------------
+
+MINUTE_CHOICES = [(10, "Short: the essentials only."), (15, "Recommended for most people."), (20, "Unhurried, with longer rests.")]
+SAFETY_QUESTIONS = [
+    ("injury", "Have you had a shoulder, elbow or back injury?"),
+    ("overhead", "Do you have pain, weakness or restricted movement lifting your arms overhead?"),
+    ("advised", "Has a clinician advised you to avoid hanging or overhead exercise?"),
+]
+TOTAL_STEPS = 7
+
+
+def _int(value, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _date(value):
+    try:
+        return dt.date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _days_label(codes):
+    return ", ".join(label for code, label in WEEKDAYS if code in codes)
+
+
+def _onboarding_summary(v):
+    goal = f"{v['goal_pullups']} strict pull-ups"
+    if v.get("target_mode") == "date" and v.get("target_date"):
+        goal += f" · check in {dt.date.fromisoformat(v['target_date']).strftime('%-d %b %Y')}"
+    eq = [EQUIPMENT_LABELS[c] for c in v.get("equipment", []) if c in EQUIPMENT_LABELS]
+    stage = "Stage 1 · Foundations" + (" · gentle start, no hanging" if v.get("gentle_start") else "")
+    return [("Pull-ups today", v["current_pullups"]), ("Goal", goal), ("Sessions", f"{v['session_minutes']} minutes"),
+            ("Strength days", _days_label(v["strength_days"])), ("Equipment", ", ".join(eq) or "None: floor, wall and countertop"),
+            ("Starting with", stage)]
+
+
+@app_view(onboarded=False)
+def onboarding(request):
+    v = request.session.get("onboarding") or {"current_pullups": 0, "goal_pullups": 12, "target_mode": "none",
+                                              "target_date": "", "session_minutes": 15,
+                                              "strength_days": ["mon", "wed", "fri"], "equipment": [], "safety": {}}
+    step = _int(request.POST.get("step") if request.method == "POST" else request.GET.get("step"), 1, 1, TOTAL_STEPS)
+    ctx = {}
+    if request.method == "POST":
+        p = request.POST
+        if p.get("tz"):
+            try:
+                zoneinfo.ZoneInfo(p["tz"])
+                v["tz"] = p["tz"]
+            except Exception:  # noqa: BLE001
+                pass
+        if "back" in p:
+            step = max(1, step - 1)
+        else:
+            ok = True
+            if step == 1:
+                v["current_pullups"] = _int(p.get("current_pullups"), 0, 0, 99)
+            elif step == 2:
+                v["goal_pullups"] = _int(p.get("goal_pullups"), 12, 1, 99)
+                v["target_mode"] = "date" if p.get("target_mode") == "date" else "none"
+                d = _date(p.get("target_date"))
+                v["target_date"] = d.isoformat() if d and v["target_mode"] == "date" else ""
+            elif step == 3:
+                v["session_minutes"] = _int(p.get("session_minutes"), 15, 10, 20)
+                if v["session_minutes"] not in (10, 15, 20):
+                    v["session_minutes"] = 15
+            elif step == 4:
+                days = [d for d in WEEKDAY_CODES if d in p.getlist("strength_days")]
+                v["strength_days"] = days
+                if len(days) != 3 or planner.back_to_back(days):
+                    ok = False
+                    ctx["back_to_back"] = planner.back_to_back(days)
+                    ctx["days_error"] = len(days) != 3
+            elif step == 5:
+                v["equipment"] = [c for c, _ in EQUIPMENT_CHOICES if c in p.getlist("equipment")]
+            elif step == 6:
+                v["safety"] = {c: p.get(f"safety_{c}") for c, _ in SAFETY_QUESTIONS if p.get(f"safety_{c}") in ("yes", "no")}
+                v["gentle_start"] = "yes" in v["safety"].values()
+            elif step == 7:
+                return _finish_onboarding(request, v, _date(p.get("start_date")))
+            if ok:
+                step += 1
+        request.session["onboarding"] = v
+    if step == 6:
+        ctx["gentle_start"] = v.get("gentle_start", False)
+    ctx.update(step=step, total=TOTAL_STEPS, step_range=range(1, TOTAL_STEPS + 1), values=v,
+               minute_choices=MINUTE_CHOICES, weekdays=WEEKDAYS, equipment_choices=EQUIPMENT_CHOICES,
+               safety_questions=SAFETY_QUESTIONS, today=request.user.profile.today())
+    if step == TOTAL_STEPS:
+        ctx["summary"] = _onboarding_summary(v)
+    return render(request, "project12/app/onboarding.html", ctx)
+
+
+def _finish_onboarding(request, v, start_date):
+    user = request.user
+    profile = user.profile
+    if profile.onboarded_at:
+        return redirect("today")
+    if v.get("tz"):
+        profile.timezone = v["tz"]
+    today = profile.today()
+    if not start_date or start_date < today or start_date > today + dt.timedelta(days=28):
+        start_date = today
+    profile.current_pullups = v["current_pullups"]
+    profile.goal_pullups = v["goal_pullups"]
+    profile.target_date = _date(v.get("target_date"))
+    profile.session_minutes = v["session_minutes"]
+    profile.strength_days = ",".join(v["strength_days"]) or "mon,wed,fri"
+    profile.equipment = v["equipment"]
+    profile.safety_answers = v.get("safety", {})
+    profile.gentle_start = bool(v.get("gentle_start"))
+    profile.save()
+    PullupTest.objects.create(user=user, date=today, count=v["current_pullups"], note="Starting estimate")
+    planner.start_plan(user, start_date)
+    request.session.pop("onboarding", None)
+    return redirect("today")
+
+
+# ---- Today ----------------------------------------------------------------------------------------------------------
+
+def _attempt_rows(session):
+    rows = []
+    for a in session.attempts.select_related("exercise").prefetch_related("sets"):
+        rows.append({"name": a.exercise.name, "target_text": target_text(a), "done": a.status not in ("pending", "partial"),
+                     "url": reverse("workouts:attempt", args=[a.pk])})
+    return rows
+
+
+@app_view()
+def today(request):
+    user = request.user
+    profile = user.profile
+    now_local = profile.local_now()
+    today_d = now_local.date()
+    planner.close_stale(user, today_d)
+    planner.ensure_horizon(user)
+    if profile.paused_at:
+        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason}})
+    s = ScheduledSession.objects.filter(user=user, date=today_d).first()
+    state = None
+    if s is None or s.status == "skipped":
+        overdue = ScheduledSession.objects.filter(user=user, status="planned", started_at__isnull=True,
+                                                  date__lt=today_d, date__gte=today_d - dt.timedelta(days=2)).order_by("-date").first()
+        if overdue and not ScheduledSession.objects.filter(user=user, date__gt=overdue.date, date__lt=today_d, started_at__isnull=False).exists():
+            s, state = overdue, "overdue"
+    if s is None:
+        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}})
+    if state is None:
+        if s.status in ("completed", "partial"):
+            state = "done"
+        elif s.status == "skipped":
+            state = "skipped"
+        elif s.started_at:
+            state = "resumed"
+        else:
+            state = "planned"
+    rows = _attempt_rows(s)
+    nxt = workouts.next_open_attempt(s)
+    day = {"pk": s.pk, "date": today_d, "state": state, "kind": s.get_kind_display(), "week": s.week, "number": s.day_number,
+           "title": s.title, "minutes": s.minutes, "exercise_count": len(rows), "done_count": sum(r["done"] for r in rows),
+           "paused_at": (s.paused_at or s.started_at).astimezone(profile.tz) if s.started_at else None,
+           "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
+           "status": s.status}
+    return render(request, "project12/app/today.html", {"day": day, "exercises": rows})
+
+
+# ---- workout ---------------------------------------------------------------------------------------------------------
+
+def _session_ctx(session):
+    return {"pk": session.pk, "started_at": session.started_at, "week": session.week, "day": session.day_number}
+
+
+@app_view()
+def start(request, pk):
+    session = get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    try:
+        attempt = workouts.start(session)
+    except workouts.Refused:
+        return redirect("today")
+    if attempt is None:
+        return redirect("workouts:recap", session.pk)
+    return redirect("workouts:attempt", attempt.pk)
+
+
+@app_view()
+def attempt_view(request, pk):
+    attempt = get_object_or_404(SessionExercise.objects.select_related("session", "exercise"), pk=pk, session__user=request.user)
+    session = attempt.session
+    attempts = list(session.attempts.select_related("exercise").prefetch_related("sets"))
+    sets = list(attempt.sets.all())
+    current = next((s for s in sets if s.status == "pending"), None)
+    if current is None:
+        phase = "done"
+    elif attempt.resting_until is not None:
+        phase = "rest"
+    elif attempt.unit == "seconds":
+        phase = "hold"
+    else:
+        phase = "set"
+    steps = []
+    for a in attempts:
+        st = a.status
+        steps.append("current" if a.pk == attempt.pk else ("done" if st not in ("pending", "partial") else "todo"))
+    nxt = workouts.next_open_attempt(session, after=attempt) if phase == "done" else None
+    if nxt is not None and nxt.pk == attempt.pk:
+        nxt = None
+    ctx = {
+        "session": _session_ctx(session),
+        "attempt": {"pk": attempt.pk, "index": attempts.index(next(a for a in attempts if a.pk == attempt.pk)) + 1,
+                    "total": len(attempts), "steps": steps, "exercise": exercise_view(attempt.exercise, request.user)},
+        "sets": [{"number": s.number, "target": s.target, "actual": s.actual, "status": s.status, "unit": attempt.unit} for s in sets],
+        "current_set": {"pk": current.pk, "number": current.number, "target": current.target,
+                        "unit": "seconds" if attempt.unit == "seconds" else "reps"} if current else None,
+        "next_set": {"number": current.number} if current else None,
+        "phase": phase,
+        "save_state": "saved",
+        "finished": session.finished_at is not None,
+    }
+    if phase == "rest":
+        left = (attempt.resting_until - timezone.now()).total_seconds()
+        ctx["rest"] = {"ends_at": attempt.resting_until, "seconds": attempt.rest_seconds, "display": fmt_seconds(max(0, left))}
+    if phase == "hold":
+        ctx["hold"] = {"started_at": current.started_at}
+    if nxt is not None:
+        ctx["next_attempt"] = {"pk": nxt.pk, "exercise": {"name": nxt.exercise.name}, "summary": target_text(nxt)}
+    return render(request, "project12/app/workout.html", ctx)
+
+
+def _parse_actual(value):
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError("actual must be a whole number")
+
+
+@require_POST
+@app_view()
+def log_set(request, pk):
+    as_json = wants_json(request)
+    client_id = request.POST.get("client_id", "")
+    try:
+        actual = _parse_actual(request.POST.get("actual"))
+        result, _dup = workouts.log_set(request.user, pk, actual=actual, skipped=request.POST.get("status") == "skipped",
+                                        client_id=client_id)
+    except SetResult.DoesNotExist:
+        if as_json:
+            return JsonResponse({"saved": False, "error": "forbidden"}, status=403)
+        raise Http404
+    except workouts.Refused as e:
+        if as_json:
+            return JsonResponse({"saved": False, "error": str(e)}, status=409)
+        return redirect("workouts:recap", SetResult.objects.get(pk=pk).attempt.session_id)
+    except ValueError as e:
+        if as_json:
+            return JsonResponse({"saved": False, "error": str(e)}, status=400)
+        return HttpResponseBadRequest("Enter a whole number.")
+    # Only reached after the transaction committed.
+    if as_json:
+        return JsonResponse({"saved": True, "client_id": client_id})
+    return redirect("workouts:attempt", result.attempt_id)
+
+
+@require_POST
+@app_view()
+def start_hold(request, pk):
+    try:
+        s = workouts.start_hold(request.user, pk)
+    except SetResult.DoesNotExist:
+        raise Http404
+    except workouts.Refused:
+        return redirect("today")
+    return redirect("workouts:attempt", s.attempt_id)
+
+
+@require_POST
+@app_view()
+def next_set(request, pk):
+    try:
+        a = workouts.next_set(request.user, pk)
+    except SessionExercise.DoesNotExist:
+        raise Http404
+    return redirect("workouts:attempt", a.pk)
+
+
+@require_POST
+@app_view()
+def undo_set(request, pk):
+    try:
+        a = workouts.undo_last(request.user, pk)
+    except SessionExercise.DoesNotExist:
+        raise Http404
+    except workouts.Refused:
+        return redirect("today")
+    return redirect("workouts:attempt", a.pk)
+
+
+SWAP_REASONS = SessionExercise.REASONS
+
+
+@app_view()
+def swap(request, pk):
+    attempt = get_object_or_404(SessionExercise.objects.select_related("exercise", "session"), pk=pk, session__user=request.user)
+    profile = request.user.profile
+    alts = [link for link in attempt.exercise.alternative_links.select_related("alternative")
+            if link.alternative.usable_with(profile.has) and not (profile.gentle_start and link.alternative.overhead)]
+    if request.method == "POST":
+        chosen = next((link.alternative for link in alts if str(link.alternative.pk) == request.POST.get("alternative")), None)
+        if chosen is None:
+            return HttpResponseBadRequest("Choose an approved alternative.")
+        reason = request.POST.get("reason", "")
+        try:
+            new = workouts.swap(request.user, attempt.pk, chosen, reason if reason in dict(SWAP_REASONS) else "")
+        except workouts.Refused:
+            return redirect("workouts:attempt", attempt.pk)
+        return redirect("workouts:attempt", new.pk)
+    ctx = {"attempt": {"pk": attempt.pk, "exercise": {"name": attempt.exercise.name}},
+           "alternatives": [{"pk": link.alternative.pk, "name": link.alternative.name, "note": link.note} for link in alts],
+           "swap_reasons": SWAP_REASONS}
+    return render(request, "project12/app/swap.html", ctx)
+
+
+@require_POST
+@app_view()
+def stop(request, pk):
+    session = get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    current = None
+    if request.POST.get("attempt"):
+        current = SessionExercise.objects.filter(pk=request.POST["attempt"], session=session).first()
+    try:
+        outcome = workouts.stop(request.user, session.pk, request.POST.get("reason", ""), current)
+    except workouts.Refused:
+        return redirect("workouts:recap", session.pk)
+    except ValueError:
+        return HttpResponseBadRequest("Unknown reason.")
+    if outcome == "next":
+        nxt = workouts.next_open_attempt(session)
+        return redirect("workouts:attempt", nxt.pk) if nxt else redirect("workouts:recap", session.pk)
+    if outcome == "today":
+        return redirect("today")
+    return redirect("workouts:recap", session.pk)
+
+
+@app_view()
+def recap(request, pk):
+    session = get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    profile = request.user.profile
+    attempts = list(session.attempts.select_related("exercise", "substituted_from").prefetch_related("sets"))
+    for a in attempts:
+        a.results_display = results_display(a)
+    complete = workouts.is_complete(session)
+    duration = ""
+    if session.started_at:
+        end = session.finished_at or timezone.now()
+        duration = f"{max(1, int((end - session.started_at).total_seconds() // 60))} min"
+    show_support = False
+    if session.status == "completed" and support_link():
+        seen = profile.support_seen_at
+        if seen is None or timezone.now() - seen > dt.timedelta(days=30):
+            show_support = True
+            profile.support_seen_at = timezone.now()
+            profile.save(update_fields=["support_seen_at"])
+    nxt = workouts.next_open_attempt(session) if session.finished_at is None and session.status != "skipped" else None
+    ctx = {
+        "session": {"pk": session.pk, "is_complete": complete, "done_count": sum(a.status not in ("pending",) for a in attempts),
+                    "exercise_count": len(attempts), "duration_display": duration or "Not started", "week": session.week,
+                    "day": session.day_number, "difficulty": session.difficulty, "discomfort": session.discomfort,
+                    "note": session.note, "finished": session.finished_at is not None, "status": session.status},
+        "attempts": attempts, "save_state": "saved", "show_support": show_support,
+        "difficulty_choices": ScheduledSession.DIFFICULTY, "discomfort_choices": ScheduledSession.DISCOMFORT,
+        "next_attempt": {"pk": nxt.pk, "exercise": {"name": nxt.exercise.name}} if nxt else None,
+    }
+    return render(request, "project12/app/recap.html", ctx)
+
+
+@require_POST
+@app_view()
+def finish(request, pk):
+    get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    workouts.finish(request.user, pk, request.POST.get("difficulty", ""), request.POST.get("discomfort", ""),
+                    request.POST.get("note", ""))
+    return redirect("today")
+
+
+@app_view()
+def edit_attempt(request, pk):
+    attempt = get_object_or_404(SessionExercise.objects.select_related("exercise", "session"), pk=pk, session__user=request.user)
+    sets = [s for s in attempt.sets.all() if s.status in ("completed", "partial")]
+    for s in sets:
+        s.field = f"set_{s.pk}"
+    error = ""
+    if request.method == "POST":
+        try:
+            for s in sets:
+                value = request.POST.get(f"set_{s.pk}")
+                if value not in (None, "") and int(value) != s.actual:
+                    workouts.edit_set(request.user, s.pk, int(value))
+            return redirect("workouts:recap", attempt.session_id)
+        except (ValueError, workouts.Refused) as e:
+            error = str(e) if isinstance(e, workouts.Refused) else "Enter whole numbers."
+    return render(request, "project12/app/edit_attempt.html", {"attempt": attempt, "sets": sets, "error": error})
+
+
+# ---- can't train today ----------------------------------------------------------------------------------------------
+
+CANT_REASONS = [("busy", "Busy"), ("tired", "Tired"), ("pain", "Pain"), ("unwell", "Unwell"), ("equipment", "Equipment"), ("other", "Other")]
+CANT_OPTIONS = [("postpone", "Postpone", "Move this and later sessions along. Rest days stay where they are."),
+                ("skip", "Skip it", "Keep it as missed and carry on with the plan."),
+                ("shorter", "Shorter session", "One set of each exercise today.")]
+CONFIRM_LABELS = {"postpone": "Postpone", "skip": "Skip this session", "shorter": "Use the shorter session"}
+
+
+@app_view()
+def cant_train(request, pk):
+    session = get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    reason = request.POST.get("reason", "") if request.method == "POST" else ""
+    action = request.POST.get("action", "postpone") if request.method == "POST" else "postpone"
+    if reason not in dict(CANT_REASONS):
+        reason = ""
+    if action not in CONFIRM_LABELS:
+        action = "postpone"
+    if action == "shorter" and session.started_at:
+        action = "postpone"
+    editable = session.status == "planned" and not session.started_at
+    ctx = {"day": {"pk": session.pk}, "reasons": CANT_REASONS, "options": CANT_OPTIONS,
+           "form": {"reason": {"value": reason}, "action": {"value": action}}, "confirm_label": CONFIRM_LABELS[action]}
+    if reason in ("pain", "unwell"):
+        ctx["confirm_label"] = "Pause my plan"
+    if request.method == "POST" and request.POST.get("confirm"):
+        if reason in ("pain", "unwell"):
+            planner.pause(request.user, reason, session if editable else None)
+        elif editable:
+            {"postpone": planner.postpone, "skip": lambda s: planner.skip(s, reason or "other"), "shorter": planner.shorten}[action](session)
+        return redirect("today")
+    if request.method == "POST" and editable and reason not in ("pain", "unwell"):
+        ctx["preview_days"] = planner.preview(session, action)
+    if not editable and reason not in ("pain", "unwell"):
+        ctx["locked"] = True
+    return render(request, "project12/app/cant_train.html", ctx)
+
+
+@require_POST
+@app_view()
+def resume_plan(request):
+    profile = request.user.profile
+    if profile.paused_at:
+        reduced = request.POST.get("reduced") == "1"
+        planner.resume(request.user, reduced=reduced)
+    return redirect("today")
+
+
+# ---- plan, history, progress ------------------------------------------------------------------------------------------
+
+@app_view()
+def plan(request):
+    user = request.user
+    profile = user.profile
+    today_d = profile.today()
+    planner.ensure_horizon(user)
+    start = today_d - dt.timedelta(days=today_d.weekday() + 7)
+    end = start + dt.timedelta(days=35)
+    sessions = list(ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end))
+    by_date = {s.date: s for s in sessions}
+    moved = {s.original_date: s for s in ScheduledSession.objects.filter(user=user, original_date__gte=start, original_date__lt=end)}
+    weeks = []
+    for w in range(5):
+        days = []
+        for i in range(7):
+            d = start + dt.timedelta(days=w * 7 + i)
+            s = by_date.get(d)
+            if s is not None:
+                status = calendar_status(s, today_d)
+                url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
+                    reverse("today") if d == today_d else f"#d{s.pk}")
+                days.append({"date": d, "kind_label": s.get_kind_display(), "status": status,
+                             "status_label": calendar_label(status, s, today_d), "is_today": d == today_d, "url": url})
+            elif d in moved:
+                days.append({"date": d, "kind_label": moved[d].get_kind_display(), "status": "postponed", "status_label": "Postponed",
+                             "is_today": d == today_d, "url": "#"})
+            else:
+                days.append({"date": d, "kind_label": "Rest" if planner.slot_kind(profile, d) == "rest" else "Free",
+                             "status": "rest", "status_label": "Rest", "is_today": d == today_d, "url": "#"})
+        label = "This week" if start + dt.timedelta(days=w * 7) <= today_d < start + dt.timedelta(days=w * 7 + 7) else \
+            f"Week of {(start + dt.timedelta(days=w * 7)).strftime('%-d %b')}"
+        weeks.append({"label": label, "days": days})
+    version = planner.latest_version(user)
+    stage = catalog.STAGES[(version.stage if version else 1) - 1]
+    today_s = by_date.get(today_d)
+    ctx = {"weeks": weeks, "today_pk": today_s.pk if today_s and today_s.status == "planned" else None,
+           "plan": {"stage_label": f"Stage {stage['n']} · {stage['name']}",
+                    "summary": f"{len(profile.strength_day_list)} strength days · {profile.session_minutes} min · plan v{version.number if version else 1}",
+                    "paused": bool(profile.paused_at)}}
+    return render(request, "project12/app/plan.html", ctx)
+
+
+HISTORY_FILTERS = [("completed", "Done"), ("partial", "Partial"), ("skipped", "Skipped")]
+
+
+@app_view()
+def history(request):
+    user = request.user
+    today_d = user.profile.today()
+    qs = ScheduledSession.objects.filter(user=user, date__lte=today_d).exclude(status="planned", date=today_d)
+    current = request.GET.get("status", "")
+    if current in dict(HISTORY_FILTERS):
+        qs = qs.filter(status=current) if current != "skipped" else qs.filter(status__in=["skipped", "planned"])
+    else:
+        current = ""
+    before = _date(request.GET.get("before"))
+    if before:
+        qs = qs.filter(date__lt=before)
+    rows = list(qs.order_by("-date")[:40])
+    groups = {}
+    for s in rows:
+        status = calendar_status(s, today_d)
+        sets = SetResult.objects.filter(attempt__session=s)
+        logged = sets.exclude(status="pending").count()
+        meta = f"{s.get_kind_display()} · {logged} of {sets.count()} sets logged" if s.started_at else (s.status_reason or "Not started").capitalize()
+        groups.setdefault(s.date.strftime("%B %Y"), []).append({
+            "pk": s.pk, "dow": s.date.strftime("%a"), "day": s.date.day, "title": s.title, "meta": meta,
+            "status": status, "status_label": calendar_label(status, s, today_d)})
+    older = None
+    if len(rows) == 40:
+        older = f"{reverse('history')}?before={rows[-1].date.isoformat()}" + (f"&status={current}" if current else "")
+    return render(request, "project12/app/history.html", {
+        "groups": [{"title": k, "sessions": v} for k, v in groups.items()], "filters": HISTORY_FILTERS,
+        "current_filter": current, "older_url": older})
+
+
+@app_view()
+def progress(request):
+    user = request.user
+    profile = user.profile
+    today_d = profile.today()
+    finished = ScheduledSession.objects.filter(user=user, status__in=["completed", "partial"])
+    tests = list(PullupTest.objects.filter(user=user))
+    has_data = finished.exists() or len(tests) > 1
+    ctx = {"has_data": has_data, "test_value": tests[-1].count if tests else 0}
+    if has_data:
+        target = max(1, profile.goal_pullups)
+        last = tests[-1].count if tests else 0
+        first = tests[0].count if tests else 0
+        delta = last - first
+        ctx["goal"] = {"last_test": last, "target": target, "delta_text": f"+{delta} since start" if delta > 0 else "",
+                       "next_test_text": "Test when you feel recovered, not on a schedule." +
+                       (f" Check-in date: {profile.target_date.strftime('%-d %b %Y')}." if profile.target_date else "")}
+        ctx["goal_ticks"] = [i < last for i in range(min(target, 30))]
+        top = max([target] + [t.count for t in tests])
+        n = len(tests)
+        pts = []
+        for i, t in enumerate(tests):
+            x = 44 + (272 * i / (n - 1) if n > 1 else 136)
+            y = 170 - t.count / top * 150
+            pts.append({"date_label": t.date.strftime("%-d %b %Y"), "short_label": t.date.strftime("%b"), "value": t.count,
+                        "x": round(x, 1), "y": round(y, 1)})
+        ctx["tests"] = pts
+        ctx["tests_points"] = " ".join(f"{p['x']},{p['y']}" for p in pts)
+        week0 = today_d - dt.timedelta(days=today_d.weekday())
+        weeks = []
+        for w in range(7, -1, -1):
+            ws = week0 - dt.timedelta(days=7 * w)
+            wk = finished.filter(date__gte=ws, date__lt=ws + dt.timedelta(days=7))
+            weeks.append({"label": ws.strftime("%-d %b"), "completed": wk.filter(status="completed").count(),
+                          "partial": wk.filter(status="partial").count()})
+        planned_per_week = 7 - 1
+        scale = max([planned_per_week] + [w["completed"] + w["partial"] for w in weeks])
+        for w in weeks:
+            w["done_pct"] = round(w["completed"] / scale * 100)
+            w["part_pct"] = round((w["completed"] + w["partial"]) / scale * 100)
+        ctx["weeks"] = weeks
+        ctx["plan_pct"] = round(planned_per_week / scale * 100)
+        sets_logged = SetResult.objects.filter(attempt__session__user=user, status__in=["completed", "partial"])
+        this_week = ScheduledSession.objects.filter(user=user, date__gte=week0, date__lt=week0 + dt.timedelta(days=7))
+        ctx["stats"] = [("Sessions", finished.count(), "completed or partial"),
+                        ("This week", this_week.filter(status__in=["completed", "partial"]).count(), f"of {this_week.count()} planned"),
+                        ("Sets logged", sets_logged.count(), "all time")]
+        best = []
+        for ex in Exercise.objects.filter(unit="reps", pk__in=sets_logged.values("attempt__exercise")):
+            ex_sets = sets_logged.filter(attempt__exercise=ex).order_by("logged_at")
+            firsts = ex_sets[:1]
+            top_set = ex_sets.order_by("-actual").first()
+            if top_set and firsts:
+                best.append({"name": ex.name, "was": f"first {firsts[0].actual}", "now": top_set.actual})
+        ctx["best_sets"] = best[:6]
+    return render(request, "project12/app/progress.html", ctx)
+
+
+@require_POST
+@app_view()
+def log_test(request):
+    count = _int(request.POST.get("count"), None, 0, 99)
+    if count is None:
+        return HttpResponseBadRequest("Enter a whole number.")
+    PullupTest.objects.create(user=request.user, date=request.user.profile.today(), count=count)
+    return redirect("progress")
+
+
+# ---- videos and support -------------------------------------------------------------------------------------------------
+
+@require_POST
+@app_view()
+def video_skip(request, pk):
+    exercise = get_object_or_404(Exercise, pk=pk)
+    approved = ExerciseVideo.objects.filter(exercise=exercise, review_state="approved", available=True)
+    chosen = approved.filter(provider_id=request.POST.get("chosen", "")).first()
+    if chosen is None:
+        return HttpResponse(status=400)
+    approved.filter(provider_id=request.POST.get("skipped", "")).update(skip_count=F("skip_count") + 1)
+    UserVideoChoice.objects.update_or_create(user=request.user, exercise=exercise, defaults={"video": chosen})
+    return HttpResponse(status=204)
+
+
+@require_POST
+@app_view()
+def support_dismiss(request):
+    profile = request.user.profile
+    profile.support_seen_at = timezone.now()
+    profile.save(update_fields=["support_seen_at"])
+    back = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(back)
+    return redirect("today")
