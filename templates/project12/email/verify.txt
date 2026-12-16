@@ -1,0 +1,9 @@
+Hi {{ user.display_name }},
+
+Confirm your email for Project12 with this link (it works for 3 days):
+
+{{ link }}
+
+If you didn't create an account, ignore this email.
+
+Project12

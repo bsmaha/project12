@@ -1,0 +1,9 @@
+Hi {{ user.display_name }},
+
+{{ title }} is planned for today, about {{ minutes }} minutes.
+
+Open Today: {{ link }}
+
+Can't train today? You can postpone or skip from the same screen. No catching up needed.
+
+Turn these emails off: {{ settings_link }}

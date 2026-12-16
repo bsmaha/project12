@@ -7,6 +7,7 @@
   <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
   <main class="p12-screen__body">
     <h1 class="p12-h1">Can't train today?</h1>
+    {% if locked %}<p class="p12-lede">This session has already started, so it can't be moved. You can pause the plan for pain or illness, or finish it as partial from Today.</p>{% endif %}
     <fieldset class="p12-chips"><legend class="p12-sr">Reason</legend>
       {% for value, label in reasons %}<label class="p12-chip"><input type="radio" name="reason" value="{{ value }}" {% if value == form.reason.value %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </fieldset>

@@ -1,0 +1,12 @@
+{% extends "project12/app/settings/_base.html" %}
+{% block title %}Days and session length · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Days and session length</h1>
+<p class="p12-lede">Future sessions you haven't started follow the new days. Past sessions don't change.</p>
+<fieldset class="p12-chips" style="grid-template-columns:repeat(4,minmax(0,1fr))"><legend class="p12-legend">3 strength days, not in a row</legend>
+  {% for code, label in weekdays %}<label class="p12-chip"><input type="checkbox" name="strength_days" value="{{ code }}" {% if code in form.strength_days.value %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+</fieldset>
+<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Session length</legend>
+  {% for m, note in minute_choices %}<label class="p12-option"><input type="radio" name="session_minutes" value="{{ m }}" {% if m == form.session_minutes.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ m }} minutes</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
+</fieldset>
+{% endblock %}

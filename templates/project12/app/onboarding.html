@@ -6,7 +6,7 @@
 {% block title %}Set up your plan · Project12{% endblock %}
 {% block body %}
 <form class="p12-screen" method="post">
-  {% csrf_token %}<input type="hidden" name="step" value="{{ step }}">
+  {% csrf_token %}<input type="hidden" name="step" value="{{ step }}"><input type="hidden" name="tz" data-p12-tz>
   <header class="p12-topbar">
     {% if step > 1 %}<button class="p12-back" name="back" value="1" style="border:0;background:none;font:inherit;font-weight:700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>{% else %}<span></span>{% endif %}
     <span class="p12-meta">Step {{ step }} of {{ total }}</span>
@@ -39,6 +39,7 @@
     <fieldset class="p12-chips" style="grid-template-columns:repeat(4,minmax(0,1fr))"><legend class="p12-sr">Strength days</legend>
       {% for code, label in weekdays %}<label class="p12-chip"><input type="checkbox" name="strength_days" value="{{ code }}" {% if code in values.strength_days %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </fieldset>
+    {% if days_error %}<p role="alert" style="margin:0;font-weight:700;color:var(--p12-partial)">Pick exactly 3 strength days.</p>{% endif %}
     {% if back_to_back %}<p role="alert" style="margin:0;font-weight:700;color:var(--p12-partial)">Two strength days in a row. Leave a day between them.</p>{% endif %}
   {% elif step == 5 %}
     <h1 class="p12-h1">What do you have nearby?</h1>
@@ -59,6 +60,7 @@
   {% else %}
     <h1 class="p12-h1">Your plan is ready</h1>
     <dl class="p12-facts-list">{% for k, v in summary %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+    <label class="p12-field">Start on<input type="date" name="start_date" value="{{ today|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}"><span class="p12-help">Today, or a day in the next four weeks.</span></label>
     <p class="p12-lede">First session: about {{ values.session_minutes }} minutes, easy on purpose. Every setting lives in Profile.</p>
   {% endif %}
   </main>

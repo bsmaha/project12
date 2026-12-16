@@ -1,4 +1,4 @@
-{% extends "project12/base.html" %}
+{% extends "project12/base.html" %}{% load static %}
 {% comment %} has_data (bool). goal: {last_test, target, delta_text, next_test_text}. goal_ticks: [bool]*target.
    stats: [(label, value, note)].
    tests: [{date_label, short_label, value, x, y}] with x/y precomputed by the view in a 340×190 viewBox
@@ -15,6 +15,11 @@
     <section class="p12-panel" style="padding:24px 18px"><h2 style="margin:0;font-size:1.5rem">Nothing to chart yet</h2>
       <p class="p12-lede">After your first session you'll see sessions per week here, and your pull-up count after your first check-in test.</p>
       <a class="p12-btn p12-btn--primary" href="{% url 'today' %}">Go to Today</a></section>
+    <form class="p12-panel" method="post" action="{% url 'log_test' %}">{% csrf_token %}
+      <h2 style="margin:0;font-size:1.1875rem">Log a pull-up test</h2>
+      {% include "project12/includes/_stepper.html" with name="count" value=test_value label="strict pull-ups" %}
+      <button class="p12-btn">Save test</button>
+    </form>
     {% else %}
     <section class="p12-panel" aria-label="Goal">
       <span style="font-weight:700;color:var(--p12-muted)">Strict pull-ups, last test</span>
@@ -51,6 +56,12 @@
         <table class="p12-diff"><thead><tr><th>Week</th><th style="text-align:right">Completed</th><th style="text-align:right">Partial</th></tr></thead><tbody>{% for w in weeks %}<tr><td>{{ w.label }}</td><td style="text-align:right">{{ w.completed }}</td><td style="text-align:right">{{ w.partial }}</td></tr>{% endfor %}</tbody></table></details>
     </section>
 
+    <form class="p12-panel" method="post" action="{% url 'log_test' %}">{% csrf_token %}
+      <h2 style="margin:0;font-size:1.1875rem">Log a pull-up test</h2>
+      <p class="p12-lede">Strict reps from a dead hang, when you feel recovered. Not more often than every few weeks.</p>
+      {% include "project12/includes/_stepper.html" with name="count" value=test_value label="strict pull-ups" %}
+      <button class="p12-btn">Save test</button>
+    </form>
     {% if best_sets %}<section class="p12-panel"><h2 style="margin:0;font-size:1.1875rem">Best sets so far</h2>
       {% for b in best_sets %}<div style="display:flex;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--p12-line-soft)"><strong style="flex:1">{{ b.name }}</strong><span style="font-size:.875rem;color:var(--p12-muted)">{{ b.was }}</span><span class="p12-mono" style="font-weight:700;min-width:56px;text-align:right">{{ b.now }}</span></div>{% endfor %}</section>{% endif %}
     {% endif %}
@@ -58,3 +69,4 @@
   {% include "project12/includes/_tabbar.html" with active="progress" %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

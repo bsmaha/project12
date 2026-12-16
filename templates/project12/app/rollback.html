@@ -1,0 +1,13 @@
+{% extends "project12/base.html" %}
+{% block title %}Roll back plan · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<main class="p12-page">
+  <div>{% url 'data:home' as u %}<a href="{{ u }}" style="font-weight:700">← Your data</a>
+    <h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Roll back to plan v{{ target.number }}?</h1>
+    <p class="p12-lede">This creates plan v{{ next_number }} with the prescriptions of v{{ target.number }}, from today. Past sessions and results don't change.</p></div>
+  <form method="post" style="display:flex;gap:12px;flex-wrap:wrap">{% csrf_token %}
+    <button class="p12-btn p12-btn--primary">Roll back</button><a class="p12-btn" href="{{ u }}">Cancel</a>
+  </form>
+</main>
+{% endblock %}

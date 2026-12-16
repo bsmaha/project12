@@ -1,0 +1,18 @@
+{% extends "project12/base.html" %}
+{% block title %}Privacy · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" %}
+<main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:20px;max-width:760px">
+  <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Privacy</h1>
+  <p class="p12-lede"><strong>Draft for private testing.</strong> The final notice is reviewed before public launch.</p>
+  <ul class="p12-lede" style="display:grid;gap:10px;padding-left:22px">
+    <li>Your account, plan, workouts and notes are private. There are no public profiles and no leaderboards.</li>
+    <li>We store your email to sign you in and, only if you turn them on, to send reminders.</li>
+    <li>Optional safety answers are only used to set a gentler start, and are never shared.</li>
+    <li>No ads, no analytics trackers, no third-party fonts. Exercise videos load from YouTube (privacy-enhanced mode) only when you tap play.</li>
+    <li>You can export everything, and delete your account and all its data, from Profile.</li>
+  </ul>
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}

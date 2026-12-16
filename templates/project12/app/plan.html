@@ -9,7 +9,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
   <main class="p12-screen__body" style="padding-top:20px">
     <div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap">
       <div><h1 class="p12-h1" style="font-size:2.125rem">Plan</h1><p class="p12-lede">{{ plan.stage_label }} · {{ plan.summary }}</p></div>
-      <a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule a day</a>
+      {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
     </div>
     {% for w in weeks %}
     <section aria-label="{{ w.label }}"><h2 class="p12-eyebrow p12-plan__week" style="font-size:.9375rem;margin:8px 0">{{ w.label }}</h2>

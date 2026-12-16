@@ -58,6 +58,10 @@ body.p12 { margin: 0; font-family: var(--p12-font); font-size: var(--p12-text); 
 .p12-counter__label { font-size: 1rem; font-weight: 700; color: var(--p12-muted); }
 .p12-counter__delta { font-weight: 700; color: var(--p12-muted); }
 .p12-counter__delta.is-partial { color: var(--p12-partial); }
+/* Narrow phones (320–360px): keep both ±1 buttons on screen. Buttons stay well above the 48px minimum. */
+.p12-counter__row > * { min-width: 0; }
+.p12-counter__row > .p12-btn--round { flex: none; }
+@media (max-width: 360px) { .p12-btn--round { width: 64px; height: 64px; } .p12-counter__value { font-size: calc(var(--p12-count) * .8); width: 2.4ch; } }
 
 /* timers -------------------------------------------------------------- */
 .p12-timer { display: grid; justify-items: center; gap: 10px; }

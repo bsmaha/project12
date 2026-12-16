@@ -123,7 +123,12 @@
   var owner = document.querySelector("[data-p12-user]");
   var KEY = owner && owner.dataset.p12User ? "p12:pending:" + owner.dataset.p12User : null;
   function loadQ() { if (!KEY) return []; try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
-  function storeQ(q) { if (!KEY) return; try { if (q.length) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); } catch (e) {} }
+  // Returns false when the phone refused to store (private mode, quota): the caller must say so, never pretend.
+  function storeQ(q) { if (!KEY) return false; try { if (q.length) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); return true; } catch (e) { return false; } }
+  function showError(text) {
+    var save = document.getElementById("p12-save");
+    if (save) { save.className = "p12-save is-error"; save.textContent = text; }
+  }
   function newId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
   var banner = document.querySelector("[data-p12-offline]");
   var recover = document.querySelector("[data-p12-recover]");
@@ -131,10 +136,7 @@
     var q = loadQ();
     document.querySelectorAll("[data-p12-pending-count]").forEach(function (el) { el.textContent = q.length; });
     if (banner) banner.hidden = navigator.onLine;
-    document.querySelectorAll('form[action*="logout"]').forEach(function (f) {
-    f.addEventListener("submit", function () { if (KEY) { try { localStorage.removeItem(KEY); } catch (e) {} } });
-  });
-  if (recover) {
+    if (recover) {
       recover.hidden = !(navigator.onLine && q.length);
       var list = recover.querySelector("[data-p12-recover-list]");
       if (list) list.replaceChildren.apply(list, q.map(function (item) {
@@ -173,7 +175,12 @@
       new FormData(form, e.submitter || undefined).forEach(function (v, k) { fields[k] = v; });
       var url = (e.submitter && e.submitter.getAttribute("formaction")) || form.action;
       fields.client_id = newId();
-      var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, at: Date.now() }); storeQ(q);
+      var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, at: Date.now() });
+      if (!storeQ(q)) {
+        showError("Not saved · offline");
+        alert("You're offline and this phone won't let us keep the set. It is NOT saved. Note it down and log it when you're back online.");
+        return;
+      }
       refresh();
     }, true);
   });
@@ -183,16 +190,28 @@
     var had = loadQ().length;
     flush().then(function () { if (had && document.querySelector("form[data-p12-queue]")) location.reload(); else refresh(); }).catch(refresh);
   });
+  // Signing out clears this user's queue, but never silently: unsaved sets need an explicit choice.
   document.querySelectorAll('form[action*="logout"]').forEach(function (f) {
-    f.addEventListener("submit", function () { if (KEY) { try { localStorage.removeItem(KEY); } catch (e) {} } });
+    f.addEventListener("submit", function (e) {
+      var n = loadQ().length;
+      if (n && !confirm(n + " set(s) on this phone are not saved yet. Sign out and discard them?")) { e.preventDefault(); return; }
+      if (KEY) { try { localStorage.removeItem(KEY); } catch (err) {} }
+    });
   });
   if (recover) {
     recover.querySelector("[data-p12-recover-save]").addEventListener("click", function () {
       flush().then(function () { location.reload(); }).catch(function () { refresh(); alert("Still couldn't save. Your sets are kept on this phone."); });
     });
-    recover.querySelector("[data-p12-recover-discard]").addEventListener("click", function () { storeQ([]); refresh(); });
+    recover.querySelector("[data-p12-recover-discard]").addEventListener("click", function () {
+      if (confirm("Discard the sets that weren't saved? This can't be undone.")) { storeQ([]); refresh(); }
+    });
   }
   refresh();
+
+  // Onboarding: record the phone's timezone so reminders and "today" follow local time.
+  document.querySelectorAll("[data-p12-tz]").forEach(function (el) {
+    try { el.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  });
 
   // Sheets: <button data-p12-open="id"> opens <dialog id="id">.
   document.addEventListener("click", function (e) {
