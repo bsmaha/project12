@@ -39,7 +39,15 @@ Drop a candidate if any of these is true:
 
 When the useful part starts later, the reviewer sets `start_seconds` (the embed uses `start=`). The reviewer then approves rank 1 and a backup. If no video is approved, the app shows the written instructions.
 
-## 5. Recheck availability
+## 5. "Different video" (user-facing)
+
+- The player shows the approved queue for the exercise and its equipment variant, in rank order. One tap on **Different video** loads the next video and starts it playing. Past the last video, it wraps back to the first.
+- Each tap POSTs to `videos:skip` with the skipped and chosen IDs:
+  - The chosen video becomes this user's default for that exercise.
+  - Skip counts are shown to admins, and a video skipped often is a candidate for demotion.
+- The queue holds approved videos only. To make it deeper, approve more of the queued candidates. Unreviewed search results are never shown.
+
+## 6. Recheck availability
 
 Run a weekly job that checks oEmbed (`https://www.youtube.com/oembed?url=…`) on approved videos. A 401 or 404 marks a video unavailable and promotes the next approved backup.
 
@@ -47,4 +55,4 @@ Run a weekly job that checks oEmbed (`https://www.youtube.com/oembed?url=…`) o
 
 - Steps 1, 3 and 4 were applied by hand: candidates came from web search, and embeddability was checked through oEmbed. One candidate, a forearm plank tutorial, returned 404 and was dropped.
 - The Data API wasn't used, so duration and captions are still unconfirmed for these picks.
-- Picks were judged from titles, channels and descriptions. They are not the result of a full viewing.
+- Picks were judged from titles, channels and descriptions. Each queue has 1–3 videos. They are not the result of a full viewing.

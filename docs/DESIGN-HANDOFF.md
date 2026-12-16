@@ -24,7 +24,8 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 
 These are suggestions, so rename them freely, but keep the semantics.
 
-- **URL names:** `home program exercises equipment login signup privacy safety today plan progress profile`, plus `workouts:{start,attempt,log_set,next_set,start_hold,undo_set,swap,stop,recap,finish,edit_attempt}` and `schedule:cant_train`.
+- **Support link:** set `settings.PROJECT12_SUPPORT_URL` (your Buy Me a Coffee page) and expose it as `support_url` through a context processor. If it's unset, the block and the footer link don't render. It appears only on the public home and the profile, never during a workout.
+- **URL names:** `home program exercises equipment login signup privacy safety today plan progress profile`, plus `workouts:{start,attempt,log_set,next_set,start_hold,undo_set,swap,stop,recap,finish,edit_attempt}`, `schedule:cant_train` and `videos:skip`.
 - **`log_set` POST:**
   - `actual` is an integer.
   - Optional `status=skipped`.
@@ -34,7 +35,7 @@ These are suggestions, so rename them freely, but keep the semantics.
 - **`stop` POST:** `reason` is one of `pain`, `unwell`, `time` or `pause`. `pain` and `unwell` pause progression.
 - **`save_state`** is `saved`, `saving` or `error`. Render `saved` only after the transaction commits. The error state shows Retry, which resubmits `#p12-log`.
 - **Timers:** pass aware datetimes (`rest.ends_at`, `hold.started_at`, `session.started_at`). The JS counts from these timestamps, so a locked phone or a background tab stays correct after reload. Rest never advances to the next set automatically.
-- **Video:** `exercise.video = {provider_id, start_seconds, channel}` holds approved IDs only. The picked videos and the search method are in `design/data/exercise_videos.json` and `docs/VIDEO-SEARCH.md`. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
+- **Video:** `exercise.videos` is the approved queue, a list of `{provider_id, start_seconds, channel}` starting at the user's current pick. `Different video` steps through the list and POSTs to `videos:skip` (form fields `skipped` and `chosen`) to remember the choice. The picked videos and the search method are in `design/data/exercise_videos.json` and `docs/VIDEO-SEARCH.md`. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
 
 ## HTMX (optional)
 
@@ -75,5 +76,6 @@ The desktop Plan calendar exists on the canvas only, as a static board; there is
 Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", and self-hosted fonts.
 
 
-- Founder story copy on the home page. It is drawn from TRAINING.md and carries no name or photo.
+- Your Buy Me a Coffee URL.
+- An optional illustrated portrait for the story section. The layout works without it.
 - One viewing pass of the picked videos in `design/data/exercise_videos.json`, and whether AI demonstrations are labelled in the player.

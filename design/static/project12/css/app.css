@@ -105,6 +105,11 @@ body.p12 { margin: 0; font-family: var(--p12-font); font-size: var(--p12-text); 
 .p12-sheet__body { padding: 20px 16px 24px; display: grid; gap: 8px; }
 .p12-sheet .p12-btn { justify-content: flex-start; min-height: 60px; }
 
+/* support (Buy me a coffee) ----------------------------------------- */
+.p12-support { margin-top: 12px; background: var(--p12-yellow-tint); border-radius: var(--p12-radius-lg); padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.p12-support p { margin: 0; flex: 1 1 260px; font-size: 1.0625rem; line-height: 1.5; }
+.p12 a.p12-support__btn { background: var(--p12-ink); color: #fff; border-color: var(--p12-ink); font-weight: 800; }
+
 /* bottom nav ---------------------------------------------------------- */
 .p12-tabbar { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--p12-ground); border-top: 1px solid var(--p12-line); padding-bottom: env(safe-area-inset-bottom); }
 .p12-tabbar a { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .875rem; font-weight: 700; color: var(--p12-muted); text-decoration: none; }

@@ -74,26 +74,43 @@
     document.addEventListener("visibilitychange", tick);
   });
 
-  // Video: nothing loads until tapped; that one tap loads the approved embed and plays it.
+  // Video: nothing loads until tapped; that tap loads and plays. "Different video" steps through the approved queue.
   document.querySelectorAll("[data-p12-video]").forEach(function (root) {
-    var btn = root.querySelector("[data-p12-video-play]");
-    var close = root.querySelector("[data-p12-video-close]");
+    var queue = (root.dataset.queue || "").split("|").filter(Boolean).map(function (q) {
+      var p = q.split(":"); return { id: p[0], start: parseInt(p[1], 10) || 0, channel: p.slice(2).join(":") };
+    });
+    var i = 0;
+    var play = root.querySelector("[data-p12-video-play]");
     var slot = root.querySelector("[data-p12-video-slot]");
-    if (!btn || !slot) return;
-    btn.addEventListener("click", function () {
-      var f = document.createElement("iframe");
+    var controls = root.querySelector("[data-p12-video-controls]");
+    var next = root.querySelector("[data-p12-video-next]");
+    var pos = root.querySelector("[data-p12-video-pos]");
+    var channel = root.querySelector("[data-p12-video-channel]");
+    if (!play || !slot || !queue.length) return;
+    function load() {
+      var v = queue[i], f = document.createElement("iframe");
       f.className = "p12-video__frame";
-      f.title = root.dataset.title || "Exercise demonstration";
+      f.title = (root.dataset.title || "Exercise demonstration") + " · " + v.channel;
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.allowFullscreen = true;
-      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(root.dataset.videoId) + "?autoplay=1&cc_load_policy=1&rel=0&playsinline=1" + (root.dataset.start ? "&start=" + parseInt(root.dataset.start, 10) : "");
+      f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(v.id) + "?autoplay=1&cc_load_policy=1&rel=0&playsinline=1" + (v.start ? "&start=" + v.start : "");
       slot.replaceChildren(f);
-      root.classList.add("is-open");
-      btn.hidden = true; if (close) close.hidden = false;
+      if (pos) pos.textContent = (i + 1) + " of " + queue.length;
+      if (channel) channel.textContent = v.channel;
+    }
+    play.addEventListener("click", function () { load(); play.hidden = true; controls.hidden = false; });
+    if (next) next.addEventListener("click", function () {
+      var skipped = queue[i].id;
+      i = (i + 1) % queue.length;
+      load();
+      var token = root.querySelector("input[name=csrfmiddlewaretoken]");
+      if (root.dataset.skipUrl && token) {
+        var body = new FormData(); body.append("skipped", skipped); body.append("chosen", queue[i].id);
+        fetch(root.dataset.skipUrl, { method: "POST", body: body, headers: { "X-CSRFToken": token.value }, credentials: "same-origin" }).catch(function () {});
+      }
     });
-    if (close) close.addEventListener("click", function () {
-      slot.replaceChildren(); root.classList.remove("is-open");
-      btn.hidden = false; close.hidden = true; btn.focus();
+    root.querySelector("[data-p12-video-close]").addEventListener("click", function () {
+      slot.replaceChildren(); controls.hidden = true; play.hidden = false; play.focus();
     });
   });
 
