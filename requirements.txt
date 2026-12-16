@@ -1,0 +1,6 @@
+Django==5.2.20
+psycopg[binary]==3.2.13
+gunicorn==23.0.0
+whitenoise==6.12.0
+django-anymail==14.0
+requests==2.34.2

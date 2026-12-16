@@ -1,0 +1,167 @@
+"""Project12 settings.
+
+Every secret comes from the environment. With P12_DEBUG off, a missing secret is a start-up error,
+not a silent insecure default (pattern from HashCP's account service; see docs/REUSE-AUDIT.md).
+"""
+import os
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env(name, default=None):
+    return os.environ.get(name, default)
+
+
+def env_bool(name, default=False):
+    return (os.environ.get(name) or ("1" if default else "0")).lower() in ("1", "true", "yes", "on")
+
+
+DEBUG = env_bool("P12_DEBUG", False)
+TESTING = env_bool("P12_TESTING", False) or "pytest" in os.path.basename(sys.argv[0] if sys.argv else "")
+SECRET_KEY = env("P12_SECRET_KEY") or ("dev-only-insecure-key" if DEBUG or TESTING else None)
+if not SECRET_KEY:
+    raise RuntimeError("P12_SECRET_KEY must be set when P12_DEBUG is off")
+
+ALLOWED_HOSTS = [h.strip() for h in (env("P12_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver") or "").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in (env("P12_CSRF_TRUSTED_ORIGINS", "") or "").split(",") if o.strip()]
+PUBLIC_BASE_URL = (env("P12_PUBLIC_BASE_URL", "http://localhost:8000") or "").rstrip("/")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "accounts",
+    "training",
+    "core",
+    "donations",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.NoStorePrivateMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "DIRS": [BASE_DIR / "templates"],
+    "APP_DIRS": True,
+    "OPTIONS": {"context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+        "core.context.project12",
+    ]},
+}]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env("P12_DB_NAME", "project12"),
+        "USER": env("P12_DB_USER", "project12"),
+        "PASSWORD": env("P12_DB_PASSWORD", "dev-only-local" if DEBUG or TESTING else ""),
+        "HOST": env("P12_DB_HOST", "localhost"),
+        "PORT": env("P12_DB_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+AUTH_USER_MODEL = "accounts.User"
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "today"
+LOGOUT_REDIRECT_URL = "home"
+PASSWORD_RESET_TIMEOUT = 60 * 60
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+if TESTING:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+LANGUAGE_CODE = "en-gb"
+TIME_ZONE = "UTC"
+USE_I18N = False
+USE_TZ = True
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+STATIC_URL = "/static/"
+STATIC_ROOT = env("P12_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage" if DEBUG or TESTING
+                    else "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+# Transport and cookies. TLS terminates at Apache on Deddi, which forwards to gunicorn on loopback.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("P12_BEHIND_TLS_PROXY") else None
+# gunicorn binds to loopback only, so the forwarded host can only come from Apache
+# (an .htaccess [P] rewrite cannot preserve the Host header).
+USE_X_FORWARDED_HOST = env_bool("P12_BEHIND_TLS_PROXY")
+SECURE_SSL_REDIRECT = not DEBUG and not TESTING and env_bool("P12_SSL_REDIRECT", True)
+SECURE_REDIRECT_EXEMPT = [r"^health$"]
+SESSION_COOKIE_SECURE = not DEBUG and not TESTING
+CSRF_COOKIE_SECURE = not DEBUG and not TESTING
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
+SECURE_HSTS_SECONDS = int(env("P12_HSTS_SECONDS", "0") or 0)  # raise after HTTPS is verified end to end
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 512 * 1024
+
+# Email: console in development; Resend over HTTPS (anymail) in production. HTTPS, not SMTP: a blocked or slow
+# port 587 hangs in connect() (Dogear's production finding).
+RESEND_API_KEY = env("P12_RESEND_API_KEY", "")
+if RESEND_API_KEY:
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+    ANYMAIL = {"RESEND_API_KEY": RESEND_API_KEY}
+else:
+    EMAIL_BACKEND = env("P12_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = env("P12_FROM_EMAIL", "Project12 <no-reply@localhost>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+# Rate limits need a cache shared by every gunicorn worker: the database cache (no extra service).
+CACHES = {"default": {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache" if DEBUG or TESTING else "django.core.cache.backends.db.DatabaseCache",
+    "LOCATION": "p12_cache",
+}}
+
+# Product settings
+PROJECT12_SUPPORT_URL = env("P12_SUPPORT_URL", "")
+# In-app donations via Stripe Checkout (ported from FleetLeaks). Both keys set = the support card opens our own page.
+STRIPE_SECRET_KEY = env("P12_STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
+ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
+PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
+PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", True)
+PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"redact": {"()": "core.logfilters.RedactSecrets"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact"]}},
+    "loggers": {
+        "django": {"handlers": ["console"], "level": "WARNING"},
+        "project12": {"handlers": ["console"], "level": "INFO"},
+    },
+}
+SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W021"]  # HSTS raised by env once HTTPS is verified
