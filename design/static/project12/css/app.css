@@ -106,8 +106,9 @@ body.p12 { margin: 0; font-family: var(--p12-font); font-size: var(--p12-text); 
 .p12-sheet .p12-btn { justify-content: flex-start; min-height: 60px; }
 
 /* support (Buy me a coffee) ----------------------------------------- */
-.p12-support { margin-top: 12px; background: var(--p12-yellow-tint); border-radius: var(--p12-radius-lg); padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.p12-support p { margin: 0; flex: 1 1 260px; font-size: 1.0625rem; line-height: 1.5; }
+.p12-support { background: var(--p12-yellow-tint); border-radius: var(--p12-radius-lg); padding: 16px; display: grid; gap: 10px; }
+.p12-support p { margin: 0; font-size: 1.0625rem; line-height: 1.45; }
+.p12-support .p12-btn:not(.p12-support__btn) { background: transparent; }
 .p12 a.p12-support__btn { background: var(--p12-ink); color: #fff; border-color: var(--p12-ink); font-weight: 800; }
 
 /* bottom nav ---------------------------------------------------------- */
@@ -149,6 +150,7 @@ body.p12 { margin: 0; font-family: var(--p12-font); font-size: var(--p12-text); 
 .p12-ladder .is-start .p12-ladder__bar { height: 10px; background: var(--p12-yellow); }
 .p12-ladder .is-goal .p12-ladder__bar { height: 10px; background: var(--p12-blue); }
 .p12-ladder .is-start .p12-ladder__n, .p12-ladder .is-goal .p12-ladder__n { color: var(--p12-ink); font-size: 1.375rem; }
+.p12-portrait { width: 144px; height: 144px; flex: none; border-radius: 50%; object-fit: cover; background: var(--p12-rest-tint); }
 .p12-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; list-style: none; margin: 0; padding: 0; }
 .p12-tile { background: var(--p12-ground); border-radius: 16px; padding: 32px; display: grid; gap: 12px; align-content: start; }
 .p12-phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 4px solid var(--p12-ink); }

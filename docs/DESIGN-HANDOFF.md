@@ -24,7 +24,11 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 
 These are suggestions, so rename them freely, but keep the semantics.
 
-- **Support link:** set `settings.PROJECT12_SUPPORT_URL` (your Buy Me a Coffee page) and expose it as `support_url` through a context processor. If it's unset, the block and the footer link don't render. It appears only on the public home and the profile, never during a workout.
+- **Support link (Buy Me a Coffee):** this lives in the app only, for people who actually use it. It never appears on public pages or during a workout.
+  - Set `settings.PROJECT12_SUPPORT_URL` and expose it as `support_url`. If it's unset, nothing renders.
+  - On the recap screen it shows when the view sets `show_support`. That condition is: the session was finished in full, and the user hasn't seen or dismissed the card in the last 30 days. Store one timestamp on Profile.
+  - Not now POSTs to `support:dismiss`.
+  - The Profile page should carry a permanent plain link.
 - **URL names:** `home program exercises equipment login signup privacy safety today plan progress profile`, plus `workouts:{start,attempt,log_set,next_set,start_hold,undo_set,swap,stop,recap,finish,edit_attempt}`, `schedule:cant_train` and `videos:skip`.
 - **`log_set` POST:**
   - `actual` is an integer.
@@ -77,5 +81,5 @@ Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12"
 
 
 - Your Buy Me a Coffee URL.
-- An optional illustrated portrait for the story section. The layout works without it.
+- The illustrated portrait for the story section. The slot is a 144px circle and needs a square file at least 288px. Pass its static path as `founder_portrait`.
 - One viewing pass of the picked videos in `design/data/exercise_videos.json`, and whether AI demonstrations are labelled in the player.

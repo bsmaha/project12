@@ -22,6 +22,7 @@
     <fieldset class="p12-chips"><legend>Any discomfort?</legend>
       {% for v, l in discomfort_choices %}<label class="p12-chip"><input type="radio" name="discomfort" value="{{ v }}" {% if v == session.discomfort %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
     </fieldset>
+    {% if show_support %}{% url 'support:dismiss' as dismiss_url %}{% include "project12/includes/_support.html" %}{% endif %}
     <label class="p12-legend" style="display:grid;gap:6px">Note (optional)
       <textarea name="note" rows="2" placeholder="e.g. left shoulder tight on set 2" style="font:inherit;font-weight:400;color:var(--p12-ink);border:2px solid #C9C5BC;border-radius:12px;padding:10px 12px">{{ session.note }}</textarea>
     </label>
