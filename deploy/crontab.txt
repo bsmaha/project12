@@ -1,0 +1,6 @@
+# crontab -e as hashcp. flock -n: a tick that finds the previous run still going exits quietly
+# (the lean form of Dogear's scripts/run_scheduled.sh job lock).
+# Reminders: every 15 minutes; the command itself is idempotent per user per day.
+*/15 * * * * flock -n /home/hashcp/.project12-reminders.lock /home/hashcp/project12-app/deploy/manage.sh send_reminders >> /home/hashcp/logs/project12-cron.log 2>&1
+# Nightly backup at 03:17 server time.
+17 3 * * * flock -n /home/hashcp/.project12-backup.lock /home/hashcp/project12-app/deploy/backup.sh >> /home/hashcp/logs/project12-backup.log 2>&1

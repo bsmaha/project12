@@ -12,5 +12,20 @@ From zero to twelve: rebuild strength one day at a time. A free, open-source, mo
 - [Data exchange](docs/DATA-EXCHANGE.md)
 - [Health Connect](docs/HEALTH-CONNECT.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Reuse audit](docs/REUSE-AUDIT.md) · [Deploy runbook](deploy/DEPLOY.md)
+
+## Run locally
+
+Python 3.12 and PostgreSQL. Create role and database `project12` with password `dev-only-local`, then:
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+```
+
+```bash
+P12_DEBUG=1 .venv/bin/python manage.py migrate && P12_DEBUG=1 .venv/bin/python manage.py load_catalog && P12_DEBUG=1 .venv/bin/python manage.py runserver
+```
+
+Emails print to the console in debug. Tests: `.venv/bin/pytest`.
 
 Public code, private accounts and health data. License and domain pending owner decision. Not a medical or rehabilitation service.
