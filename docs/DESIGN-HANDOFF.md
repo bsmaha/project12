@@ -21,7 +21,7 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 | `templates/project12/public/equipment.html` | Equipment guide: what each piece is for, from when, the safe alternative, pre-session checks, no build plans. |
 | `templates/project12/app/settings/` | `_base.html` plus goal, equipment, reminders and delete-account edit pages (one small form each). |
 | `templates/project12/app/plan.html` | Plan calendar: a list per week on phones, a 7-column grid from 900px. |
-| `static/project12/img/founder-portrait.webp` | Owner-provided ink portrait, the whole drawing uncropped on white (it sits on the white story band), 440px for a 240px display (200px on phones), 23 KB from a 2.2 MB source. |
+| `static/project12/img/founder-portrait.webp` | Owner-provided ink portrait, the whole drawing uncropped on white (it sits on the white story band), 440px for a 320px display beside the story (220px above it on phones), 23 KB from a 2.2 MB source. |
 | `static/project12/img/app-*.webp` | Home "How it works" screenshots: Today, active workout (mid-rest), Progress. Rendered from these templates with synthetic data at 390×844 @2x. Re-shoot them when those screens change. |
 | `templates/project12/app/onboarding.html` | Seven-step wizard, one step per request: current count, own goal (date optional), minutes, strength days, equipment, optional safety check, summary. |
 | `templates/project12/app/profile.html` | Settings list with goal, training, reminders, optional details, data, and the support card. |

@@ -151,8 +151,15 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-ladder .is-start .p12-ladder__bar { height: 10px; background: var(--p12-yellow); }
 .p12-ladder .is-goal .p12-ladder__bar { height: 10px; background: var(--p12-blue); }
 .p12-ladder .is-start .p12-ladder__n, .p12-ladder .is-goal .p12-ladder__n { color: var(--p12-ink); font-size: 1.375rem; }
-.p12-portrait { width: 240px; height: auto; aspect-ratio: 1; display: block; margin: 0 0 4px -12px; }
-@media (max-width: 820px) { .p12-portrait { width: 200px; } }
+/* Story: text left; portrait over the safety note on the right. Phones: portrait, story, safety. */
+.p12-story { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "story portrait" "story aside"; grid-template-rows: auto 1fr; column-gap: 72px; row-gap: 24px; }
+.p12-story__text { grid-area: story; display: grid; gap: 16px; align-self: center; }
+.p12-portrait { grid-area: portrait; width: 320px; height: auto; aspect-ratio: 1; display: block; justify-self: center; }
+.p12-story__aside { grid-area: aside; align-self: start; }
+@media (max-width: 820px) {
+  .p12-story { grid-template-columns: minmax(0, 1fr); grid-template-areas: "portrait" "story" "aside"; grid-template-rows: auto; }
+  .p12-portrait { width: 220px; justify-self: start; margin-left: -10px; }
+}
 /* How it works: real app screenshots, no device frame */
 .p12-shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .p12-shots li { display: flex; flex-direction: column; align-items: center; gap: 16px; }
