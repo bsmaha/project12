@@ -1,0 +1,18 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title>{% block title %}Project12{% endblock %}</title>
+<link rel="preload" href="{% static 'project12/fonts/AtkinsonHyperlegibleNext-Variable.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'project12/css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'project12/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'project12/css/app.css' %}">
+{% block head %}{% endblock %}
+</head>
+<body class="p12 {% block body_class %}{% endblock %}"{% if request.user.is_authenticated %} data-p12-user="{{ request.user.pk }}"{% endif %}>
+{% block body %}{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

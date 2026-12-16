@@ -1,0 +1,45 @@
+/* Project12 design tokens — Claudia D, 2026-12-16
+   Sunlight-first: white ground, near-black ink, colour never carries meaning alone.
+   Ukrainian blue = actions. Yellow = "you are here" highlight only (never text on white). */
+:root {
+  /* colour */
+  --p12-ink: #111418;
+  --p12-ink-2: #2B3036;      /* body copy on white, 13:1 */
+  --p12-muted: #4A4F57;      /* labels, 8.4:1 on white */
+  --p12-ground: #FFFFFF;     /* app surfaces */
+  --p12-calm: #F6F5F0;       /* public-site bands, rest days */
+  --p12-line: #DDD9D0;
+  --p12-line-soft: #E6E3DC;
+  --p12-blue: #0057B7;       /* UA blue: primary actions, links (6.5:1) */
+  --p12-blue-deep: #003F87;
+  --p12-blue-tint: #EEF4FC;  /* selected option */
+  --p12-yellow: #FFD500;     /* UA yellow: current set, progress fill, CTA on blue */
+  --p12-yellow-edge: #8A7400;
+  --p12-yellow-tint: #FFF4B8;/* current row */
+  --p12-quiet: #EEF0F3;      /* neutral chip / track */
+
+  /* status — always paired with a word */
+  --p12-done: #1F7A3A;
+  --p12-partial: #8A4B00;
+  --p12-partial-tint: #FFE2B8;
+  --p12-stop: #B3261E;
+  --p12-rest-tint: #E3ECF8;
+
+  /* type */
+  --p12-font: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --p12-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --p12-text: 1.125rem;      /* 18px body in app */
+  --p12-small: 0.9375rem;    /* 15px minimum label */
+  --p12-h1: 1.875rem;        /* 30px exercise name */
+  --p12-count: 6rem;         /* 96px rep counter */
+  --p12-timer: 5.5rem;       /* 88px rest timer */
+
+  /* touch + shape */
+  --p12-tap: 48px;           /* spec minimum */
+  --p12-tap-lg: 56px;        /* secondary actions */
+  --p12-tap-xl: 72px;        /* primary action */
+  --p12-radius: 12px;
+  --p12-radius-lg: 14px;
+  --p12-gap: 16px;
+  --p12-focus: 0 0 0 3px var(--p12-yellow), 0 0 0 6px var(--p12-ink);
+}

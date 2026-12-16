@@ -1,0 +1,30 @@
+{% extends "project12/base.html" %}
+{% comment %} preview: {filename, base_version, new_version, first_date, checks: [{level: ok|warning|error, text}], changes: [{date, exercise, before, after, kind: changed|added|removed}],
+             rationale (plain text, autoescaped), can_apply (bool)}. Applying is atomic and idempotent (token). {% endcomment %}
+{% block title %}Review plan revision · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<main class="p12-page">
+  <div>{% url 'data:home' as u %}<a href="{{ u }}" style="font-weight:700">← Your data</a>
+    <h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Review plan revision</h1>
+    <p class="p12-lede"><span class="p12-mono">{{ preview.filename }}</span> · nothing has changed yet</p></div>
+  <section class="p12-panel" aria-label="Checks"><h2 style="margin:0;font-size:1.25rem">Checks</h2>
+    {% for c in preview.checks %}<div style="display:flex;gap:12px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--p12-line-soft)"><span class="p12-tag p12-tag--{{ c.level }}" style="min-width:62px;text-align:center">{% if c.level == "ok" %}OK{% elif c.level == "warning" %}Check{% else %}Error{% endif %}</span><span>{{ c.text }}</span></div>{% endfor %}
+  </section>
+  {% if preview.can_apply %}
+  <section class="p12-panel">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><h2 style="margin:0;font-size:1.25rem">Changes · {{ preview.changes|length }}, from {{ preview.first_date|date:"D j M" }}</h2><span style="color:var(--p12-muted)">Plan v{{ preview.base_version }} → v{{ preview.new_version }}</span></div>
+    <div style="overflow-x:auto"><table class="p12-diff" style="min-width:600px"><thead><tr><th>Date</th><th>Exercise</th><th>Now</th><th>After</th><th>Change</th></tr></thead>
+      <tbody>{% for d in preview.changes %}<tr><td style="font-weight:700;white-space:nowrap">{{ d.date|date:"D j M" }}</td><td>{{ d.exercise }}</td><td class="p12-mono" style="color:var(--p12-muted)">{{ d.before|default:"—" }}</td><td class="p12-mono" style="font-weight:700">{{ d.after|default:"—" }}</td><td><span class="p12-tag p12-tag--{{ d.kind }}">{{ d.kind|capfirst }}</span></td></tr>{% endfor %}</tbody></table></div>
+    {% if preview.rationale %}<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Rationale included in the file</summary><p style="white-space:pre-line;margin:4px 0 0">{{ preview.rationale }}</p></details>{% endif %}
+  </section>
+  <form method="post" action="{% url 'data:import_apply' preview.token %}" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+    {% csrf_token %}
+    <button class="p12-btn p12-btn--primary" style="min-height:60px;font-size:1.1875rem;padding:0 28px">Apply as plan v{{ preview.new_version }}</button>
+    <a class="p12-btn" href="{{ u }}">Cancel</a><span style="color:var(--p12-muted)">You can roll back later; that creates a new version.</span>
+  </form>
+  {% else %}
+  <section class="p12-alert"><strong>This file can't be applied</strong><span>Nothing was changed. Fix the problems above and upload the file again. If an AI wrote it, paste these messages back to it.</span><a class="p12-btn" href="{{ u }}" style="justify-self:start">Upload a different file</a></section>
+  {% endif %}
+</main>
+{% endblock %}

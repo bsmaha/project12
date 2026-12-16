@@ -1,0 +1,7 @@
+{# active: "today" | "plan" | "progress" | "profile" #}
+<nav class="p12-tabbar" aria-label="App">
+  <a href="{% url 'today' %}"{% if active == "today" %} aria-current="page"{% endif %}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Today</a>
+  <a href="{% url 'plan' %}"{% if active == "plan" %} aria-current="page"{% endif %}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Plan</a>
+  <a href="{% url 'progress' %}"{% if active == "progress" %} aria-current="page"{% endif %}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 19h16M7 16V11M12 16V6M17 16v-3"/></svg>Progress</a>
+  <a href="{% url 'profile' %}"{% if active == "profile" %} aria-current="page"{% endif %}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profile</a>
+</nav>

@@ -1,0 +1,4 @@
+{# save_state: "saved" | "saving" | "error". Never render "saved" unless the server confirmed the write. #}
+<span id="p12-save" class="p12-save {% if save_state == 'saved' %}is-saved{% elif save_state == 'error' %}is-error{% endif %}" role="status" aria-live="polite">
+  {% if save_state == "saved" %}✓ Saved{% elif save_state == "error" %}Not saved · <button type="submit" form="p12-log" class="p12-btn--text" style="min-height:auto;font:inherit">Retry</button>{% else %}Saving…{% endif %}
+</span>

@@ -1,0 +1,11 @@
+{% extends "project12/app/settings/_base.html" %}
+{% comment %}equipment_choices: [(code, label)], selected: [codes]. no_high_bar: bool (shows the consequence before saving).{% endcomment %}
+{% block title %}Equipment · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Equipment</h1>
+<p class="p12-lede">Future sessions use only what's ticked. A session you've already started doesn't change.</p>
+<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-sr">Equipment</legend>
+  {% for code, label in equipment_choices %}<label class="p12-option"><input type="checkbox" name="equipment" value="{{ code }}" {% if code in selected %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ label }}</span></span></label>{% endfor %}
+</fieldset>
+{% if no_high_bar %}<p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)">Without a high bar, pull-up stages pause and rows take their place. Your other progress keeps going.</p>{% endif %}
+{% endblock %}

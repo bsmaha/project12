@@ -1,0 +1,23 @@
+{% comment %} exercise.videos: approved queue for this exercise+variant, ordered rank 1..n, starting at the user's current pick.
+   Each: {provider_id, start_seconds, channel}. Nothing loads until tapped; "Different video" moves to the next one
+   (same tap = user gesture, so it plays immediately) and POSTs the skip so the choice sticks for this user. {% endcomment %}
+{% with first=exercise.videos.0 %}
+{% if first %}
+<div class="p12-video" data-p12-video data-title="{{ exercise.name }} demonstration"
+     data-queue="{% for x in exercise.videos %}{{ x.provider_id }}:{{ x.start_seconds|default:0 }}:{{ x.channel }}{% if not forloop.last %}|{% endif %}{% endfor %}"
+     data-skip-url="{% url 'videos:skip' exercise.pk %}">
+  {% csrf_token %}
+  <button type="button" class="p12-btn p12-video__poster" data-p12-video-play>
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0057B7"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>
+    Play demo<span class="p12-video__len" data-p12-video-channel>{{ first.channel }}</span>
+  </button>
+  <div data-p12-video-slot></div>
+  <div class="p12-actionbar__row" data-p12-video-controls hidden>
+    {% if exercise.videos|length > 1 %}<button type="button" class="p12-btn" data-p12-video-next>Different video <span class="p12-sr">, </span><span style="font-weight:500;font-size:.8125rem" data-p12-video-pos></span></button>{% endif %}
+    <button type="button" class="p12-btn" data-p12-video-close>{% if current_set %}Back to set {{ current_set.number }}{% else %}Close video{% endif %}</button>
+  </div>
+</div>
+{% else %}
+<details class="p12-video__fallback"><summary><strong>How to do it</strong> · video not available yet</summary>{{ exercise.instructions|linebreaks }}</details>
+{% endif %}
+{% endwith %}

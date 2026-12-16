@@ -1,0 +1,26 @@
+{% extends "project12/base.html" %}
+{% comment %} groups: [{title, sessions: [{pk, dow, day, title, meta, status, status_label}]}]; filters: [(value, label)]; current_filter.
+   status ∈ completed|partial|skipped|postponed|rest. Paginate by month; "Older" link at the end. {% endcomment %}
+{% block title %}History · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'progress' as u %}{% include "project12/includes/_back.html" with href=u label="Progress" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">History</h1>
+    <nav class="p12-chip-row" aria-label="Filter">
+      <a href="{% url 'history' %}"{% if not current_filter %} aria-current="true"{% endif %}>All</a>
+      {% for v, l in filters %}<a href="?status={{ v }}"{% if v == current_filter %} aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}
+    </nav>
+    {% for g in groups %}
+    <section><h2 class="p12-eyebrow" style="font-size:.9375rem;margin:8px 0 4px">{{ g.title }}</h2>
+      <ul class="p12-list">{% for s in g.sessions %}<li><a href="{% url 'workouts:recap' s.pk %}">
+        <span style="width:54px;display:grid;line-height:1.15"><span style="font-size:.875rem;font-weight:700;color:var(--p12-muted)">{{ s.dow }}</span><span class="p12-mono" style="font-size:1.25rem;font-weight:700">{{ s.day }}</span></span>
+        <span style="flex:1;min-width:0;display:grid"><strong>{{ s.title }}</strong><span style="font-size:.9375rem;color:var(--p12-muted)">{{ s.meta }}</span></span>
+        <span class="p12-tag p12-tag--{{ s.status }}">{{ s.status_label }}</span></a></li>{% endfor %}</ul>
+    </section>
+    {% empty %}<p class="p12-lede" style="text-align:center;padding:24px 0">No sessions here yet.</p>
+    {% endfor %}
+    {% if older_url %}<a class="p12-btn" href="{{ older_url }}">Older sessions</a>{% endif %}
+  </main>
+</div>
+{% endblock %}

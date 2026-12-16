@@ -1,0 +1,11 @@
+{% extends "project12/app/settings/_base.html" %}
+{% comment %}Irreversible: requires the checkbox and the current password; the view re-checks both.{% endcomment %}
+{% block title %}Delete account · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1" style="color:var(--p12-stop)">Delete your account</h1>
+<p class="p12-lede">This removes your profile, plan, every session and note. It can't be undone.</p>
+<a class="p12-btn" href="{% url 'data:home' %}">Export my data first</a>
+<label class="p12-option"><input type="checkbox" name="confirm" required><span class="p12-option__card"><span class="p12-option__title" style="font-size:1.0625rem">I understand my data will be deleted permanently.</span></span></label>
+<label class="p12-field">Password<input type="password" name="password" autocomplete="current-password" required>{% for e in form.password.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+{% endblock %}
+{% block submit %}<button class="p12-btn p12-btn--primary" style="background:var(--p12-stop)">Delete account</button>{% endblock %}

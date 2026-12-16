@@ -1,0 +1,11 @@
+{# Public header. active: "program" | "exercises" | "equipment" | "" #}
+<header class="p12-header"><div class="p12-wrap">
+  <a class="p12-brand" href="{% url 'home' %}">{% include "project12/includes/_brand_mark.html" %}Project12</a>
+  <nav class="p12-nav" aria-label="Main">
+    <a class="p12-hide-sm" href="{% url 'program' %}"{% if active == "program" %} aria-current="page"{% endif %}>Program</a>
+    <a class="p12-hide-sm" href="{% url 'exercises' %}"{% if active == "exercises" %} aria-current="page"{% endif %}>Exercises</a>
+    <a class="p12-hide-sm" href="{% url 'equipment' %}"{% if active == "equipment" %} aria-current="page"{% endif %}>Equipment</a>
+    {% if user.is_authenticated %}<a href="{% url 'today' %}">Open app</a>{% else %}<a href="{% url 'login' %}">Sign in</a>
+    <a class="p12-btn p12-btn--primary" style="min-height:48px;font-size:1.125rem" href="{% url 'signup' %}">Start</a>{% endif %}
+  </nav>
+</div></header>

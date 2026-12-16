@@ -1,0 +1,33 @@
+{% extends "project12/base.html" %}
+{% comment %} exercises: [{slug, name, pattern, stage_label, blurb, equipment_label, video_state: "approved"|"in_review"|"none"}]
+   patterns: [(value, label)], current_pattern: value or "" (filter is a plain GET link, no JS). {% endcomment %}
+{% block title %}Exercise library · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" with active="exercises" %}
+<main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:28px">
+  <div style="display:grid;gap:12px;max-width:720px">
+    <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Exercise library</h1>
+    <p class="p12-lede" style="font-size:1.25rem">Every movement in the program, with plain instructions, an approved demo where we have one, and a safe alternative for different equipment.</p>
+  </div>
+  <nav class="p12-chip-row" aria-label="Filter by movement">
+    <a href="{% url 'exercises' %}"{% if not current_pattern %} aria-current="true"{% endif %}>All</a>
+    {% for value, label in patterns %}<a href="?pattern={{ value }}"{% if value == current_pattern %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <p style="margin:0;color:var(--p12-muted)">{{ exercises|length }} exercise{{ exercises|length|pluralize }}</p>
+  <ul class="p12-cards">
+    {% for x in exercises %}
+    <li><a href="{% url 'exercise' x.slug %}">
+      <span class="p12-kicker"><span>{{ x.pattern }}</span><span>{{ x.stage_label }}</span></span>
+      <strong style="font-size:1.4375rem;line-height:1.15">{{ x.name }}</strong>
+      <span class="p12-lede">{{ x.blurb }}</span>
+      <span class="p12-tags"><span class="p12-tag">{{ x.equipment_label }}</span>
+        {% if x.video_state == "approved" %}<span class="p12-tag p12-tag--video">Demo video</span>{% elif x.video_state == "in_review" %}<span class="p12-tag p12-tag--review">Video in review</span>{% else %}<span class="p12-tag">Written steps</span>{% endif %}</span>
+    </a></li>
+    {% empty %}<li class="p12-lede">No exercises match this filter.</li>
+    {% endfor %}
+  </ul>
+  <p style="margin:0;color:var(--p12-muted)">Demo videos are chosen from YouTube and reviewed before they appear. Where there isn't an approved one yet, the written steps are the reference.</p>
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}

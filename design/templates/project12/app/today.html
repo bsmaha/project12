@@ -1,0 +1,38 @@
+{% extends "project12/base.html" %}
+{# day.state: "planned" | "resumed" | "overdue" | "rest" #}
+{% block title %}Today · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  {% include "project12/includes/_offline.html" %}
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <h1 class="p12-h1" style="font-size:2.125rem">Today</h1>
+      <span style="font-weight:700;color:var(--p12-muted)">{{ day.date|date:"D j M" }}</span>
+    </div>
+    <section class="p12-card">
+      <span class="p12-tag {% if day.state == 'rest' %}p12-tag--rest{% elif day.state == 'overdue' %}p12-tag--partial{% else %}p12-tag--current{% endif %}" style="justify-self:start;text-transform:uppercase;letter-spacing:.05em">
+        {% if day.state == "rest" %}Rest day{% elif day.state == "resumed" %}In progress{% elif day.state == "overdue" %}Missed {{ day.overdue_from|date:"l" }}{% else %}{{ day.kind }} · Week {{ day.week }} Day {{ day.number }}{% endif %}
+      </span>
+      <h2 style="margin:0;font-size:1.5rem;line-height:1.2">{% if day.state == "rest" %}Recovery is part of the plan{% elif day.state == "resumed" %}{{ day.done_count }} of {{ day.exercise_count }} exercises done{% else %}{{ day.title }}{% endif %}</h2>
+      <p class="p12-lede">{% if day.state == "rest" %}Optional: an easy walk, comfortable mobility.{% elif day.state == "resumed" %}Paused {{ day.paused_at|time:"G:i" }}. Your logged sets are saved. Unfinished sets don't carry over to tomorrow.{% else %}About {{ day.minutes }} minutes · {{ day.exercise_count }} exercises{% endif %}</p>
+      {% if day.state != "rest" %}
+      <a class="p12-btn p12-btn--primary" href="{% url 'workouts:start' day.pk %}">{% if day.state == "resumed" %}Resume · {{ day.next_exercise_name }}{% elif day.state == "overdue" %}Do it now · {{ day.minutes }} min{% else %}Start workout{% endif %}</a>
+      {% if day.state == "resumed" %}<a class="p12-btn" href="{% url 'workouts:recap' day.session_pk %}">Finish as partial</a>{% endif %}
+      {% endif %}
+    </section>
+    {% if day.state != "rest" %}
+    <ol class="p12-list">
+      {% for x in exercises %}
+      <li><a href="{{ x.url }}"><span class="p12-list__dot {% if x.done %}is-done{% endif %}">{% if x.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <span style="flex:1;display:grid"><strong>{{ x.name }}</strong><span style="font-size:1rem;color:var(--p12-muted)">{{ x.target_text }}</span></span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>
+      {% empty %}
+      <li style="padding:16px 0;color:var(--p12-muted)">No exercises scheduled.</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    <a class="p12-btn" href="{% url 'schedule:cant_train' day.pk %}">Can't train today</a>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="today" %}
+</div>
+{% endblock %}

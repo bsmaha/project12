@@ -1,0 +1,11 @@
+{# rest: {ends_at (aware datetime), seconds}. Countdown never auto-advances; the user taps Start next set. #}
+<div class="p12-timer" data-p12-timer data-ends-at="{{ rest.ends_at|date:'c' }}" data-total="{{ rest.seconds }}">
+  <span class="p12-timer__label" data-p12-label>Rest</span>
+  <span class="p12-timer__value" role="timer" data-p12-time>{{ rest.display|default:"1:15" }}</span>
+  <div class="p12-timer__track" aria-hidden="true"><div class="p12-timer__fill" data-p12-fill></div></div>
+  <div class="p12-timer__controls">
+    <button type="button" class="p12-btn" data-p12-timer-action="less">−15 s</button>
+    <button type="button" class="p12-btn" data-p12-timer-action="pause">Pause</button>
+    <button type="button" class="p12-btn" data-p12-timer-action="more">+15 s</button>
+  </div>
+</div>

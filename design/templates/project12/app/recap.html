@@ -1,0 +1,36 @@
+{% extends "project12/base.html" %}
+{% block title %}Session recap · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'workouts:finish' session.pk %}">
+  {% csrf_token %}
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div>
+      {% include "project12/includes/_save_status.html" %}
+      <h1 class="p12-h1">{% if session.is_complete %}All done.{% else %}Good work. {{ session.done_count }} of {{ session.exercise_count }} done.{% endif %}</h1>
+      <p class="p12-lede">{{ session.duration_display }} · Week {{ session.week }}, Day {{ session.day }} · tap a row to fix a number</p>
+    </div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="text-align:left;font-size:.875rem;color:var(--p12-muted)"><th>Exercise</th><th style="text-align:right">Done / planned</th></tr></thead>
+      <tbody>{% for a in attempts %}
+        <tr style="border-top:1px solid var(--p12-line-soft)"><td style="padding:10px 0"><a href="{% url 'workouts:edit_attempt' a.pk %}" style="color:inherit;font-weight:700">{{ a.exercise.name }}</a>{% if a.substituted_from %}<br><span style="font-size:.875rem;color:var(--p12-muted)">instead of {{ a.substituted_from.name }}</span>{% endif %}</td>
+        <td style="padding:10px 0;text-align:right"><span class="p12-mono">{{ a.results_display }}</span> <span class="p12-tag p12-tag--{{ a.status }}">{{ a.get_status_display }}</span></td></tr>
+      {% endfor %}</tbody>
+    </table>
+    <fieldset class="p12-chips"><legend>How did it feel?</legend>
+      {% for v, l in difficulty_choices %}<label class="p12-chip"><input type="radio" name="difficulty" value="{{ v }}" {% if v == session.difficulty %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="p12-chips"><legend>Any discomfort?</legend>
+      {% for v, l in discomfort_choices %}<label class="p12-chip"><input type="radio" name="discomfort" value="{{ v }}" {% if v == session.discomfort %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}
+    </fieldset>
+    {% if show_support %}{% url 'support:dismiss' as dismiss_url %}{% include "project12/includes/_support.html" %}{% endif %}
+    <label class="p12-legend" style="display:grid;gap:6px">Note (optional)
+      <textarea name="note" rows="2" placeholder="e.g. left shoulder tight on set 2" style="font:inherit;font-weight:400;color:var(--p12-ink);border:2px solid #C9C5BC;border-radius:12px;padding:10px 12px">{{ session.note }}</textarea>
+    </label>
+  </main>
+  <div class="p12-actionbar">
+    <button class="p12-btn p12-btn--primary" name="finish" {% if save_state != "saved" %}disabled aria-describedby="p12-finish-note"{% endif %} value="{% if session.is_complete %}full{% else %}partial{% endif %}">{% if session.is_complete %}Finish{% else %}Finish as partial{% endif %}</button>
+    {% if save_state != "saved" %}<span id="p12-finish-note" style="text-align:center;color:var(--p12-muted)">Finish unlocks once everything is saved.</span>{% endif %}
+    {% if next_attempt %}<a class="p12-btn" href="{% url 'workouts:attempt' next_attempt.pk %}">Resume {{ next_attempt.exercise.name|lower }}</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

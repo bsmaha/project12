@@ -1,0 +1,8 @@
+{# Big +/- number input without typing. name, value, label. Uses workout.js [data-p12-counter] without a target. #}
+<div class="p12-counter" data-p12-counter>
+  <div class="p12-counter__row">
+    <button type="button" class="p12-btn p12-btn--round" data-step="-1" aria-label="One fewer">−</button>
+    <label style="display:grid;justify-items:center"><input class="p12-counter__value" type="number" name="{{ name }}" inputmode="numeric" min="0" max="99" value="{{ value }}"><span class="p12-counter__label">{{ label }}</span></label>
+    <button type="button" class="p12-btn p12-btn--round" data-step="1" aria-label="One more">+</button>
+  </div>
+</div>
