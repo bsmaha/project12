@@ -6,7 +6,11 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$(dirname "$HERE")"
 LOGS="${P12_LOG_DIR:-$HOME/logs}"
-[[ "$APP$LOGS" != *[[:space:]@\|]* ]] || { echo "refused: checkout or log path contains a space, @, \\ or |" >&2; exit 2; }
+# Cron interprets % even inside shell quotes; accept only literal absolute path characters.
+[[ "$APP" =~ ^/[a-zA-Z0-9_./-]+$ && "$LOGS" =~ ^/[a-zA-Z0-9_./-]+$ ]] || {
+  echo "refused: checkout and log paths must be absolute and contain only letters, numbers, /, ., _, or -" >&2
+  exit 2
+}
 current="$(crontab -l 2>/dev/null || true)"
 add=""
 while IFS= read -r line; do

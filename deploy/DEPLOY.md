@@ -38,7 +38,8 @@ Create the directories with appropriate permissions first. Ensure the download d
 Adapt `deploy/project12.service` to your chosen service account and filesystem locations, then install it with systemd. Bind Gunicorn to loopback. Configure your HTTPS reverse proxy to preserve the intended Host header, **set** (not append) X-Forwarded-Proto, and block unintended hosts. The app's trusted-proxy setting is safe only when the backend cannot be reached directly. The included Apache examples are starting points; customize them locally and validate the configuration before enabling it. Confirm the HTTP-to-HTTPS redirect and the public and local `/health` responses.
 
 `deploy/crontab.txt` is a template: `deploy/install_cron.sh` fills in your checkout and log directory
-(`P12_LOG_DIR`, default `~/logs`) and adds only missing lines. Run it with `--dry-run` first, as the service
+(`P12_LOG_DIR`, default `~/logs`) and adds only missing lines. Use absolute checkout and log paths containing
+only letters, numbers, `/`, `.`, `_` or `-`; other characters are rejected to avoid cron/shell interpretation. Run it with `--dry-run` first, as the service
 account. If you override paths, add the same variables to the cron lines. Reminder, backup and video jobs go through `deploy/cron_run.sh` to coordinate with updates. Configure encrypted backups and off-machine copies, then test restores into an isolated database. Do not place real backups under the web root.
 
 ## Update and rollback
