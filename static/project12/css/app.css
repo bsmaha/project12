@@ -198,7 +198,7 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-chip-row a { min-height: 48px; padding: 0 18px; border-radius: 24px; border: 2px solid var(--p12-ink); display: inline-flex; align-items: center; font-weight: 700; text-decoration: none; }
 .p12 .p12-chip-row a { color: var(--p12-ink); }
 .p12 .p12-chip-row a[aria-current="true"] { background: var(--p12-ink); color: #fff; }
-.p12-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.p12-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .p12-cards a { display: flex; flex-direction: column; gap: 10px; height: 100%; background: var(--p12-ground); border-radius: 16px; padding: 22px; text-decoration: none; }
 .p12 .p12-cards a { color: var(--p12-ink); }
 .p12-cards a:hover { box-shadow: 0 0 0 2px var(--p12-blue); }
