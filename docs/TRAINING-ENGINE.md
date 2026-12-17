@@ -153,6 +153,9 @@ All of this happens in one transaction. Past sessions and logged sets never chan
 away.
 
 Settings changes (goal, equipment, days, minutes) follow the same path:
+- A change that removes what the current stage needs (the high bar, or a new overhead restriction) rebuilds the plan at
+  the highest stage whose gates still pass, keeping earned progress on shared exercises and saying why.
+- Raising the goal above the last recorded check (within a year) moves a maintenance plan back to building.
 - Profile → change → **Review your plan** (Now / After / Why) → *Apply from today* or *Keep my plan*.
 - A preview whose base version has moved is refused.
 - Goal history is kept as plan versions that carry their inputs.
@@ -200,6 +203,7 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Stages 2–5 templates, limits, exits | **draft** | no (`P12_ACTIVE_STAGES=1`) |
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage; import warns |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
+| Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
 | Decision rules (sections 3–6) | engineering draft, fully tested | Stage 1 behaviour is live |
 
 ## Activation
@@ -258,7 +262,13 @@ It also runs simulated members:
 - pain blocks progression;
 - misses days without being marked weak;
 - gets a frequency review that keeps recovery spacing;
-- has a stage change that is atomic, future-only and never applied twice.
+- has a stage change that is atomic, future-only and never applied twice;
+- changes goal mid-plan (maintenance → building, history untouched);
+- loses the high bar or gains an overhead restriction mid-plan (drops to Stage 1, no overhead items, no stage-up offered).
+
+It also checks each set outcome as a distinct signal (explicit zero, unlogged, skipped, stopped, extra and over-target
+sets, missing rating, hard, sore, pain), offline replay (a flushed queue never counts twice, and an entry queued against
+a replaced session is refused rather than moved), and that every planned exercise has a demo candidate or a logged need.
 
 `tests/test_engine_web.py` covers:
 - onboarding with an unknown baseline and 2 days;
@@ -268,7 +278,12 @@ It also runs simulated members:
 - v1 (pre-engine) accounts;
 - schedules across both US and EU DST changes.
 
-The browser suite adds a phone-width stage card and previewed schedule change.
+The browser suite adds a phone-width stage card and previewed schedule change, and phone-width onboarding with
+"Not sure" and two days.
+
+`deploy/rehearse.sh 7854561 HEAD` (local PostgreSQL, gunicorn) rehearses the update from the Phase 1 RC with the two
+engine migrations: an account made on the old release still plans and gets suggestions afterwards, and rollback with
+database restore returns exactly the base's applied migrations and tables.
 
 Simulations test the algorithm on synthetic data. **They are not predictions about real people.**
 
