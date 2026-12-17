@@ -11,6 +11,22 @@ Every status shows its word; colour is secondary.{% endcomment %}
       <div><h1 class="p12-h1" style="font-size:2.125rem">Plan</h1><p class="p12-lede">{{ plan.stage_label }} · {{ plan.summary }}</p></div>
       {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
     </div>
+    {% if suggestions %}
+    <section class="p12-panel p12-panel--outline" aria-labelledby="p12-sugg" style="display:grid;gap:12px">
+      <h2 id="p12-sugg" style="margin:0;font-size:1.1875rem">Suggested changes</h2>
+      <p style="margin:0;color:var(--p12-muted)">Based on your recent sessions. Nothing changes unless you accept; only future sessions change.</p>
+      {% for s in suggestions %}
+      <form method="post" action="{% url 'plan_adjust' %}" style="display:grid;gap:8px;border-top:1px solid var(--p12-line-soft);padding-top:12px">
+        {% csrf_token %}<input type="hidden" name="key" value="{{ s.key }}">
+        <strong>{{ s.title }}</strong><span>{{ s.text }}</span>
+        <div class="p12-actionbar__row">
+          <button class="p12-btn p12-btn--primary" name="decision" value="accept">{% if s.kind == "restart" %}Restart gently{% else %}Accept{% endif %}</button>
+          <button class="p12-btn" name="decision" value="dismiss">Keep as is</button>
+        </div>
+      </form>
+      {% endfor %}
+    </section>
+    {% endif %}
     {% for w in weeks %}
     <section aria-label="{{ w.label }}"><h2 class="p12-eyebrow p12-plan__week" style="font-size:.9375rem;margin:8px 0">{{ w.label }}</h2>
       <ol class="p12-plan">{% for d in w.days %}<li class="p12-plan__day is-{{ d.status }}{% if d.is_today %} is-today{% endif %}">

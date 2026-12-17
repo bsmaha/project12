@@ -270,20 +270,28 @@ def pause(user, reason, session=None):
 
 
 @transaction.atomic
-def resume(user, reduced=False):
-    """Restart after a pause: missed days stay as skipped records; the plan continues from today at the same level."""
+def restart(user, reduced=False, reason="paused"):
+    """Missed days stay as skipped records; the plan continues from today at the same level, optionally reduced.
+    Never makes up missed sessions and never increases anything."""
     profile = user.profile
     today = profile.today()
     ScheduledSession.objects.filter(user=user, date__lt=today, status="planned", started_at__isnull=True).update(
-        status="skipped", status_reason="paused")
+        status="skipped", status_reason=reason)
     future_unstarted(user, today).delete()
-    profile.paused_at = None
-    profile.pause_reason = ""
-    profile.save(update_fields=["paused_at", "pause_reason"])
     extend(user, start=today)
     if reduced:
         for s in future_unstarted(user, today).filter(kind="strength").order_by("date")[:3]:
             shorten(s)
+
+
+@transaction.atomic
+def resume(user, reduced=False):
+    """Restart after a pain or illness pause, explicitly chosen by the user."""
+    profile = user.profile
+    profile.paused_at = None
+    profile.pause_reason = ""
+    profile.save(update_fields=["paused_at", "pause_reason"])
+    restart(user, reduced=reduced, reason="paused")
 
 
 def close_stale(user, today):

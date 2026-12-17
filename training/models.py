@@ -258,3 +258,17 @@ class ImportAudit(models.Model):
     created_version = models.ForeignKey(PlanVersion, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     applied_at = models.DateTimeField(null=True, blank=True)
+
+
+class AdjustmentDecision(models.Model):
+    """The user's answer to one suggestion. The key names the evidence, so an answered suggestion never returns
+    for the same sessions; new sessions make a new key."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="adjustment_decisions")
+    key = models.CharField(max_length=120)
+    decision = models.CharField(max_length=10, choices=[("accepted", "Accepted"), ("dismissed", "Dismissed")])
+    plan_version = models.ForeignKey(PlanVersion, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="uniq_adjustment_key")]

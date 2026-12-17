@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
 
-from . import catalog, planner, workouts
+from . import adjust, catalog, planner, workouts
 from .models import (Exercise, ExerciseVideo, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
@@ -564,8 +564,22 @@ def plan(request):
     ctx = {"weeks": weeks, "today_pk": today_s.pk if today_s and today_s.status == "planned" else None,
            "plan": {"stage_label": f"Stage {stage['n']} · {stage['name']}",
                     "summary": f"{len(profile.strength_day_list)} strength days · {profile.session_minutes} min · plan v{version.number if version else 1}",
-                    "paused": bool(profile.paused_at)}}
+                    "paused": bool(profile.paused_at)},
+           "suggestions": adjust.suggestions(user)}
     return render(request, "project12/app/plan.html", ctx)
+
+
+@require_POST
+@app_view()
+def plan_adjust(request):
+    try:
+        adjust.decide(request.user, request.POST.get("key", ""), accept=request.POST.get("decision") == "accept")
+    except adjust.Stale as e:
+        messages.info(request, str(e))
+    else:
+        messages.info(request, "Plan updated from today. Past sessions are unchanged." if request.POST.get("decision") == "accept"
+                      else "Kept your plan as it is.")
+    return redirect("plan")
 
 
 HISTORY_FILTERS = [("completed", "Done"), ("partial", "Partial"), ("skipped", "Skipped")]
