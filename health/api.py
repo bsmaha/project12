@@ -1,19 +1,29 @@
 """Companion endpoints under /api/v1/. Authenticated by the device bearer token only (no session, so no CSRF):
-a device token can pair, send samples, read its own sync status and disconnect itself. Nothing else."""
+a device token can pair, send samples, read and set what is exchanged, fetch the member's workouts to write to Health
+Connect, read its own sync status and disconnect itself. Nothing else."""
 import functools
+import hashlib
 import json
 
+from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core.ratelimit import client_ip, rate_limited
+from django.db.models import Count
+
 from training.api import error
 
 from . import services
 from .models import HealthSample
 
 MAX_BODY = 512 * 1024
+
+
+def account_ref(user):
+    """Opaque per-account id for the phone, so what it wrote for one account is never mixed with another's."""
+    return hashlib.sha256(f"{settings.SECRET_KEY}:health-account:{user.pk}".encode()).hexdigest()[:24]
 
 
 def _json_body(request):
@@ -54,7 +64,8 @@ def pair(request):
     except services.Invalid as e:
         return error("invalid_code", str(e), 400)
     resp = JsonResponse({"token": token, "device": {"id": device.pk, "name": device.name},
-                         "account": {"display_name": device.user.display_name}}, status=201)
+                         "account": {"id": account_ref(device.user), "display_name": device.user.display_name},
+                         "preferences": services.preferences_dict(device.user)}, status=201)
     resp["Cache-Control"] = "no-store"
     return resp
 
@@ -74,10 +85,34 @@ def samples(request):
 def status(request):
     d = request.device
     qs = HealthSample.objects.filter(user=d.user)
-    return JsonResponse({"device": {"id": d.pk, "name": d.name},
+    counts = {k: 0 for k, _ in HealthSample.KINDS}
+    counts.update({r["kind"]: r["n"] for r in qs.values("kind").annotate(n=Count("pk"))})
+    return JsonResponse({"device": {"id": d.pk, "name": d.name}, "account": {"id": account_ref(d.user)},
                          "last_sync_at": d.last_sync_at.isoformat() if d.last_sync_at else None,
-                         "counts": {"sleep": qs.filter(kind="sleep").count(),
-                                    "resting_hr": qs.filter(kind="resting_hr").count()}})
+                         "counts": counts, "preferences": services.preferences_dict(d.user)})
+
+
+@device_view
+@require_http_methods(["GET", "POST"])
+def preferences(request):
+    """GET: what the member chose. POST {read?, write_workouts?}: the companion's own toggles. AI sharing is changed on
+    the website only, never by a device."""
+    if request.method == "GET":
+        return JsonResponse(services.preferences_dict(request.device.user))
+    try:
+        body = _json_body(request)
+        if "ai" in body:
+            raise services.Invalid("AI sharing can only be changed on the website.")
+        return JsonResponse(services.set_preferences(request.device.user, read=body.get("read"),
+                                                     write_workouts=body.get("write_workouts")))
+    except services.Invalid as e:
+        return error("invalid", str(e), 422)
+
+
+@device_view
+@require_GET
+def workouts(request):
+    return JsonResponse({"schema": "project12.workouts.v1", **services.workouts(request.device)})
 
 
 @device_view

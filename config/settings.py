@@ -107,6 +107,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 STATIC_URL = "/static/"
 STATIC_ROOT = env("P12_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+# The Android companion APK and its release file (health/downloads.py). Outside the checkout; never under static.
+P12_DOWNLOADS_DIR = env("P12_DOWNLOADS_DIR", str(BASE_DIR.parent / "project12-downloads"))
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

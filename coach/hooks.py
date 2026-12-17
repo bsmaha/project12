@@ -40,7 +40,7 @@ def today_links(user):
 def progress_links(user):
     links = []
     if phone_connected(user):
-        links.append({"label": "Recovery", "note": "Sleep, resting heart rate and training, 14 days",
+        links.append({"label": "Recovery", "note": "Health Connect data and training, 14 days",
                       "url": reverse("health:insights")})
     if coach_ready(user):
         links.append({"label": "Coach", "note": "Weekly review or one question", "url": reverse("coach:home")})

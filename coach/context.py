@@ -145,12 +145,14 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
 
     if include_health:
         from health import services as health_services
-        nights, preferred = health_services.nightly(user)
+        from health.models import HealthPreferences
+        summary = health_services.summary_for_ai(user, HealthPreferences.of(user).ai)
         ctx["recovery"] = {
-            "sources": preferred,
-            "nights": [{"date": n["date"].isoformat(), "sleep_minutes": n["sleep_minutes"], "resting_hr": n["resting_hr"]}
-                       for n in nights],
-            "note": "null means nothing was recorded, not zero. Recovery data never justifies harder training.",
+            "categories": summary["categories"], "sources": summary["sources"], "units": summary["units"],
+            "nights": summary["days"],
+            "note": "Daily summaries of the Health Connect data the member chose to share. null means nothing was "
+                    "recorded, not zero. HRV is RMSSD only. Recovery data never justifies harder training, and is "
+                    "not a basis for weight or diet advice.",
         }
     used = {"date_from": since, "date_to": today, "sessions": sum(1 for h in history if h["status"] != "missed"),
             "tests": len(tests), "plan_label": f"Stage {version.stage} · v{version.number}" if version else "No plan",

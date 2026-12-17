@@ -120,6 +120,47 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
 
 
 
+def series_chart(start, values, title, unit, kind="line", fmt=str):
+    """One more small chart on the same 14-day axis as recovery_charts: a line (HRV, weight) or bars (steps).
+    values: one number or None per day; None is drawn as "–", never 0. Returns a chart dict in the same shape."""
+    n = len(values)
+    step = 294 / max(n - 1, 1) if n > 1 else 0
+    X = [45 + i * step for i in range(n)]
+    present = [v for v in values if v is not None]
+    marks = [{"x": round(X[i], 1), "y": 80, "text": "–"} for i, v in enumerate(values) if v is None]
+    aria = f"{title} per day. {sum(v is None for v in values)} days not recorded."
+    if kind == "bars":
+        top = max(present or [1]) * 1.1
+
+        def by(v):
+            return 88 - v / top * 80
+        return {"title": title, "unit": unit, "height": 96, "aria": aria, "line": [], "dots": [], "marks": marks,
+                "grid": [{"y": 88, "ty": 92, "v": 0}, {"y": round(by(max(present or [0])), 1),
+                                                      "ty": round(by(max(present or [0])) + 4, 1), "v": fmt(max(present or [0]))}],
+                "bars": [{"x": round(X[i] - 6, 1), "y": round(by(v), 1), "h": round(88 - by(v), 1), "partial": False}
+                         for i, v in enumerate(values) if v is not None]}
+    lo, hi = min(present or [0]), max(present or [1])
+    pad = max((hi - lo) * 0.15, abs(hi) * 0.02, 1)
+    lo, hi = lo - pad, hi + pad
+
+    def ly(v):
+        return 84 - (v - lo) / (hi - lo) * 74
+    runs, cur = [], []
+    for i, v in enumerate(values):
+        if v is None:
+            if cur:
+                runs.append(" ".join(cur))
+            cur = []
+        else:
+            cur.append(f"{X[i]:.1f},{ly(v):.1f}")
+    if cur:
+        runs.append(" ".join(cur))
+    ticks = sorted({min(present), max(present)}) if present else []
+    return {"title": title, "unit": unit, "height": 96, "aria": aria, "bars": [], "line": runs, "marks": marks,
+            "grid": [{"y": round(ly(v), 1), "ty": round(ly(v) + 4, 1), "v": fmt(v)} for v in ticks],
+            "dots": [{"x": round(X[i], 1), "y": round(ly(v), 1)} for i, v in enumerate(values) if v is not None]}
+
+
 def training_by_day(user, start, days):
     """Per local date: None (no session), "test", or {status, prescribed, at_target, short} for the chart."""
     from training.models import PullupTest, ScheduledSession

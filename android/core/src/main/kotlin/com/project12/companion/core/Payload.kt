@@ -15,12 +15,20 @@ object Payload {
         DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(t.atOffset(offset ?: ZoneOffset.UTC))
 
     fun sample(r: HealthRecord): JSONObject {
-        val o = JSONObject().put("id", r.id).put("source", r.source)
+        val o = JSONObject()
         when (r) {
-            is SleepSession -> o.put("type", "sleep_session")
-                .put("start", at(r.start, r.endOffset)).put("end", at(r.end, r.endOffset))
+            is SleepSession -> o.put("type", "sleep_session").put("start", at(r.start, r.endOffset)).put("end", at(r.end, r.endOffset))
             is RestingHeartRate -> o.put("type", "resting_heart_rate").put("time", at(r.time, r.offset)).put("bpm", r.bpm)
+            is HeartRateVariability -> o.put("type", "hrv_rmssd").put("time", at(r.time, r.offset)).put("rmssd_ms", r.rmssdMs)
+            is BodyWeight -> o.put("type", "weight").put("time", at(r.time, r.offset)).put("kg", r.kg)
+            is ExternalWorkout -> o.put("type", "exercise_session").put("start", at(r.start, r.offset))
+                .put("end", at(r.end, r.offset)).put("exercise_type", r.exerciseType)
+            is DailySteps -> return JSONObject().put("type", "daily_steps").put("date", r.date.toString())
+                .put("count", r.count).put("origins", JSONArray(r.origins.sorted()))
+            is DailyHeartRate -> return JSONObject().put("type", "daily_heart_rate").put("date", r.date.toString())
+                .put("avg", r.avg).put("min", r.min).put("max", r.max).put("origins", JSONArray(r.origins.sorted()))
         }
+        o.put("id", r.id).put("source", r.source)
         r.lastModified?.let { o.put("last_modified", at(it, ZoneOffset.UTC)) }
         return o
     }

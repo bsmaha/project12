@@ -22,7 +22,7 @@ Context:
 {% block back %}{% url 'progress' as u %}{% include "project12/includes/_back.html" with href=u label="Progress" %}{% endblock %}
 {% block main %}
 <div class="p12-ai-head"><h1 class="p12-h1">Recovery</h1>
-  <p class="p12-lede">Sleep and resting heart rate from your phone, next to your training. Shown side by side only: one doesn't explain the other.</p></div>
+  <p class="p12-lede">What your phone shares from Health Connect, next to your training. Shown side by side only: one doesn't explain the other.</p></div>
 {% if not connected %}
 <section class="p12-panel"><h2>No phone connected</h2>
   <p>The Project12 Android companion can copy sleep and resting heart rate from Health Connect, only after you allow it on the phone. It never changes your plan.</p>
@@ -35,8 +35,8 @@ Context:
   {% for c in charts %}
   <h2>{{ c.title }} <small>{{ c.unit }}</small></h2>
   <svg viewBox="0 0 340 {{ c.height }}" role="img" aria-label="{{ c.aria }}">
-    {% for g in c.grid %}<line x1="34" x2="334" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--p12-line-soft)"/><text x="28" y="{{ g.ty }}" text-anchor="end" font-size="12" fill="var(--p12-muted)" class="p12-mono">{{ g.v }}</text>{% endfor %}
-    {% for d in days %}<g class="day"><title>{{ d.label }} · sleep {{ d.sleep_text }} · resting HR {{ d.hr_text }} · {{ d.training_text }}</title><rect class="hl" x="{{ d.x }}" y="0" width="22" height="{{ c.height }}" rx="4" fill="transparent"/></g>{% endfor %}
+    {% for g in c.grid %}<line x1="34" x2="334" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--p12-line-soft)"/><text x="28" y="{{ g.ty }}" text-anchor="end" font-size="{% if g.v|stringformat:'s'|length > 3 %}10{% else %}12{% endif %}" fill="var(--p12-muted)" class="p12-mono">{{ g.v }}</text>{% endfor %}
+    {% for d in days %}<g class="day"><title>{{ d.label }} · sleep {{ d.sleep_text }} · resting HR {{ d.hr_text }} · {{ d.training_text }}{% if d.extra_text %} · {{ d.extra_text }}{% endif %}</title><rect class="hl" x="{{ d.x }}" y="0" width="22" height="{{ c.height }}" rx="4" fill="transparent"/></g>{% endfor %}
     {% for b in c.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="12" height="{{ b.h }}" rx="3" {% if b.partial %}fill="url(#p12-hatch-r)" stroke="var(--p12-blue)" stroke-width="2"{% else %}fill="var(--p12-blue)"{% endif %} pointer-events="none"/>{% endfor %}
     {% for pts in c.line %}<polyline points="{{ pts }}" fill="none" stroke="var(--p12-blue)" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>{% endfor %}
     {% for d in c.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.5" fill="var(--p12-blue)" stroke="#fff" stroke-width="2" pointer-events="none"/>{% endfor %}
@@ -50,7 +50,7 @@ Context:
 
 <details class="p12-panel"><summary style="min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--p12-blue);cursor:pointer"><span class="p12-showhide"></span>&nbsp;table</summary>
   <table class="p12-table"><thead><tr><th scope="col">Day</th><th scope="col">Sleep</th><th scope="col">HR</th><th scope="col">Training</th></tr></thead>
-  <tbody>{% for d in days %}<tr><td style="white-space:nowrap">{{ d.short_label }}</td><td style="white-space:nowrap">{{ d.sleep_text }}</td><td>{{ d.hr_text }}</td><td style="font-variant-numeric:normal">{{ d.training_text }}</td></tr>{% endfor %}</tbody></table>
+  <tbody>{% for d in days %}<tr><td style="white-space:nowrap">{{ d.short_label }}</td><td style="white-space:nowrap">{{ d.sleep_text }}</td><td>{{ d.hr_text }}</td><td style="font-variant-numeric:normal">{{ d.training_text }}{% if d.extra_text %}<br><small style="color:var(--p12-muted)">{{ d.extra_text }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table>
 </details>
 
 <section class="p12-panel" style="gap:6px"><h2 style="font-size:1.0625rem">Where this comes from</h2>
