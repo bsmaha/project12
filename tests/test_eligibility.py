@@ -63,6 +63,28 @@ def test_overdue_session_is_trainable_only_when_today_offers_it(planned_user):
 
 
 @pytest.mark.django_db
+def test_overdue_workout_started_today_stays_todays_through_resume_and_finish(planned_user, client_for):
+    """Owner review of 391fc20: leaving and reopening Today must offer Resume, then show it done, never rest."""
+    today = planned_user.profile.today()
+    ScheduledSession.objects.filter(user=planned_user, date=today).update(date=dt.date(2099, 1, 1))
+    older, newer = strength(planned_user).exclude(date=dt.date(2099, 1, 1))[:2]
+    move(older, today - dt.timedelta(days=2), status="planned", started_at=None)
+    move(newer, today - dt.timedelta(days=1), status="planned", started_at=None)
+    web = client_for(planned_user)
+    web.post(reverse("workouts:start", args=[newer.pk]))
+    workouts.log_set(planned_user, first_set(newer).pk, actual=8)
+    day = web.get(reverse("today")).context["day"]  # the user left the workout and came back
+    assert (day["pk"], day["state"]) == (newer.pk, "resumed")
+    with pytest.raises(workouts.Refused):
+        workouts.start(planned_user, older.pk)  # still no second workout today
+    web.post(reverse("workouts:finish", args=[newer.pk]))
+    day = web.get(reverse("today")).context["day"]
+    assert (day["pk"], day["state"]) == (newer.pk, "done")
+    with pytest.raises(workouts.Refused):
+        workouts.start(planned_user, older.pk)
+
+
+@pytest.mark.django_db
 def test_session_started_yesterday_is_closed_not_continued(planned_user):
     s = due(strength(planned_user)[0])
     workouts.start(planned_user, s.pk)
