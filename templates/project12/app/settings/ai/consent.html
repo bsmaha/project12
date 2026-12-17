@@ -31,9 +31,9 @@ Form: POST ai:consent with training/notes/health = "on"; records who/when/what v
   </section>
 
   <section class="p12-panel">
-    <div class="p12-switchrow"><span><h2>Sleep and resting heart rate</h2><small>Separate permission · from Health Connect</small></span>
-      <label class="p12-switch"><input type="checkbox" name="health" role="switch" {% if sharing.health %}checked{% endif %}{% if not health_available %} disabled{% endif %} aria-label="Share sleep and resting heart rate"><i></i><span class="on">On</span><span class="off">Off</span></label></div>
-    <ul class="p12-kv"><li><span>Daily sleep time and resting heart rate, last 14 days</span></li><li><span>Which app recorded it, and which days are missing</span></li><li><span>No minute-by-minute data</span></li></ul>
+    <div class="p12-switchrow"><span><h2>Health Connect data</h2><small>Separate permission · from your phone</small></span>
+      <label class="p12-switch"><input type="checkbox" name="health" role="switch" {% if sharing.health %}checked{% endif %}{% if not health_available %} disabled{% endif %} aria-label="Share Health Connect data"><i></i><span class="on">On</span><span class="off">Off</span></label></div>
+    <ul class="p12-kv"><li><span>Daily summaries, last 14 days, of only the kinds you tick under <a href="{% url 'health:overview' %}">Health Connect</a> (sleep and resting heart rate to start with)</span></li><li><span>Which app recorded it, and which days are missing</span></li><li><span>No minute-by-minute data, no record ids</span></li></ul>
     {% if not health_available %}<a href="{% url 'health:overview' %}" style="min-height:48px;display:flex;align-items:center;font-weight:700">Connect a phone first</a>{% endif %}
   </section>
 

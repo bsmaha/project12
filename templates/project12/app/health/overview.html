@@ -1,10 +1,10 @@
 {% extends "project12/base.html" %}
-{% block title %}Sleep and heart rate · Project12{% endblock %}
+{% block title %}Health Connect · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
 {% block body %}
 <main class="p12-page">
-  <div>{% url 'data:home' as u %}<a href="{{ u }}" style="font-weight:700">← Your data</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Sleep and heart rate</h1>
-    <p class="p12-lede" style="margin-top:6px">Optional. The Project12 Android companion can copy your sleep sessions and resting heart rate from Health Connect, only after you allow it on the phone. It is for your own reflection: it never changes your plan or makes training harder, and it is not medical advice.</p></div>
+  <div>{% url 'data:home' as u %}<a href="{{ u }}" style="font-weight:700">← Your data</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Health Connect</h1>
+    <p class="p12-lede" style="margin-top:6px">Optional. The Project12 Android companion can copy the health data you choose from Health Connect, and can add your Project12 workouts to Health Connect so Samsung Health and other apps see them. Only what you tick here and allow on the phone. It is for your own reflection: it never changes your plan or makes training harder, and it is not medical advice.</p></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:20px;align-items:start">
     <section class="p12-panel" style="padding:24px;gap:14px">
       <h2 style="margin:0;font-size:1.5rem">Phones</h2>
@@ -16,20 +16,36 @@
         <p style="margin:8px 0 0;font-size:2rem;font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums">{{ code }}</p></div>{% endif %}
       <form method="post" action="{% url 'health:new_code' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary">Connect a phone</button></form>
     </section>
+    <form class="p12-panel" method="post" action="{% url 'health:preferences' %}" style="padding:24px;gap:12px">{% csrf_token %}
+      <h2 style="margin:0;font-size:1.5rem">What to exchange</h2>
+      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">The phone needs your permission in Health Connect too. Both must be on. Turning something off stops new data; what was already copied stays until you delete it below.</p>
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:4px"><legend style="font-weight:700;margin-bottom:6px">Copy from Health Connect</legend>
+        {% for c in categories %}<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" name="read_{{ c.key }}" value="1"{% if c.read %} checked{% endif %}> {{ c.label }}</label>{% endfor %}
+      </fieldset>
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:4px"><legend style="font-weight:700;margin-bottom:6px">Add to Health Connect</legend>
+        <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input type="checkbox" name="write_workouts" value="1"{% if write_workouts %} checked{% endif %} style="margin-top:5px"> <span>My Project12 workouts: date, start and end time, and type. Notes, sets and how it felt stay in Project12.</span></label>
+      </fieldset>
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:4px"><legend style="font-weight:700;margin-bottom:6px">AI may see daily summaries of</legend>
+        {% for c in categories %}<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" name="ai_{{ c.key }}" value="1"{% if c.ai %} checked{% endif %}> {{ c.label }}</label>{% endfor %}
+        <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Only if you also share recovery data under What AI can see. Never raw readings or record ids.</p>
+      </fieldset>
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
     <section class="p12-panel" style="padding:24px;gap:12px">
       <h2 style="margin:0;font-size:1.5rem">Last 14 days</h2>
       {% if has_data %}
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Sleep from {{ preferred.sleep|default:"no source" }} · resting heart rate from {{ preferred.resting_hr|default:"no source" }}. A blank means nothing was recorded, not zero.</p>
+      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Sleep from {{ preferred.sleep|default:"no source" }} · resting heart rate from {{ preferred.resting_hr|default:"no source" }}. One app per measure, so nothing is counted twice. A blank means nothing was recorded, not zero. Charts are under <a href="{% url 'health:insights' %}">Recovery</a>.</p>
       <table style="border-collapse:collapse;width:100%"><thead><tr><th scope="col" style="text-align:left">Date</th><th scope="col" style="text-align:right">Sleep</th><th scope="col" style="text-align:right">Resting HR</th></tr></thead><tbody>
         {% for n in nights %}<tr style="border-top:1px solid var(--p12-line-soft)"><td style="padding:8px 0">{{ n.date|date:"D j M" }}</td>
           <td style="text-align:right">{{ n.sleep_text|default:"–" }}</td>
-          <td style="text-align:right">{% if n.resting_hr is not None %}{{ n.resting_hr }} bpm{% else %}–{% endif %}</td></tr>{% endfor %}
+          <td style="text-align:right">{% if n.resting_hr is not None %}{{ n.resting_hr }} bpm{% else %}–{% endif %}</td></tr>
+          {% if n.hrv_ms is not None or n.weight_kg is not None or n.steps is not None or n.heart_rate or n.workouts %}<tr><td colspan="3" style="padding:0 0 8px;font-size:.9375rem;color:var(--p12-muted)">{% if n.hrv_ms is not None %}HRV {{ n.hrv_ms }} ms · {% endif %}{% if n.steps is not None %}{{ n.steps }} steps · {% endif %}{% if n.weight_kg is not None %}{{ n.weight_kg }} kg · {% endif %}{% if n.heart_rate %}HR {{ n.heart_rate.avg }} avg ({{ n.heart_rate.min }}–{{ n.heart_rate.max }}) · {% endif %}{% for w in n.workouts %}{{ w.type }} {{ w.minutes }} min{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>{% endif %}{% endfor %}
       </tbody></table>
       {% else %}<p style="margin:0">Nothing imported yet.</p>{% endif %}
     </section>
     <form class="p12-panel" method="post" action="{% url 'health:delete' %}" style="padding:24px;gap:12px">{% csrf_token %}
       <h2 style="margin:0;font-size:1.5rem">Delete imported data</h2>
-      <p style="margin:0">Removes every sleep and heart-rate record copied to Project12. It does not touch Health Connect on your phone. Disconnect the phone too if you want syncing to stop.</p>
+      <p style="margin:0">Removes every record copied to Project12 from Health Connect. It does not touch Health Connect on your phone, including workouts Project12 added there: remove those in the companion app. Disconnect the phone too if you want syncing to stop.</p>
       <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="confirm" value="delete"> Yes, delete all imported records</label>
       <button class="p12-btn">Delete</button>
     </form>

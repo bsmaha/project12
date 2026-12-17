@@ -1,44 +1,135 @@
-# Android Health Connect companion: proof of concept
+# Android Health Connect companion
 
-A small companion, not a fitness app. With the user's consent it reads **sleep sessions** and **resting heart rate** from Health Connect and copies them to the user's Project12 account. The user can see them under *Your data → Sleep and heart rate*. The website works fully without it.
+A small companion, not a fitness app. It does two things, each only if the member chooses it and allows it in Health Connect:
 
-## What it does and does not do
-- **Read only.** Two permissions: `READ_SLEEP` and `READ_RESTING_HEART_RATE`. It never writes to Health Connect. It does not ask for background reads or for history older than 30 days.
-- **Manual sync.** Nothing runs in the background. Each tap on *Sync now* reads from the last successful sync, minus a 2-day overlap, and never more than 30 days back. 30 days is also Health Connect's default history limit for a newly granted app. Permissions are checked before every read, because the user can revoke them at any time.
-- **Pairing.** A one-time code from the website (see `docs/API.md`). The phone stores the device token in app-private preferences. `allowBackup` is false, and data-extraction rules exclude the preferences from backup and transfer. *PoC gap:* the token is not yet in the Android Keystore.
-- **Source, date and deduplication.**
-  - Each record keeps its Health Connect id, the package that wrote it (`dataOrigin`), its times with offsets, and Health Connect's `lastModifiedTime`.
-  - The server deduplicates on (account, type, record id), and the phone also drops repeats before upload.
-  - Sleep counts for the local date the user woke up.
-  - When two apps report the same night (for example the tracker's own app and Samsung Health), the overview shows **one** source: the one with the most records of that kind. It never adds the two together, and it lists the other sources.
-  - A day without data is shown blank, never as zero.
-- **User control.**
-  - On the phone: connect, allow, sync, and disconnect (the phone forgets its token and tells the website).
-  - On the website: disconnect any phone, and delete all imported records. Deleting does not touch Health Connect on the phone.
-  - Account deletion removes everything. The JSON export includes the records.
-- **Never changes training.** No planner, adjustment or load code reads this data. `tests/test_health.py` checks that importing data leaves the plan untouched.
+- **In:** copy chosen health data from Health Connect to the member's Project12 account, shown under *Your data → Health Connect* and *Progress → Recovery*.
+- **Out:** add the member's own Project12 workouts to Health Connect, so Samsung Health and other apps they allow can see them.
 
-## Official requirements (developer.android.com, Health Connect guides, read 2026-12-17)
-- **Devices:** Health Connect needs **Android 9 (API 28) or newer** with Google Play services; the SDK itself supports API 26 and up. The app uses `minSdk 28`. Health Connect is not usable in work profiles.
-- **Built in vs Play Store:** from **Android 14** Health Connect is part of the system. On **Android 13 and lower** the Health Connect app has to be installed from Play. The app checks `HealthConnectClient.getSdkStatus` and declares a `<queries>` entry for `com.google.android.apps.healthdata`.
-- **Build:** `androidx.health.connect:connect-client` 1.1.0 or newer needs **compileSdk 36** and **AGP 8.9.1+**.
-- **Manifest:** the app declares the two read permissions, plus a privacy-rationale activity. The activity handles `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` (through Android 13), and an `activity-alias` with `VIEW_PERMISSION_USAGE` / `HEALTH_PERMISSIONS`, guarded by `START_VIEW_PERMISSION_USAGE` (Android 14 and later). The text it shows must match the privacy policy given in the Play Console.
-- **Reading:** reads go through `readRecords` and follow every `pageToken`. On the last page `pageToken` can be `""` instead of null. Reads older than 30 days before the first grant need `READ_HEALTH_DATA_HISTORY`, which this app does not request.
-- **Distribution:** publishing on Play needs the Health apps declaration in the Play Console, with the same data types. This PoC is for sideloaded personal testing only.
+The website works fully without it. Issue #20 turned the first version (#4, #19: sleep and resting heart rate, read only, manual sync) into this two-way companion.
+
+## What is exchanged
+
+| Category | Health Connect type and permission | Sent to Project12 | Notes |
+|---|---|---|---|
+| Sleep | `SleepSessionRecord`, `READ_SLEEP` | start, end, source | Counted on the wake-up date |
+| Resting heart rate | `RestingHeartRateRecord`, `READ_RESTING_HEART_RATE` | time, bpm, source | |
+| Heart rate variability | `HeartRateVariabilityRmssdRecord`, `READ_HEART_RATE_VARIABILITY` | time, RMSSD ms, source | RMSSD is the only HRV record Health Connect has, so methods are never mixed. Shown only if a tracker actually writes it. |
+| Body weight | `WeightRecord`, `READ_WEIGHT` | time, kg, source | Shown in kg. No targets or calorie advice anywhere. |
+| Daily steps | `StepsRecord`, `READ_STEPS` | daily total, apps aggregated | Health Connect's own `aggregateGroupByPeriod` per local day, which removes overlaps between apps. Never summed by Project12. |
+| Daily heart rate | `HeartRateRecord`, `READ_HEART_RATE` | daily average, lowest, highest | Aggregate only, never raw beat-by-beat samples |
+| Other workouts | `ExerciseSessionRecord`, `READ_EXERCISE` | type, start, end, source | No title, notes or route (no route permission is requested). Project12's own workouts are filtered out on the phone **and** refused by the server. |
+| **Write:** Project12 workouts | `ExerciseSessionRecord`, `WRITE_EXERCISE` | — | Start, end, type (`CALISTHENICS` for strength days, `STRETCHING` for mobility days), title "Project12 · <session>". |
+| Background sync | `READ_HEALTH_DATA_IN_BACKGROUND` | — | Only if the member turns background sync on |
+
+- **Not requested:** history before the first grant (`READ_HEALTH_DATA_HISTORY`), medical records, routes, nutrition, hydration, blood pressure, SpO₂ or any other type.
+- **Nutrition and hydration:** Health Connect has `NutritionRecord` (energy, macronutrients and ~30 nutrients per meal) and `HydrationRecord` (volume). They are deliberately not read. If a real use case appears, the light option is to show *daily totals already logged in another app* (through `aggregate`), not to build a food diary. That would be a new category with its own consent, off by default.
+- **APK permissions:** the built APK also carries `INTERNET` and three install-time permissions that WorkManager adds for background sync: `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED`. None of these prompts the user. WorkManager's `FOREGROUND_SERVICE` is removed in the manifest because the app runs no foreground work.
+
+## Choices: two switches per category
+- **On the website:** *Your data → Health Connect → What to exchange* has three groups of checkboxes: copy each category, add Project12 workouts, and which categories an AI may see as daily summaries. The companion shows the same read and write checkboxes and saves them to the website. AI sharing can only be changed on the website.
+- **On the phone:** Health Connect's own permission for each category. *Save choices and allow access* asks only for the permissions of the ticked categories.
+- **Both must be on.**
+  - Chosen but not allowed: that category is skipped, the others still sync, and the app says which ones are missing.
+  - Allowed but not chosen: nothing is read, and the server would refuse it anyway.
+  - No tracker data for a category: nothing is sent and the website shows "–", never zero.
+- **Defaults:** sleep and resting heart rate start on, as before. Everything added in #20 starts off, including writing.
+- **Turning a category off** stops new data. What was copied stays until the member deletes it.
+
+## How writing works (no duplicates, no surprises)
+- **What the website lists.** The website lists every Project12 workout that should be in Health Connect, over the last 400 days:
+  - Completed or partial sessions where at least one set was actually done.
+  - Start is when the session started. End is when the last set was logged. A session closed hours later, or a stop with nothing done, never stretches or invents a workout.
+  - Planned and skipped sessions are never written.
+  - No calories, heart rate, repetitions or segments are invented. Project12 logs only when each set *ended* (a start exists only for timed holds), so exercise segments would need made-up start times. Session-level records are written. Health Connect does accept `EXERCISE_SEGMENT_TYPE_PULL_UP` and `PLANK` inside a calisthenics session (checked against the client library), so segments can follow if Project12 starts recording set start times.
+- **Ids.** Each workout has a random `client_record_id` (`p12w-…`). It is stored on the server, stable for that workout and different for every account. Each workout also has a `version` that rises on any change, including a deletion.
+- **What the phone writes.** It upserts with `Metadata.activelyRecorded(device, clientRecordId, version)`. Health Connect updates the existing record for the same `clientRecordId` and keeps the higher version, so a retry or a second sync never creates a duplicate.
+  - The phone remembers, **per account** (an opaque account id from pairing), the version it wrote. It writes only newer versions.
+  - Two accounts on one shared phone never touch each other's records.
+  - A failed write is not remembered, so the next sync retries it. The read half of that sync still counts.
+- **Deleted on the phone.** A workout the member deletes in Samsung Health or Health Connect is **not re-created**, because its version hasn't changed. It comes back only if the workout is edited in Project12 afterwards, which is a new version.
+- **Changed or deleted in Project12.** For example the session is re-titled, or it no longer qualifies. That gives a new version: the record is updated, or deleted by `clientRecordId`. Only records this app wrote can match.
+- **Removing them.** *Remove Project12 workouts from Health Connect* deletes this app's exercise records and forgets the written versions:
+  - It deletes by record id after reading with a `dataOrigin` filter for this package, where reading is allowed, and by every known `clientRecordId`.
+  - It never deletes by time range, so other apps' workouts are never touched.
+  - It also turns writing off on the website.
+- **Disconnecting or deleting the account** cuts the server off at once: the token stops working. It cannot reach records already in Health Connect, because those live on the phone. They stay until the member removes them in the app or in Health Connect. Uninstalling may or may not remove them, depending on the Health Connect version. The privacy notice and the in-app rationale say this.
+- **Never read back.** Records written by this package are excluded when reading other workouts. They are also refused by the server.
+- **How they appear in Samsung Health** depends on Samsung Health's own Health Connect permissions and how it imports exercise. Check this on the device; it is not promised.
+
+## When it syncs
+- **Sync now:** as before.
+- **When the app opens:** on by default. This is not background access.
+- **In the background:** off by default. When turned on, it runs a WorkManager job every 6 hours with network. Reading in the background needs Health Connect's background-read feature and permission. Where either is missing, the background job only writes workouts and reading waits for the next time the app is opened.
+- **Every sync:**
+  - Permissions are checked first.
+  - Reading starts from the last successful sync minus a 2-day overlap, never more than 30 days back.
+  - Steps and heart rate are re-aggregated for whole local days, so a day's total is replaced, not added to.
+  - The last result is shown in the app.
+- **Not yet handled:** deletion of *read* records in Health Connect (`getChanges`). A record deleted on the phone after it was copied stays on the website until the member deletes the copied data.
+
+## Where it shows
+- **Your data → Health Connect:**
+  - choices, phones, a 14-day table (sleep, resting HR, and a line per day with HRV, steps, weight, heart rate and other workouts);
+  - delete copied data.
+- **Progress → Recovery:**
+  - charts on one 14-day axis: sleep, resting heart rate, and HRV, weight and steps (each shown only when there is data), then training;
+  - the table adds the day's other data.
+  - Shown side by side only, with no correlation claims.
+- **Sources:** sleep, resting heart rate, HRV and weight each come from one source per window: the app with the most records, never added together. Other workouts recorded by two apps (overlapping by more than half) count once.
+- **AI** (BYOK coach and the MCP `get_recovery_summary`):
+  - daily summaries of only the categories ticked for AI, and only while the coach's own Health Connect sharing is on;
+  - units are given, with no record ids or raw readings;
+  - the note says recovery data never justifies harder training and is not a basis for weight or diet advice.
+- **The training engine** reads none of this. `tests/test_health_two_way.py::test_health_data_never_changes_training` checks it.
+
+## Official requirements (developer.android.com Health Connect guides; types and permissions checked against `connect-client` 1.1.0 itself)
+- **Devices:** Health Connect needs **Android 9 (API 28) or newer** with Google Play services; the app uses `minSdk 28`. Health Connect is built in from **Android 14**; on 13 and lower it is installed from Play. The app checks `getSdkStatus` and declares a `<queries>` entry for `com.google.android.apps.healthdata`.
+- **Build:** `connect-client` 1.1.0+ needs **compileSdk 36** and **AGP 8.9.1+**.
+- **Manifest:** it declares each permission above, plus the privacy-rationale activity (`ACTION_SHOW_PERMISSIONS_RATIONALE` through Android 13, and the `VIEW_PERMISSION_USAGE` alias from Android 14). The rationale text must match the Play Console privacy policy.
+- **Reading:** `readRecords` follows every `pageToken` (it can be `""` on the last page). Aggregates use `aggregateGroupByPeriod` with `Period.ofDays(1)` over local times.
+- **Writing:** `insertRecords` with `clientRecordId` and `clientRecordVersion` upserts. `deleteRecords(type, recordIds, clientRecordIds)` deletes only this app's records. `ExerciseSessionRecord` rejects segments incompatible with its type, which was checked for calisthenics and strength training.
+- **Distribution:** Play needs the Health apps declaration listing these types. This build is a **debug sideload for personal testing, not a Play release**.
 
 ## Layout and tests
-- `android/core`: platform-free Kotlin. It holds the payload format, the sync window, the API client (HTTPS only, except loopback in tests; it never follows redirects, so the token is never re-sent elsewhere) and the sync engine. Run `gradle -p android/core test`: 7 tests with an in-memory Health Connect and a fake server on loopback. They cover pairing, batching (1200 records → 500/500/200), deduplication, a failed batch that keeps the sync mark so a retry re-sends, a revoked token that is forgotten, disconnecting while offline, and refusing plain HTTP.
-- `android/app`: the thin Android layer: one screen, the rationale activity, the Health Connect reader and the preferences store. It compiles (`gradle :app:assembleDebug`, Android SDK platform 36, build-tools 36.0.0). `lintDebug` reports 0 errors. The 4 warnings left are cosmetic: the default icon, KTX `edit`, and the Kotlin plugin note for AGP 9. On Android 12 and later, data-extraction rules keep the app's preferences, including the token, out of cloud backup and device transfer. It has not yet been run on a device.
-- Server: `health/` (models, services, API, web pages) and `tests/test_health.py` (pairing, token scope, idempotent import, rejection, isolation, disconnect and delete, single-source nights, export and deletion, training unchanged).
+- **`android/core`:** platform-free Kotlin. It holds the payload, the API client (HTTPS only except loopback; it never follows redirects) and the two-way sync engine. Run `gradle -p android/core test`. **17 tests**, with a fake server and an in-memory Health Connect that applies Health Connect's keep-the-higher-version rule. They cover:
+  - pairing and batching, a failed batch that keeps the sync mark, revoked tokens and offline disconnect;
+  - units of the new types;
+  - only categories that are both chosen and allowed being read, with the rest reported;
+  - written once per version, with deletions following;
+  - a record deleted on the phone not being re-created until it changes;
+  - a failed write being retried while the read half still counts;
+  - nothing written without the choice or the permission;
+  - two accounts on one phone;
+  - an older pairing learning its account;
+  - removal clearing only own records and turning writing off.
+- **`android/app`:** the Health Connect reader and writer, the screen, the rationale and the background worker. Built with `gradle :app:assembleDebug`. `lintDebug` reports 0 errors; the warnings left are style (KTX `edit`, `commit` kept on purpose for written versions, the backup attribute for API 28–30, and a newer WorkManager).
+- **Server:** `health/` and `tests/test_health.py` (12 tests) plus `tests/test_health_two_way.py` (11 tests). They cover:
+  - categories that start off and follow the choice; a device that can't change AI sharing; unknown kinds refused;
+  - units kept and daily totals updated in place; invalid values refused;
+  - own workouts refused and duplicates shown once;
+  - AI seeing only chosen summaries; export with unit and detail;
+  - writing only real sessions with real times and no notes;
+  - stable ids and rising versions, including deletion;
+  - a stop with nothing done not being a workout;
+  - per-account ids;
+  - training unchanged.
 
-## Waiting for Ben: physical Samsung test
-Use synthetic or own data only, and keep no screenshots of real health data in the repo.
-1. Build and install the debug APK on the Samsung phone (Android Studio → Run, or `gradle :app:installDebug`). Note the Android version and the One UI version.
-2. Check that Health Connect is present: Settings → search "Health Connect". On Android 13 or lower, install it from Play.
-3. Check that the tracker app (Helio/Zepp) writes **sleep** and **resting heart rate** into Health Connect: Health Connect → Data and access → Sleep / Vitals. **It is not yet confirmed which fields Helio/Zepp actually exposes.** Record what appears and which app is listed as the source.
-4. On the website: Your data → Sleep and heart rate → Connect a phone. On the phone, enter the address and the code, then tap *Connect this phone*.
-5. Tap *Allow access…*. Check that the privacy link on the Health Connect screen opens the rationale. Allow both permissions.
-6. Tap *Sync now*. Compare the website's last 14 days with Health Connect: dates (wake-up date), durations, bpm, source.
-7. Tap Sync again: it should say "0 new". Then revoke one permission in Health Connect and tap Sync: it should say "Allow access first", and nothing should be read.
-8. Disconnect on the website, then tap Sync on the phone: it should report that it is not accepted and forget the token. Reconnect, then *Disconnect this phone*. Delete the imported data on the website.
-9. Report the results. If Helio writes only through Samsung Health, note whether both sources appear, and which one the overview chose.
+## Physical Samsung test (owner)
+Use your own data; keep no screenshots of health data in the repo. Nothing here has been run on a phone yet.
+1. **Install** the APK over 0.1.0. It is signed with the same debug key, so it updates in place and stays paired. Note the Android, One UI and Health Connect versions.
+2. **Sources:** in Health Connect → Data and access, note which apps write sleep, resting HR, HRV, weight, steps, heart rate and exercise. Note in particular whether Helio/Zepp writes directly or only through Samsung Health. **Which fields Helio/Zepp exposes is not confirmed until this step.**
+3. **Choices:** on the website, *Your data → Health Connect → What to exchange*, tick everything you want, including *My Project12 workouts*, and Save. In the app, check that the same boxes are ticked. Tap *Save choices and allow access* and allow only some of them.
+4. **Sync now.** The app should name the categories still not allowed. On the website, compare the 14-day table and *Recovery* charts with Health Connect: dates, units (kg, ms, bpm, steps), sources, and "–" (not 0) where there's nothing.
+5. **Duplicates:** if both Zepp and Samsung Health report the same night, run or step count, the website must show it once. Check one day's step total against Samsung Health.
+6. **Workouts out:** do or log a short Project12 workout, then Sync.
+   - Health Connect → Data and access → Exercise should show "Project12 · …" with the real start and end.
+   - Check whether and how Samsung Health shows it.
+   - Sync again: there should be no second copy.
+   - Rename or change that workout on the website if possible and Sync: the same record should be updated.
+7. **Delete on the phone:** delete that workout in Health Connect, then Sync. It must not come back.
+8. **Revoke** one read permission in Health Connect and Sync. That category is skipped and the others still sync. Revoke the write permission: the app asks for it, and nothing is written.
+9. **Background:** turn on *In the background*. Allow background access if offered, or note that it isn't offered on this phone. Leave it for 6+ hours and check *Last sync*.
+10. **Remove:** tap *Remove Project12 workouts from Health Connect*.
+    - Only Project12's workouts go; Samsung/Zepp workouts stay.
+    - "My Project12 workouts" is now unticked on the website.
+11. **Disconnect** on the website, then Sync on the phone: the phone should say it is no longer accepted. Delete the copied data on the website. Report the results, including anything confusing on the screen.

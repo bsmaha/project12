@@ -210,24 +210,27 @@ def get_plan_constraints(caller):
                                                               "max_rationale_chars": proposals.MAX_RATIONALE}}
 
 
-@tool("get_recovery_summary", "Sleep and resting heart rate", "health:read",
-      "Nightly sleep minutes and resting heart rate copied from the member's phone (Health Connect), one source per "
-      "measure, for the last 1 to 28 days (default 14). A null is a night with nothing recorded, never zero.",
+@tool("get_recovery_summary", "Recovery data from Health Connect", "health:read",
+      "Daily summaries of the Health Connect data the member chose to share with AI, for the last 1 to 28 days "
+      "(default 14): any of sleep minutes, resting heart rate, HRV (RMSSD, ms), body weight (kg), steps, daily heart "
+      "rate (avg/min/max) and workouts recorded by other apps. One source per measure. A null is a day with nothing "
+      "recorded, never zero.",
       params={"days": ("int", False, (1, 28))})
 def get_recovery_summary(caller, days=14):
     from coach.models import CoachSettings
     from health import services
+    from health.models import HealthPreferences
     cs = CoachSettings.objects.filter(user=caller.user).first()
     if not (cs and cs.consent_health_at):
-        raise ToolError("not_shared", "Sleep and heart rate are off under What AI can see in Project12.")
-    nights, preferred = services.nightly(caller.user, days=days)
-    return {"window_days": days, "sources": preferred,
-            "units": {"sleep_minutes": "minutes", "resting_hr": "beats per minute"},
-            "nights": [{"date": n["date"].isoformat(), "sleep_minutes": n["sleep_minutes"], "resting_hr": n["resting_hr"]}
-                       for n in nights],
-            "data_quality": {"nights_with_sleep": sum(1 for n in nights if n["sleep_minutes"] is not None),
-                             "nights_with_resting_hr": sum(1 for n in nights if n["resting_hr"] is not None)},
-            "note": "Correlation is not causation. Recovery data never justifies harder training."}
+        raise ToolError("not_shared", "Health Connect data is off under What AI can see in Project12.")
+    summary = services.summary_for_ai(caller.user, HealthPreferences.of(caller.user).ai, days=days)
+    days_out = summary["days"]
+    return {"window_days": days, "categories": summary["categories"], "sources": summary["sources"],
+            "units": summary["units"], "nights": days_out,
+            "data_quality": {f"days_with_{f}": sum(1 for d in days_out if d.get(f) not in (None, []))
+                             for f in summary["units"]},
+            "note": "Correlation is not causation. Recovery data never justifies harder training, and is not a basis "
+                    "for weight or diet advice."}
 
 
 @tool("draft_plan_adjustment", "Draft a plan change", "plan:draft",

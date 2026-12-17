@@ -32,6 +32,7 @@ schedule = ([
 videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
            path("exercise/<int:pk>/report/", tv.video_report, name="report")], "videos")
 health = ([path("", hv.overview, name="overview"), path("recovery/", hv.insights, name="insights"), path("code/", hv.new_code, name="new_code"),
+           path("choices/", hv.preferences, name="preferences"),
            path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
            path("delete/", hv.delete_data, name="delete")], "health")
 cv = coach_views
@@ -88,6 +89,8 @@ api_v1 = ([
     path("devices/disconnect", health_api.disconnect, name="device_disconnect"),
     path("health/samples", health_api.samples, name="health_samples"),
     path("health/status", health_api.status, name="health_status"),
+    path("health/preferences", health_api.preferences, name="health_preferences"),
+    path("health/workouts", health_api.workouts, name="health_workouts"),
 ], "api")
 
 # AI apps over MCP (#6). Each is a 404 unless AI and the connector are on. Namespaced as django-oauth-toolkit expects,

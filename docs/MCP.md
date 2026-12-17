@@ -45,7 +45,7 @@ The consent page is shown every time, to a signed-in, verified, onboarded member
 |---|---|---|
 | `training:read` | profile, today, summary, plan rules and stage | needed to connect |
 | `plan:draft` | `draft_plan_adjustment` | optional switch, on by default |
-| `health:read` | `get_recovery_summary` | optional switch. It **also** needs "Sleep and heart rate" on under *What AI can see*, so turning that off stops sharing at once even for a connected app |
+| `health:read` | `get_recovery_summary` | optional switch. It **also** needs "Health Connect data" on under *What AI can see*, so turning that off stops sharing at once even for a connected app |
 
 Session notes are never shared with connected apps.
 
@@ -65,7 +65,7 @@ What revokes access, at once:
 | `get_today_plan` | training:read | local date; today's session (exercises, targets, approved alternatives), a rest day, or paused. Never starts or logs anything. |
 | `get_training_summary` | training:read | `days` 1–56 (default 14): sessions with status (done / partial / skipped / missed), planned vs recorded sets, weekly totals, pull-up checks. `null` = not logged; `0` = a logged zero. |
 | `get_plan_constraints` | training:read | plan version, stage with entry checks (met / missing / blocked / not yet), open suggestions with `ai_may_accept`, upcoming sessions, the rules, and the draft schema and limits. |
-| `get_recovery_summary` | health:read + sharing on | `days` 1–28: nightly sleep minutes and resting HR, one source per measure, `null` for nothing recorded, and a no-causation note. |
+| `get_recovery_summary` | health:read + sharing on | `days` 1–28: daily summaries of only the categories the member ticked for AI under Your data → Health Connect (sleep, resting HR, HRV, weight, steps, daily heart rate, other workouts), one source per measure, `null` for nothing recorded, units, and a no-causation, no-diet-advice note. No record ids or raw readings. |
 | `draft_plan_adjustment` | plan:draft | Up to 5 operations, each one of: shorten, postpone, swap to an approved alternative, or accept an open suggestion marked `ai_may_accept` (reduce, easier variant, restart, previous stage, fewer days, maintenance). Each draft needs a new `idempotency_key`; the same key returns the same draft. Returns a review link with what was accepted and what was refused. **Never applies anything.** |
 
 Every tool returns bounded JSON in `structuredContent`, with the same JSON as text. Errors come back as

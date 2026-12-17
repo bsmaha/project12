@@ -22,7 +22,7 @@ Unticked optional permissions are not granted (connector.oauth.ConsentView.form_
       {% if p.optional %}<label class="p12-switch"><input type="checkbox" name="grant" value="{{ p.scope }}" role="switch" checked aria-label="{{ p.text }}"><i></i><span class="on">On</span><span class="off">Off</span></label>{% endif %}</div>
     {% endfor %}
   </section>
-  <p class="p12-ai-meta">Sleep and heart rate are only shared if you also turned them on under What AI can see. Session notes are never shared with connected apps. The app handles what it reads under its own terms; you can disconnect it any time under AI connections.</p>
+  <p class="p12-ai-meta">Health Connect data is only shared if you also turned them on under What AI can see. Session notes are never shared with connected apps. The app handles what it reads under its own terms; you can disconnect it any time under AI connections.</p>
   <div style="display:grid;gap:10px">
     <button class="p12-btn p12-btn--primary p12-btn--block" name="allow" value="1">Allow</button>
     <button class="p12-btn p12-btn--block">Don't allow</button>
