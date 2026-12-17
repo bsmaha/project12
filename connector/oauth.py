@@ -16,13 +16,17 @@ from __future__ import annotations
 
 import json
 from functools import wraps
+from urllib.parse import quote
 
 from django.conf import settings
 from django.http import Http404
 from django.shortcuts import redirect
+from django.urls import reverse
 from oauth2_provider import views as dot
 from oauth2_provider.oauth2_validators import OAuth2Validator
 from oauthlib.oauth2.rfc6749 import errors as oauth_errors
+
+from accounts import terms
 
 from . import tools
 
@@ -76,6 +80,8 @@ class ConsentView(dot.AuthorizationView):
         if user.is_authenticated:
             if not user.email_verified_at:
                 return redirect("verify_sent")
+            if not terms.accepted(user):
+                return redirect(f"{reverse('accept_terms')}?next={quote(request.get_full_path())}")
             profile = getattr(user, "profile", None)
             if profile is None or not profile.onboarded_at:
                 return redirect("onboarding")

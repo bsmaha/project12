@@ -1,0 +1,22 @@
+{% extends "project12/base.html" %}
+{% block title %}Terms of Use · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" %}
+<main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:20px;max-width:760px">
+  <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Terms of Use</h1>
+  <p style="color:var(--p12-muted);margin:0">Version {{ terms_version }}</p>
+  <h2 id="risk" style="margin:16px 0 0">About Project12: assumption of risk and liability waiver</h2>
+  <p class="p12-lede">I built Project12 for my own return to strength training and have made it available free for others. I am not a doctor, physical therapist, or certified fitness professional. The program brings together general exercise information and published research; it has not been clinically validated or tailored by a healthcare professional to your medical needs. Neither the app nor its optional AI coach can assess your injuries or determine whether an exercise is suitable for you.</p>
+  <p class="p12-lede">Exercise involves risks, including injury. Participation is voluntary, and by accepting these terms you acknowledge and voluntarily assume the inherent risks of participating. You decide whether, when and how to exercise, and are responsible for checking that your equipment and environment are safe. If you have an injury, a medical condition, symptoms, or are unsure whether an exercise is appropriate, consult a qualified healthcare professional before proceeding. Stop if you experience pain or concerning symptoms. Results vary and are not guaranteed.</p>
+  <p class="p12-lede">Project12 is provided as-is, without guarantees of safety, accuracy, availability or results. To the extent permitted by applicable law, the creator and contributors disclaim warranties and liability arising from use of the tool. Nothing in these terms excludes liability or rights that cannot lawfully be excluded. This language is not a guarantee against claims or a representation that every waiver is enforceable.</p>
+  <h2 style="margin:16px 0 0">Also part of these terms</h2>
+  <ul class="p12-lede" style="display:grid;gap:10px;padding-left:22px">
+    <li>The <a href="{% url 'safety' %}">Safety guidance</a>: when to get assessed first, when to stop, and when to get urgent help.</li>
+    <li>The <a href="{% url 'privacy' %}">privacy notice</a>: what is stored and how to export or delete it.</li>
+    <li>Optional features (the AI coach, connected AI apps, Health Connect) are off until you turn them on, each with its own choice.</li>
+  </ul>
+  <p style="color:var(--p12-muted)">When these terms change in a way that matters, you'll be asked to read and accept the new version before you next use the app. Earlier acceptances are kept with your account.</p>
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}

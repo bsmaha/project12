@@ -10,6 +10,8 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts import terms
+
 from . import exchange, planner, workouts
 from .models import ImportAudit, ScheduledSession, SetResult
 
@@ -30,6 +32,8 @@ def api_view(view):
             return error("unauthenticated", "Sign in first.", 401)
         if not user.email_verified_at:
             return error("email_unverified", "Confirm your email address first.", 403)
+        if not terms.accepted(user):
+            return error("terms_not_accepted", "Accept the Terms of Use in the app first.", 403)
         if not user.profile.onboarded_at:
             return error("not_onboarded", "Finish setup in the app first.", 403)
         resp = view(request, *args, **kwargs)

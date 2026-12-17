@@ -8,13 +8,14 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.ratelimit import client_ip, rate_limited
 
-from . import emails
-from .forms import DeleteAccountForm, EmailAuthForm, SignupForm
+from . import emails, terms
+from .forms import AcceptTermsForm, DeleteAccountForm, EmailAuthForm, SignupForm
 from .models import Profile, User
 
 
@@ -46,10 +47,27 @@ def signup(request):
             d = form.cleaned_data
             user = User.objects.create_user(d["email"], d["password1"], display_name=d["display_name"].strip())
             Profile.objects.create(user=user)
+            terms.record(user)
             emails.send_verification(user)
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             return redirect("verify_sent")
     return render(request, "project12/account/signup.html", {"form": form})
+
+
+@login_required
+def accept_terms(request):
+    """Asked once per terms version, before any use of the app: new accounts at signup, existing ones here."""
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    if not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        nxt = ""
+    if terms.accepted(request.user):
+        return redirect(nxt or "today")
+    form = AcceptTermsForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        terms.record(request.user)
+        return redirect(nxt or "today")
+    return render(request, "project12/account/accept_terms.html", {"form": form, "next": nxt,
+                                                                    "changed": request.user.terms_acceptances.exists()})
 
 
 @login_required

@@ -115,3 +115,16 @@ class EmailDelivery(models.Model):
     sent_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     last_error = models.CharField(max_length=200, blank=True)
+
+
+class TermsAcceptance(models.Model):
+    """One row per acceptance of a version of the Terms of Use (with the assumption of risk and Safety guidance).
+    History is kept: a new version adds a row, nothing is overwritten. Only the version and time are stored."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="terms_acceptances")
+    version = models.CharField(max_length=20)
+    accepted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-accepted_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "version"], name="uniq_terms_acceptance")]

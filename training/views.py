@@ -1,6 +1,7 @@
 import datetime as dt
 import functools
 import zoneinfo
+from urllib.parse import quote
 
 
 from core.context import support_link
@@ -14,6 +15,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from accounts import terms
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
 from coach import hooks as coach_hooks
 
@@ -35,6 +37,8 @@ def app_view(onboarded=True):
             user = request.user
             if not user.email_verified_at and not user.is_staff:
                 return redirect("verify_sent")
+            if not terms.accepted(user):
+                return redirect(f"{reverse('accept_terms')}?next={quote(request.get_full_path())}")
             if onboarded and not user.profile.onboarded_at:
                 return redirect("onboarding")
             return view(request, *args, **kwargs)

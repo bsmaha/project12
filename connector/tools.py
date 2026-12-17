@@ -140,8 +140,9 @@ def call(caller, name, args):
 
 def _profile(user):
     from accounts.models import Profile
+    from accounts import terms
     p = Profile.objects.filter(user=user).first()
-    return p if p and p.onboarded_at else None
+    return p if p and p.onboarded_at and terms.accepted(user) else None
 
 
 def _context(user, days=14):

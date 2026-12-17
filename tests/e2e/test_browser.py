@@ -34,6 +34,10 @@ def test_signup_to_finished_session(new_page):
     page.fill("[name=email]", "sam@example.com")
     page.fill("[name=password1]", "correct horse battery")
     page.click("button:has-text('Create account')")
+    assert "accept the Terms of Use" in page.inner_text("main")  # the box is required, server-side too
+    page.fill("[name=password1]", "correct horse battery")
+    page.check("[name=accept_terms]")
+    page.click("button:has-text('Create account')")
     page.wait_for_url(re.compile(r"verify/sent"))
     link = re.search(r"/account/verify/\S+/", mail.outbox[-1].body).group(0)
     page.goto(link)
@@ -149,7 +153,7 @@ def test_pain_stop_pauses_and_today_shows_paused(new_page):
 
 
 @pytest.mark.parametrize("path", ["/", "/program/", "/exercises/", "/equipment/", "/app/", "/app/plan/", "/app/progress/",
-                                  "/app/history/", "/app/profile/", "/app/data/", "/account/login/", "/account/signup/"])
+                                  "/app/history/", "/app/profile/", "/app/data/", "/account/login/", "/account/signup/", "/terms/"])
 def test_narrow_phone_has_no_horizontal_scroll(new_page, path):
     from conftest import NARROW
     u, s = trainee()

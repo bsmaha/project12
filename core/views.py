@@ -105,6 +105,11 @@ def safety(request):
     return render(request, "project12/public/safety.html")
 
 
+def terms(request):
+    from accounts import terms as t
+    return render(request, "project12/public/terms.html", {"terms_version": t.VERSION})
+
+
 @require_GET
 def health(request):
     """Liveness plus a database round trip. No version or configuration in the body."""

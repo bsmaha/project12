@@ -16,7 +16,8 @@ from donations.stripe_api import verify_signature
 @pytest.mark.django_db
 def test_signup_verify_onboard_today(catalog):
     c = Client()
-    r = c.post(reverse("signup"), {"display_name": "Sam", "email": "Sam@Example.com", "password1": "correct horse battery"})
+    r = c.post(reverse("signup"), {"display_name": "Sam", "email": "Sam@Example.com", "password1": "correct horse battery",
+                                     "accept_terms": "on"})
     assert r.status_code == 302
     assert c.get(reverse("today"))["Location"] == reverse("verify_sent")
     link = re.search(r"https?://\S+/verify/\S+/", mail.outbox[0].body).group(0)
@@ -52,7 +53,7 @@ def test_password_reset_does_not_enumerate(user):
 @pytest.mark.django_db
 def test_all_pages_render(planned_user):
     c = Client()
-    for name in ["home", "program", "exercises", "equipment", "privacy", "safety", "login", "signup", "password_reset"]:
+    for name in ["home", "program", "exercises", "equipment", "privacy", "safety", "terms", "login", "signup", "password_reset"]:
         assert c.get(reverse(name)).status_code == 200, name
     assert c.get(reverse("exercise", args=["low-bar-row"])).status_code == 200
     assert c.get("/health").json() == {"ok": True}
