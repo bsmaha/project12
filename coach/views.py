@@ -41,7 +41,7 @@ def _consented(cs):
 
 
 def _data_used_preview(cs):
-    used = ["plan and schedule", "workout results"]
+    used = ["plan and schedule", "workout results", "pull-up tests"]
     if cs.consent_notes_at:
         used.append("your notes (shortened)")
     if cs.consent_health_at:
@@ -160,6 +160,7 @@ def ask(request):
         "question": question, "summary": answer["summary"], "observations": answer["observations"],
         "data_used": used, "model": model, "context_version": context.CONTEXT_VERSION,
         "proposal_id": proposal_id, "proposal_note": proposal_note, "at": timezone.now().isoformat(),
+        "tokens": answer.get("tokens"),
     }
     return redirect("coach:home")
 

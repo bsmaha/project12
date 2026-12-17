@@ -33,7 +33,7 @@
       <p style="margin:0">{{ last.summary }}</p>
       {% if last.observations %}<ul style="margin:0;padding-left:20px">{% for o in last.observations %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
       {% if last.proposal_note %}<p style="margin:0">{{ last.proposal_note }}</p>{% endif %}
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Shared: {{ last.data_used|join:", " }}.</p>
+      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Shared: {{ last.data_used|join:", " }}.{% if last.tokens %} {{ last.tokens }} tokens on your OpenAI account.{% endif %}</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <form method="post" action="{% url 'coach:save' %}">{% csrf_token %}<button class="p12-btn">Keep this answer</button></form>
         <form method="post" action="{% url 'coach:discard' %}">{% csrf_token %}<button class="p12-btn">Dismiss</button></form>
@@ -52,7 +52,7 @@
     <section class="p12-panel" style="padding:24px;gap:12px" aria-labelledby="key-h">
       <h2 id="key-h" style="margin:0;font-size:1.5rem">Your OpenAI key</h2>
       {% if cs.has_key %}
-        <p style="margin:0">Key ending in <strong>{{ cs.key_hint }}</strong>, saved {{ cs.key_saved_at|date:"j M Y" }}. Model: {{ cs.model|default:default_model }}.</p>
+        <p style="margin:0">Key ending in <strong>{{ cs.key_hint }}</strong>, saved {{ cs.key_saved_at|date:"j M Y" }}. Model: {{ cs.model|default:default_model }}.{% if cs.last_success_at %} Last answer {{ cs.last_success_at|timesince }} ago.{% endif %}</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <form method="post" action="{% url 'coach:key' %}">{% csrf_token %}<input type="hidden" name="action" value="check"><button class="p12-btn">Check key</button></form>
           <form method="post" action="{% url 'coach:key' %}">{% csrf_token %}<input type="hidden" name="action" value="remove"><button class="p12-btn">Remove key</button></form>
@@ -75,7 +75,7 @@
       <label style="display:flex;gap:10px"><input type="checkbox" name="training" {% if consented %}checked{% endif %}> Your plan and workout results (needed to ask anything)</label>
       <label style="display:flex;gap:10px"><input type="checkbox" name="notes" {% if cs.consent_notes_at %}checked{% endif %}> Your session notes</label>
       <label style="display:flex;gap:10px"><input type="checkbox" name="health" {% if cs.consent_health_at %}checked{% endif %}> Sleep and resting heart rate from the companion app</label>
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Your email, safety answers and account details are never sent.</p>
+      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Sent to OpenAI only when you ask, to answer that question. Your email, safety answers and account details are never sent. Requests ask OpenAI not to store them, but OpenAI's own API data policy applies; deleting data here does not delete anything at OpenAI.</p>
       <button class="p12-btn">Save</button>
     </form>
 

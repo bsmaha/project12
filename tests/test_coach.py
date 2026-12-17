@@ -359,3 +359,39 @@ def test_keep_export_and_delete_coach_data(planned_user, client_for, fake):
     c.post(reverse("coach:forget"), {"confirm": "delete"})
     assert not CoachSettings.objects.filter(user=planned_user).exists()
     assert not CoachReview.objects.filter(user=planned_user).exists()
+
+
+@pytest.mark.django_db
+def test_context_counts_weeks_and_keeps_unlogged_distinct_from_zero(planned_user):
+    from tests.test_adjust import finish
+    s = ScheduledSession.objects.filter(user=planned_user, kind="strength").order_by("date").first()
+    finish(s, days_ago=1)
+    first = s.attempts.first().sets.first()
+    first.actual, first.status = 0, "partial"  # a logged zero
+    first.save()
+    last = s.attempts.last().sets.last()
+    last.actual, last.status = None, "pending"  # never logged
+    last.save()
+    ctx, used = context.build(planned_user)
+    row = next(h for h in ctx["history"] if h["date"] == s.date.isoformat())
+    results = [r for ex in row["exercises"] for r in ex["results"]]
+    assert 0 in results and None in results
+    week = ctx["weekly_totals"][-1]
+    assert week["sessions_done"] == 1 and week["sets_partial"] == 1
+    assert ctx["timezone"] == planned_user.profile.timezone and "pull-up tests" in used
+    assert "recovery" not in ctx and "email" not in json.dumps(ctx)
+
+
+@pytest.mark.django_db
+def test_reported_tokens_are_shown_with_the_answer(planned_user, client_for, monkeypatch):
+    class WithUsage(FakeTransport):
+        def post_json(self, url, headers, body):
+            status, text = super().post_json(url, headers, body)
+            doc = json.loads(text)
+            doc["usage"] = {"total_tokens": 1234}
+            return status, json.dumps(doc)
+    monkeypatch.setattr(provider, "transport", WithUsage())
+    c = client_for(planned_user)
+    connect(c)
+    ask(c)
+    assert b"1234 tokens on your OpenAI account" in c.get(reverse("coach:home")).content

@@ -10,7 +10,7 @@
 {% block body %}
 <div class="p12-screen">
   <main class="p12-screen__body" style="padding-top:20px">
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><h1 class="p12-h1" style="font-size:2.125rem">Progress</h1><a href="{% url 'history' %}" style="font-weight:700">History</a></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><h1 class="p12-h1" style="font-size:2.125rem">Progress</h1><span style="display:flex;gap:16px">{% if coach_enabled %}<a href="{% url 'coach:home' %}" style="font-weight:700">AI Coach</a>{% endif %}<a href="{% url 'history' %}" style="font-weight:700">History</a></span></div>
     {% if not has_data %}
     <section class="p12-panel" style="padding:24px 18px"><h2 style="margin:0;font-size:1.5rem">Nothing to chart yet</h2>
       <p class="p12-lede">After your first session you'll see sessions per week here, and your pull-up count after your first check-in test.</p>

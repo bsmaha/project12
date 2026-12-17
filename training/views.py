@@ -4,6 +4,7 @@ import zoneinfo
 
 
 from core.context import support_link
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import F
@@ -669,6 +670,7 @@ def progress(request):
             if top_set and firsts:
                 best.append({"name": ex.name, "was": f"first {firsts[0].actual}", "now": top_set.actual})
         ctx["best_sets"] = best[:6]
+    ctx["coach_enabled"] = settings.PROJECT12_COACH_ENABLED
     return render(request, "project12/app/progress.html", ctx)
 
 
