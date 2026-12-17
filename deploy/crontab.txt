@@ -1,8 +1,9 @@
-# crontab -e as hashcp, or deploy/install_cron.sh. Every job goes through cron_run.sh: it skips while a release is
+# Template for deploy/install_cron.sh, which fills in @APP@ (this checkout) and @LOGS@ (P12_LOG_DIR, default ~/logs)
+# and installs the lines for the service account. Every job goes through cron_run.sh: it skips while a release is
 # under way, and a tick that finds the previous run of the same job still going exits quietly.
 # Reminders: every 15 minutes; the command itself is idempotent per user per day.
-*/15 * * * * /home/hashcp/project12-app/deploy/cron_run.sh reminders /home/hashcp/project12-app/deploy/manage.sh send_reminders >> /home/hashcp/logs/project12-cron.log 2>&1
+*/15 * * * * @APP@/deploy/cron_run.sh reminders @APP@/deploy/manage.sh send_reminders >> @LOGS@/project12-cron.log 2>&1
 # Nightly backup at 03:17 server time.
-17 3 * * * /home/hashcp/project12-app/deploy/cron_run.sh backup /home/hashcp/project12-app/deploy/backup.sh >> /home/hashcp/logs/project12-backup.log 2>&1
+17 3 * * * @APP@/deploy/cron_run.sh backup @APP@/deploy/backup.sh >> @LOGS@/project12-backup.log 2>&1
 # Weekly video availability recheck, Mondays 04:23.
-23 4 * * 1 /home/hashcp/project12-app/deploy/cron_run.sh videos /home/hashcp/project12-app/deploy/manage.sh recheck_videos >> /home/hashcp/logs/project12-cron.log 2>&1
+23 4 * * 1 @APP@/deploy/cron_run.sh videos @APP@/deploy/manage.sh recheck_videos >> @LOGS@/project12-cron.log 2>&1

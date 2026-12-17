@@ -116,7 +116,7 @@ STORAGES = {
                     else "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
-# Transport and cookies. TLS terminates at Apache on Deddi, which forwards to gunicorn on loopback.
+# Transport and cookies. TLS terminates at the reverse proxy, which forwards to gunicorn on loopback.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("P12_BEHIND_TLS_PROXY") else None
 # gunicorn binds to loopback only, so the forwarded host can only come from Apache
 # (an .htaccess [P] rewrite cannot preserve the Host header).

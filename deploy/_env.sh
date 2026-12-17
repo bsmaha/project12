@@ -1,20 +1,27 @@
 # Shared by the deploy scripts (sourced, not run). Loads P12_* lines from the env file as data, never as shell code.
-P12_ENV_FILE="${P12_ENV_FILE:-/home/hashcp/project12.env}"
+#
+# Default layout: everything sits beside the checkout, in its parent directory P12_HOME:
+#   $P12_HOME/project12-app/   this checkout          $P12_HOME/project12.env         the env file (mode 600)
+#   $P12_HOME/project12-venv/  virtualenv             $P12_HOME/project12-backups/    dumps and releases.log
+#   $P12_HOME/.project12-release.lock                 $P12_HOME/project12-downloads/  companion APKs
+# Set P12_HOME, or any single path below, in the environment (the env file can set all but P12_HOME and P12_ENV_FILE).
+P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
+P12_ENV_FILE="${P12_ENV_FILE:-$P12_HOME/project12.env}"
 [[ -r "$P12_ENV_FILE" ]] || { echo "cannot read $P12_ENV_FILE" >&2; exit 1; }
 while IFS= read -r line; do
   k="${line%%=*}"; v="${line#*=}"
   [[ "$k" =~ ^P12_[A-Z0-9_]+$ ]] && [[ -z "${!k+x}" ]] && export "$k=$v"  # an already-set variable wins
 done < <(grep -E '^P12_[A-Z0-9_]+=' "$P12_ENV_FILE")
 P12_APP="${P12_APP:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-P12_VENV="${P12_VENV:-/home/hashcp/project12-venv}"
-P12_BACKUP_DIR="${P12_BACKUP_DIR:-/home/hashcp/project12-backups}"
+P12_VENV="${P12_VENV:-$P12_HOME/project12-venv}"
+P12_BACKUP_DIR="${P12_BACKUP_DIR:-$P12_HOME/project12-backups}"
 P12_RELEASES="${P12_RELEASES:-$P12_BACKUP_DIR/releases.log}"
 # Only Project12's own unit is ever stopped or started; nothing else on the server is touched.
 P12_STOP_CMD="${P12_STOP_CMD:-sudo systemctl stop project12}"
 P12_START_CMD="${P12_START_CMD:-sudo systemctl start project12}"
 # One lock for Project12 releases. update/rollback hold it exclusively; scheduled jobs (deploy/cron_run.sh) hold it
 # shared, so a release waits for running jobs to finish and no job starts while a release is under way.
-P12_LOCK_FILE="${P12_LOCK_FILE:-/home/hashcp/.project12-release.lock}"
+P12_LOCK_FILE="${P12_LOCK_FILE:-$P12_HOME/.project12-release.lock}"
 P12_HEALTH_URL="${P12_HEALTH_URL:-http://127.0.0.1:${P12_PORT:-8412}/health}"
 export PGPASSWORD="${P12_DB_PASSWORD:-}"
 PG_ARGS=(--host="${P12_DB_HOST:-127.0.0.1}" --port="${P12_DB_PORT:-5432}" --username="${P12_DB_USER:-project12}")

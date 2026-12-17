@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish an Android companion APK for the in-app download (health/downloads.py).
 #   deploy/publish_companion.sh <apk> <version> <version_code>      e.g. ... ~/app.apk 0.2.0 2
-# Copies the APK to $P12_DOWNLOADS_DIR (default /home/hashcp/project12-downloads) as
+# Copies the APK to $P12_DOWNLOADS_DIR (default project12-downloads beside the checkout, as the app expects) as
 # project12-companion-<version>.apk, never overwriting a different file under that name, then points
 # companion.json at it (atomic rename) and checks that Project12 offers it. Older versions stay as they were.
 set -euo pipefail
@@ -9,7 +9,8 @@ apk="${1:?apk path}"; version="${2:?version, e.g. 0.2.0}"; code="${3:?version co
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 0.2.0" >&2; exit 2; }
 [[ "$code" =~ ^[0-9]+$ ]] || { echo "version code must be a number" >&2; exit 2; }
 [ -f "$apk" ] || { echo "no such file: $apk" >&2; exit 2; }
-dir="${P12_DOWNLOADS_DIR:-/home/hashcp/project12-downloads}"
+P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
+dir="${P12_DOWNLOADS_DIR:-$P12_HOME/project12-downloads}"
 name="project12-companion-$version.apk"
 install -d -m 755 "$dir"
 if [ -e "$dir/$name" ]; then

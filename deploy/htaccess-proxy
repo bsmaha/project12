@@ -1,5 +1,5 @@
-# Option A: /home/hashcp/project12/.htaccess (the docroot holds ONLY this file).
-# Needs mod_proxy + mod_proxy_http enabled in Apache (EasyApache). If [P] gives a 500,
+# Option A: .htaccess in your site's document root (the docroot holds ONLY this file).
+# Needs mod_proxy + mod_proxy_http enabled in Apache. If [P] gives a 500,
 # use Option B (deploy/apache-userdata-proxy.conf) instead.
 # Replace 8412 if you chose a different P12_PORT.
 Options -Indexes

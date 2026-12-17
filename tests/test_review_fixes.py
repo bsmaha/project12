@@ -97,10 +97,10 @@ def test_signup_closed_by_default_in_production(monkeypatch):
 # ---- proxy headers ------------------------------------------------------------------------------------------------------
 
 @pytest.mark.django_db
-@override_settings(ALLOWED_HOSTS=["project12.hashcp.com"], USE_X_FORWARDED_HOST=True)
+@override_settings(ALLOWED_HOSTS=["project12.example.com"], USE_X_FORWARDED_HOST=True)
 def test_spoofed_forwarded_host_is_rejected():
     c = Client()
-    assert c.get("/health", HTTP_HOST="127.0.0.1:8412", HTTP_X_FORWARDED_HOST="project12.hashcp.com").status_code == 200
+    assert c.get("/health", HTTP_HOST="127.0.0.1:8412", HTTP_X_FORWARDED_HOST="project12.example.com").status_code == 200
     assert c.get("/health", HTTP_HOST="127.0.0.1:8412", HTTP_X_FORWARDED_HOST="evil.example").status_code == 400
 
 

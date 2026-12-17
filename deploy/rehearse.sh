@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local rehearsal of the whole deploy cycle, nothing on Deddi: fresh checkout of BASE, install, migrate, serve with
+# Local rehearsal of the whole deploy cycle, nothing on a server: fresh checkout of BASE, install, migrate, serve with
 # gunicorn, seed data, backup + restore drill, update.sh to TARGET, refused code-only rollback across migrations,
 # rollback.sh --with-db, and health at every step. Needs a local PostgreSQL where the current OS user can run
 # `sudo -u postgres psql` (as in CI and the dev container).
