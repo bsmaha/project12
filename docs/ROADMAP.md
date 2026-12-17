@@ -4,7 +4,12 @@ Claudia D: design public home and mobile Today/Plan/Progress/Profile, exercise c
 Acceptance: two isolated accounts; verified/reset email; timezone-aware opt-in reminders without duplicates; one-tap complete and 5/6 partial; zero vs unlogged; skipped set; resume after reload; timed hold; substitution; missed day shifts with rest intact; pain pause; immutable history after plan revision; export/import preview and validation; responsive Samsung browser; backup/restore and security tests. Owner tests real daily workflow. No launch until reviewed starter exercises and safety copy, privacy notice and account deletion work.
 ## Phase 2
 Android companion, Health Connect consent and sync, provenance-aware recovery views. Verify actual Helio/Zepp fields. 
-## Phase 3
-Optional MCP, richer training library and approved adaptive suggestions; no automatic medical advice.
+## Phase 3 — optional AI coaching (two independent connection paths)
+Both paths share a bounded, consent-controlled coaching context and the existing deterministic plan proposal, preview and approval workflow. Regular training remains free and fully usable without AI.
+- **3A: In-site AI Coach (BYOK)** — member-provided API key; start with OpenAI, reuse Mostrava's BYOK implementation first and HashCP second. Manual questions and weekly reviews based on goals, workout records and, with separate consent, source-aware sleep/resting-heart-rate summaries. [Implementation checklist #5](https://github.com/bsmaha/project12/issues/5).
+- **3B: External AI via MCP / ChatGPT connector** — reuse Dogear Studio's authenticated, permission-scoped MCP/connector patterns; member authorizes their preferred compatible AI client to read bounded coaching context and submit draft adjustments. No BYOK needed for this route. [Implementation checklist #6](https://github.com/bsmaha/project12/issues/6).
+- Both: optional opt-in, data minimization, revocable access, no automatic medical advice, no AI-driven load increases, no override of pain/illness pauses; user previews and approves validated future changes inside Project12. No automated training writes or public deployment until reviewed. Start with independent PRs after the web and Health Connect RC work; neither blocks Phase 1 launch or personal testing.
+## Later
+Richer training library, additional providers or supported MCP clients and recovery/workout correlation views based on personal testing; expand only as useful.
 ## Open decisions
 Domain, license, hosting/sender credentials, approved founder story/photos/build video, exercise video URLs and later phase review. Public repo must not contain personal health information. Keep scope lean; no social feed, payments, native UI duplication or AI API in MVP. No delivery date guarantee.
