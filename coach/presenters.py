@@ -162,6 +162,30 @@ def open_proposals(user):
 
 def connector_url():
     """The MCP address, only once the connector exists (#6) and the public origin is configured."""
-    if not getattr(settings, "P12_MCP_ENABLED", False):
+    from connector import tools
+    if not tools.enabled():
         return None
     return settings.PUBLIC_BASE_URL + "/mcp"
+
+
+MCP_EXAMPLES = [
+    "How did my last two weeks go?",
+    "Compare my sleep and workout performance without assuming causation.",
+    "What does my current stage require?",
+    "Suggest a lighter upcoming session for my review.",
+]
+
+
+def mcp_apps(user):
+    from connector import tools
+    out = []
+    for a in tools.connected_apps(user):
+        parts = ["training"] + (["drafts"] if a["can_draft"] else []) + (["sleep and heart rate"] if a["can_health"] else [])
+        out.append({**a, "scopes_label": "Reads " + ", ".join(parts[:1]) + (" · " + ", ".join(parts[1:]) if parts[1:] else "")})
+    return out
+
+
+def mcp_drafts(user):
+    return [{"pk": p.pk, "title": proposal_summary(p).get("title", "Plan change"), "source_label": "Connected AI",
+             "created_at": p.created_at}
+            for p in CoachProposal.objects.filter(user=user, status="pending", source="mcp")]

@@ -252,7 +252,7 @@ def ai_home(request):
     return render(request, "project12/app/settings/ai/home.html", {
         "coach": {"connected": cs.has_key, "provider_label": "OpenAI", "key_hint": f"…{cs.key_hint}",
                   "last_success_at": cs.last_success_at},
-        "apps": [], "mcp_available": presenters.connector_url() is not None,
+        "apps": presenters.mcp_apps(user), "mcp_available": presenters.connector_url() is not None,
         "sharing": {"training": hooks.consent_current(cs), "notes": bool(cs.consent_notes_at),
                     "health": bool(cs.consent_health_at)}})
 
@@ -273,6 +273,8 @@ def ai_off(request):
                                      notice_version=hooks.NOTICE_VERSION, provider=cs.provider)
         _forget_temporary(user)
         proposals.expire_pending(user)
+        from connector import tools as connector_tools
+        connector_tools.revoke_all(user)
     messages.info(request, "AI is off. Your key is removed from Project12 and nothing is shared. Saved reviews stay "
                            "until you delete them.")
     return redirect("ai:home")
@@ -417,10 +419,20 @@ def ai_external(request):
     if url is None:
         raise Http404  # the ChatGPT connector (#6) isn't built yet; never show an address that doesn't work
     return render(request, "project12/app/settings/ai/external.html", {
-        "apps": [], "drafts": [], "connector_url": url, "examples": []})
+        "apps": presenters.mcp_apps(request.user), "drafts": presenters.mcp_drafts(request.user),
+        "connector_url": url, "examples": presenters.MCP_EXAMPLES})
 
 
 @require_POST
 @flagged
 def ai_revoke(request, pk):
-    raise Http404  # grants arrive with #6
+    from oauth2_provider.models import get_application_model
+
+    from connector import tools
+    app = get_application_model().objects.filter(pk=pk).first()
+    if app is None or not any(a["pk"] == app.pk for a in tools.connected_apps(request.user)):
+        raise Http404  # never reveal another member's apps
+    tools.revoke_app(request.user, app)
+    messages.info(request, f"Disconnected {app.name or 'the app'}. It can no longer read your data; its open drafts "
+                           "no longer apply.")
+    return redirect("ai:external")

@@ -47,6 +47,20 @@ Audited 2026-12-17. Mostrava = `bsmaha/tutorial-studio` @ee7244e; HashCP @9949c5
 | 21 | Rate limits on key save, key check and questions | hashcp @9949c58 pattern, already in `core/ratelimit.py` | **Reuse** | 10 key actions / 15 min; 6 questions / 10 min and 30 / day. |
 | 22 | AI proposes, deterministic code applies; member approves | tutorial-studio CLAUDE.md rule; Project12's own `adjust.decide`, `planner.shorten/postpone` | **Reuse (rule + services)** | `coach/proposals.py` validates against the app's own services and applies only on the member's click; shared with the MCP route (#6). |
 
+
+## AI apps over MCP (issue #6)
+
+Audited 2026-12-17. Dogear = `bsmaha/dogear` (owner's project; local checkout, read only). No source repository was changed.
+
+| # | Area | Source | Decision | What was taken / why |
+|---|---|---|---|---|
+| M1 | OAuth 2.1 server | django-oauth-toolkit 3.4.2 (BSD-2-Clause; pulls oauthlib BSD-3-Clause, jwcrypto LGPL-3.0-or-later used unmodified as an installed library) as configured in Dogear `config/settings/studio.py` | **Reuse (dependency + settings)** | Same PKCE/rotation/RFC 9700 settings; Project12 scopes. No Dogear scopes. |
+| M2 | Audience binding and allowlisted registration | Dogear `studio/ai/oauth.py` (`StudioValidator`, `AllowlistedDCRPermission`, `flagged`) | **Adapt** | `connector/oauth.py`. Dropped Studio permission, MFA, audit and Studio templates; added verified/onboarded checks and per-scope opt-in on consent. |
+| M3 | Stateless MCP transport | Dogear `studio/ai/mcp.py` | **Adapt** | `connector/mcp.py`: same version and header rules and error shapes; Project12 tool descriptions and bounds text; 64 KB cap. No approval-confirmation flow (drafts only). |
+| M4 | Client registration command | Dogear `studio/management/commands/mcp_client.py` | **Adapt** | Same behaviour, Project12 wording. |
+| M5 | Test helpers | Dogear `studio/tests/test_mcp.py` (PKCE, consent, redeem, rpc) | **Adapt** | `tests/test_mcp.py`; Project12 tests only. |
+| — | Studio tools, staff permissions, AIApproval workflow, feature-flag/config services | Dogear | **Not reused** | Dogear-specific; Project12 has its own proposal flow (#5). |
+
 ## Not reused, and why
 
 - **Dogear nginx config** (`deploy/nginx`): Deddi serves sites through cPanel Apache; a standalone nginx would disturb sibling sites.

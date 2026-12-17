@@ -34,7 +34,7 @@ def _attempt_rows(session):
     return rows
 
 
-def build(user, include_notes=False, include_health=False, today=None):
+def build(user, include_notes=False, include_health=False, today=None, days=HISTORY_DAYS):
     """Returns (context, used). `used` is exactly what went in, for the "Data used" panel (_data_used.html)."""
     profile = Profile.objects.get(user=user)
     today = today or profile.today()
@@ -44,7 +44,7 @@ def build(user, include_notes=False, include_health=False, today=None):
         "schema_version": CONTEXT_VERSION,
         "today": today.isoformat(),
         "timezone": profile.timezone,
-        "history_range": {"from": (today - dt.timedelta(days=HISTORY_DAYS)).isoformat(), "to": (today - dt.timedelta(days=1)).isoformat()},
+        "history_range": {"from": (today - dt.timedelta(days=days)).isoformat(), "to": (today - dt.timedelta(days=1)).isoformat()},
         "units": {"reps": "repetitions per set", "seconds": "hold time per set", "sleep_minutes": "minutes",
                   "resting_hr": "beats per minute"},
         "plan": {
@@ -75,7 +75,7 @@ def build(user, include_notes=False, include_health=False, today=None):
         ],
     }
 
-    since = today - dt.timedelta(days=HISTORY_DAYS)
+    since = today - dt.timedelta(days=days)
     past = (ScheduledSession.objects.filter(user=user, date__gte=since, date__lt=today)
             .select_related("plan_version").prefetch_related("attempts__sets", "attempts__exercise",
                                                             "attempts__substituted_from")

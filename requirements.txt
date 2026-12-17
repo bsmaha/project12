@@ -5,3 +5,6 @@ whitenoise==6.12.0
 django-anymail==14.0
 requests==2.34.2
 cryptography==45.0.7
+# OAuth 2.1 authorization server for AI apps over MCP (#6), as in Dogear: PKCE, refresh rotation, hashed tokens.
+# BSD-2-Clause; pulls oauthlib (BSD-3-Clause) and jwcrypto (LGPL-3.0, used unmodified as a library).
+django-oauth-toolkit==3.4.2

@@ -3,6 +3,7 @@ from django.urls import include, path
 
 from accounts import views as acc
 from coach import views as coach_views
+from connector import mcp as connector_mcp, oauth as connector_oauth
 from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
@@ -89,7 +90,22 @@ api_v1 = ([
     path("health/status", health_api.status, name="health_status"),
 ], "api")
 
+# AI apps over MCP (#6). Each is a 404 unless AI and the connector are on. Namespaced as django-oauth-toolkit expects,
+# so its metadata views can reverse them.
+oauth_patterns = ([
+    path(".well-known/oauth-authorization-server", connector_oauth.server_metadata, name="oauth-server-metadata"),
+    path(".well-known/oauth-protected-resource", connector_oauth.resource_metadata, name="oauth-resource-metadata"),
+    path(".well-known/oauth-protected-resource/<path:resource_path>", connector_oauth.resource_metadata,
+         name="oauth-resource-metadata-path"),
+    path("o/authorize/", connector_oauth.authorize, name="authorize"),
+    path("o/token/", connector_oauth.token, name="token"),
+    path("o/revoke_token/", connector_oauth.revoke, name="revoke-token"),
+    path("o/register/", connector_oauth.register, name="dcr-register"),
+], "oauth2_provider")
+
 urlpatterns = [
+    path("", include(oauth_patterns)),
+    path("mcp", connector_mcp.endpoint, name="mcp"),
     path("", core.home, name="home"),
     path("program/", core.program, name="program"),
     path("exercises/", core.exercises, name="exercises"),
