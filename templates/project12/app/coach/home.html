@@ -1,98 +1,58 @@
-{% extends "project12/base.html" %}
-{% comment %} Functional placeholder layout for the AI Coach (issue #5); the designed screens replace this markup.
-  Context: cs (CoachSettings), server_ready, consented, share_preview [str], weekly_question, max_question, request_id,
-  last {question, summary, observations[], data_used[], model, proposal_id, proposal_note} or None,
-  pending [CoachProposal: rationale, operations[{label}], refused[{reason}], get_source_display], reviews [CoachReview],
-  default_model. Every action is a POST to a coach:* URL. {% endcomment %}
-{% block title %}AI Coach · Project12{% endblock %}
-{% block body_class %}p12-site{% endblock %}
-{% block body %}
-<main class="p12-page">
-  <div>{% url 'profile' as u %}<a href="{{ u }}" style="font-weight:700">← Profile</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">AI Coach</h1>
-    <p class="p12-lede" style="margin-top:6px">Optional. Ask an AI about your training using your own OpenAI account. It can suggest changes; only you can apply them, and it can never make training harder. Not medical advice.</p></div>
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+Coach home. Reached only from optional links (Today, Progress, Profile → AI connections).
+Context:
+  state: None when ready, else one of the coach_state keys (see state.html) -> that screen is shown instead of the forms
+  week: {date_from, date_to, done, planned, partial}
+  review_ready (bool): enough logged sessions for a weekly review (2 in 14 days). Questions never need data:
+                       a new member can ask before their first workout; the summary then says so.
+  sessions_needed, sessions_logged: shown when not review_ready
+  examples: [str]                      fixed example questions (#5)
+  used: see _data_used.html
+  saved: [{pk, title, kind_label, saved_at, provider_label}]
+  back_url, back_label                 where the user came from (default Progress)
+Forms: POST coach:review (weekly, only when review_ready), POST coach:ask (question, max 500 chars, always allowed).
+Both redirect to coach:answer.
+{% endcomment %}
+{% block title %}Coach · Project12{% endblock %}
+{% block back %}{% url 'progress' as pu %}{% include "project12/includes/_back.html" with href=back_url|default:pu label=back_label|default:"Progress" %}{% endblock %}
+{% block main %}
+{% if state %}{% include "project12/app/coach/_state.html" %}{% else %}
+<div class="p12-ai-head">
+  <div class="p12-ai-title"><h1 class="p12-h1">Coach</h1><span class="p12-tag">Optional</span></div>
+  <p class="p12-lede">Uses your own OpenAI key. It reads a short summary of your training, and only when you ask. Your plan changes only if you approve a suggestion.</p>
+</div>
 
-  {% if not server_ready %}<p class="p12-panel" style="padding:20px;margin:0">The AI Coach isn't available on this server yet.</p>{% else %}
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:20px;align-items:start">
+<section class="p12-panel" aria-labelledby="p12-wk">
+  <p class="p12-eyebrow" style="font-size:.875rem">This week · {{ week.date_from|date:"D j" }} – {{ week.date_to|date:"D j M" }}</p>
+  <h2 id="p12-wk">Weekly review</h2>
+  {% if review_ready %}
+  <p>{{ week.done }} of {{ week.planned }} sessions logged{% if week.partial %}, {{ week.partial }} of them partial{% endif %}. Get a short recap: what went well, what's missing, and anything to adjust.</p>
+  <form method="post" action="{% url 'coach:review' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Review my week</button></form>
+  <p class="p12-ai-meta">One request, billed by OpenAI to your API account.</p>
+  {% else %}
+  <p>Available after {{ sessions_needed }} logged sessions. You have {{ sessions_logged }} so far; partial sessions count.</p>
+  <p class="p12-ai-meta">You can ask a question below any time, even before your first workout.</p>
+  {% endif %}
+</section>
 
-    {% if pending %}<section class="p12-panel" style="padding:24px;gap:12px" aria-labelledby="proposals-h">
-      <h2 id="proposals-h" style="margin:0;font-size:1.5rem">Suggested changes</h2>
-      {% for p in pending %}<div style="display:grid;gap:8px;border-top:1px solid var(--p12-line-soft);padding-top:12px">
-        <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">From {{ p.get_source_display }} · {{ p.created_at|timesince }} ago</p>
-        <p style="margin:0">{{ p.rationale }}</p>
-        <ul style="margin:0;padding-left:20px">{% for op in p.operations %}<li>{{ op.label }}</li>{% endfor %}</ul>
-        {% if p.refused %}<p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Left out: {% for r in p.refused %}{{ r.reason }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <form method="post" action="{% url 'coach:apply' p.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--primary">Apply</button></form>
-          <form method="post" action="{% url 'coach:reject' p.pk %}">{% csrf_token %}<button class="p12-btn">Decline</button></form>
-        </div></div>{% endfor %}
-    </section>{% endif %}
+<form class="p12-panel" method="post" action="{% url 'coach:ask' %}" aria-labelledby="p12-ask">{% csrf_token %}
+  <h2 id="p12-ask">Ask one question</h2>
+  <label class="p12-field"><span class="p12-help" style="font-size:1rem">About your own training. One question at a time.</span>
+    <textarea name="question" id="p12-question" maxlength="500" required placeholder="For example: what should I focus on next week?"></textarea></label>
+  <p class="p12-legend" style="margin:0">Or start from one of these:</p>
+  <div class="p12-prompts">{% for e in examples %}<button type="button" data-p12-fill="p12-question" aria-pressed="false">{{ e }}</button>{% endfor %}</div>
+  <button class="p12-btn p12-btn--block">Ask</button>
+</form>
 
-    {% if last %}<section class="p12-panel" style="padding:24px;gap:12px" aria-labelledby="answer-h" role="status">
-      <h2 id="answer-h" style="margin:0;font-size:1.5rem">Coach's answer</h2>
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">You asked: {{ last.question }}</p>
-      <p style="margin:0">{{ last.summary }}</p>
-      {% if last.observations %}<ul style="margin:0;padding-left:20px">{% for o in last.observations %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
-      {% if last.proposal_note %}<p style="margin:0">{{ last.proposal_note }}</p>{% endif %}
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Shared: {{ last.data_used|join:", " }}.{% if last.tokens %} {{ last.tokens }} tokens on your OpenAI account.{% endif %}</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <form method="post" action="{% url 'coach:save' %}">{% csrf_token %}<button class="p12-btn">Keep this answer</button></form>
-        <form method="post" action="{% url 'coach:discard' %}">{% csrf_token %}<button class="p12-btn">Dismiss</button></form>
-      </div>
-    </section>{% endif %}
+{% include "project12/app/coach/_data_used.html" with open=True title="What the coach will see" %}
 
-    {% if cs.has_key and consented %}<form class="p12-panel" method="post" action="{% url 'coach:ask' %}" style="padding:24px;gap:12px">{% csrf_token %}
-      <input type="hidden" name="request_id" value="{{ request_id }}">
-      <h2 style="margin:0;font-size:1.5rem">Ask the coach</h2>
-      <label for="q" class="p12-legend">Your question (optional)</label>
-      <textarea id="q" name="question" maxlength="{{ max_question }}" rows="3" placeholder="{{ weekly_question }}"></textarea>
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Leave it empty for a weekly review. Sends {{ share_preview|join:", " }} to OpenAI on your account.</p>
-      <button class="p12-btn p12-btn--primary">Ask</button>
-    </form>{% endif %}
-
-    <section class="p12-panel" style="padding:24px;gap:12px" aria-labelledby="key-h">
-      <h2 id="key-h" style="margin:0;font-size:1.5rem">Your OpenAI key</h2>
-      {% if cs.has_key %}
-        <p style="margin:0">Key ending in <strong>{{ cs.key_hint }}</strong>, saved {{ cs.key_saved_at|date:"j M Y" }}. Model: {{ cs.model|default:default_model }}.{% if cs.last_success_at %} Last answer {{ cs.last_success_at|timesince }} ago.{% endif %}</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <form method="post" action="{% url 'coach:key' %}">{% csrf_token %}<input type="hidden" name="action" value="check"><button class="p12-btn">Check key</button></form>
-          <form method="post" action="{% url 'coach:key' %}">{% csrf_token %}<input type="hidden" name="action" value="remove"><button class="p12-btn">Remove key</button></form>
-        </div>
-        <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Checking sends one tiny request, billed by OpenAI to your account (a fraction of a cent).</p>
-      {% else %}
-        <form method="post" action="{% url 'coach:key' %}" style="display:grid;gap:10px">{% csrf_token %}
-          <label for="k" class="p12-legend">API key</label>
-          <input id="k" name="api_key" type="password" autocomplete="off" spellcheck="false" required>
-          <label for="m" class="p12-legend">Model (optional)</label>
-          <input id="m" name="model" placeholder="{{ default_model }}" autocomplete="off">
-          <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Stored encrypted and never shown again. Each question is billed by OpenAI to your account; Project12 charges nothing.</p>
-          <button class="p12-btn p12-btn--primary">Save key</button>
-        </form>
-      {% endif %}
-    </section>
-
-    <form class="p12-panel" method="post" action="{% url 'coach:consent' %}" style="padding:24px;gap:10px">{% csrf_token %}
-      <h2 style="margin:0;font-size:1.5rem">What the coach may see</h2>
-      <label style="display:flex;gap:10px"><input type="checkbox" name="training" {% if consented %}checked{% endif %}> Your plan and workout results (needed to ask anything)</label>
-      <label style="display:flex;gap:10px"><input type="checkbox" name="notes" {% if cs.consent_notes_at %}checked{% endif %}> Your session notes</label>
-      <label style="display:flex;gap:10px"><input type="checkbox" name="health" {% if cs.consent_health_at %}checked{% endif %}> Sleep and resting heart rate from the companion app</label>
-      <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Sent to OpenAI only when you ask, to answer that question. Your email, safety answers and account details are never sent. Requests ask OpenAI not to store them, but OpenAI's own API data policy applies; deleting data here does not delete anything at OpenAI.</p>
-      <button class="p12-btn">Save</button>
-    </form>
-
-    {% if reviews %}<section class="p12-panel" style="padding:24px;gap:10px" aria-labelledby="rev-h">
-      <h2 id="rev-h" style="margin:0;font-size:1.5rem">Kept answers</h2>
-      {% for r in reviews %}<details style="border-top:1px solid var(--p12-line-soft);padding-top:8px"><summary>{{ r.created_at|date:"j M" }} · {{ r.question|truncatechars:60 }}</summary>
-        <p>{{ r.answer.summary }}</p>{% if r.answer.observations %}<ul>{% for o in r.answer.observations %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
-        <p style="font-size:.9375rem;color:var(--p12-muted)">Shared: {{ r.data_used|join:", " }}</p>
-        <form method="post" action="{% url 'coach:delete_review' r.pk %}">{% csrf_token %}<button class="p12-btn">Delete</button></form></details>{% endfor %}
-    </section>{% endif %}
-
-    <form class="p12-panel" method="post" action="{% url 'coach:forget' %}" style="padding:24px;gap:10px">{% csrf_token %}
-      <h2 style="margin:0;font-size:1.5rem">Delete AI Coach data</h2>
-      <p style="margin:0">Removes your key, sharing choices, kept answers and suggestions. Your plan and workouts stay as they are.</p>
-      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="confirm" value="delete"> Yes, delete my AI Coach data</label>
-      <button class="p12-btn">Delete</button>
-    </form>
-  </div>{% endif %}
-</main>
+<section class="p12-panel" aria-labelledby="p12-saved">
+  <h2 id="p12-saved" style="font-size:1.125rem">Saved reviews</h2>
+  {% for s in saved %}<a class="p12-rowlink" href="{% url 'coach:answer' s.pk %}"><span><strong>{{ s.title }}</strong><small>{{ s.kind_label }} · saved {{ s.saved_at|date:"D j M" }} · {{ s.provider_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+  {% empty %}<p>Nothing saved. Answers are kept only when you choose Save.</p>{% endfor %}
+  <p class="p12-ai-meta">Delete or export saved reviews in Your data.</p>
+</section>
+<a href="{% url 'ai:home' %}" style="align-self:center;min-height:48px;display:flex;align-items:center;font-weight:700">AI settings</a>
+{% endif %}
 {% endblock %}

@@ -1,25 +1,52 @@
 # AI Coach (optional, bring your own key) — issue #5
 
 Project12 works fully without AI. The AI Coach is an opt-in extra. It is separate from the web release and off unless the
-server sets `P12_COACH_ENABLED=1`. The same coaching context and proposal rules serve the external MCP route (#6).
+server sets `P12_COACH_ENABLED=1`. With the flag off there is no coach or AI entry anywhere, and every coach and AI URL
+returns 404. The same coaching context and proposal rules serve the external MCP route (#6).
+
+The screens are Claudia D's design from PR #9 (`docs/AI-COACH-DESIGN.md`), integrated as delivered. The views fill each
+template's documented context.
+
+## Where it appears
+
+- **Profile → "AI and health data (optional)".** The "AI connections" row shows only when the flag is on. The "Sleep and
+  heart rate" row always shows.
+- **Today:** one quiet link to the coach, only when the coach is set up.
+- **Progress:** a Recovery row when a phone is connected, and a Coach row when the coach is set up.
+- **Plan:** a "Suggested by AI" panel with open proposals.
+- **Never on** the workout, hold, swap or recap screens. There are no banners or prompts.
 
 ## What the member does
 
-1. **Profile → AI Coach.** Paste an OpenAI API key and, optionally, a model. The key is saved encrypted. After that the
-   page shows only its last four characters.
-2. **Choose what the coach may see:**
-   - plan and results (required);
+1. **AI connections → Set up with your key** (`ai:key`). Paste an OpenAI key. Project12 runs one tiny test call with no
+   training data. A rejected key is not stored. An accepted key is stored encrypted, and only its last four characters
+   are ever shown.
+2. **Choose what may be shared** (`ai:consent`):
+   - training summary (required);
    - session notes (optional);
-   - sleep and resting heart rate from the companion (optional).
-   Email, safety answers and account details are never sent.
-3. **Ask.** Type a question, or leave it empty for a weekly review. The page says what will be shared, and the answer
-   lists what was shared.
-4. **Keep or dismiss the answer.** Kept answers appear under "Kept answers" and in the export, if the member ticks
-   "AI Coach".
-5. **Apply or decline a suggested change.** Nothing changes until the member presses Apply.
+   - sleep and resting heart rate (optional, and only once a phone is connected).
 
-Removing the key closes any open coach proposals. "Delete AI Coach data" removes the key, the sharing choices, the kept
-answers and the proposals. Account deletion removes everything.
+   Every change is stored as a `ConsentRecord` with its time, the choices, the notice version and the provider. A new
+   notice version (`coach.hooks.NOTICE_VERSION`) asks again. Narrowing the choices makes unsaved answers unreachable.
+3. **Coach home** (`coach:home`) shows "What the coach will see", built from the same summary that is sent.
+   - **Weekly review** needs 2 logged sessions in 14 days (partial ones count), and is checked before any call.
+   - **Questions** (up to 500 characters) are always allowed. With little data the answer carries `limited_data`, and the
+     page says it isn't an assessment.
+4. **Answer** (`coach:answer`) shows typed fields only: title, evidence, what went well, what it can't tell, and
+   suggestions.
+   - Evidence links only to the member's own sessions, matched by id.
+   - The safety note is Project12's fixed copy, not model text.
+   - Unsaved answers last 2 hours, then 404. **Save** keeps one; it then appears under Saved reviews and in the export.
+5. **Suggested change** (`coach:proposal`) shows Now and After for the week, Project12's checks, and the parts it left
+   out. Approve or Keep my plan (`coach:decide`). Nothing changes until Approve.
+
+**Optional daily limit.** It is set on the key page, default none, and counts requests made that local day. It is the
+member's own cap (`daily_limit` state), distinct from the provider's quota (`provider_quota`). Project12 itself sets no
+daily cap.
+
+**Turn off all AI** (`ai:off`) removes the key and consent, deletes unsaved answers and closes open proposals. Saved
+reviews stay until deleted, one by one or with the account. **Remove key** removes the key and unsaved answers, and
+closes the coach's open proposals.
 
 ## Rules the code enforces (not the prompt)
 
@@ -30,34 +57,33 @@ answers and the proposals. Account deletion removes everything.
   - `accept_suggestion`, for an open **reduce** or **restart** suggestion only.
 
   No operation can raise sets, reps or seconds, resume a paused plan, or touch a started, past or closed session, or
-  another member's session.
-- **When a whole proposal is refused:**
-  - the plan is paused;
-  - `plan_version` is not current;
-  - it has no valid operations, or more than 5;
-  - it mixes `accept_suggestion` with anything else.
-
-  Individual bad operations are dropped and listed under "Left out".
+  another member's session. An invalid draft from the model is never linked.
 - **Apply re-checks everything** under the member's profile lock, then applies all of it or none of it. A proposal that
-  no longer fits is marked "No longer applies". The same idempotency key returns the same proposal.
+  no longer fits is marked stale, and that is committed. A second click changes nothing.
 - **Notes are data.** The context says so, and the validator does not depend on the model obeying it.
 
 ## Provider call
 
-- There is one attempt per question, with no retries, so a retry can never bill the member twice. A double click or
-  refresh sends nothing extra, because the request id is claimed in the cache first.
-- The request goes to `https://api.openai.com/v1/chat/completions`. It uses:
+- The call runs inside the request: one attempt, a 30-second deadline, no retries, so a retry never bills twice. The
+  design's `loading` and `cancelled`-while-pending states are not reached without a background worker. Cancel on an
+  answer simply discards it. **Try again** is a deliberate new request.
+- Protection against loops and double submits (not a quota, and not shown as one):
+  - one request at a time per member (`cache.add` lock);
+  - 6 requests per 10 minutes;
+  - 10 key actions per 15 minutes.
+- The request goes to `https://api.openai.com/v1/chat/completions` with:
   - `response_format: json_schema` (strict);
   - `max_completion_tokens: 1500`;
   - `store: false`.
 
-  The default model is `gpt-5.4-mini` (`P12_COACH_MODEL`). These parameters were checked against the official
-  openai-python 3.72.0 package.
-- Errors are classified from OpenAI's documented error codes into a plain message: key rejected, no credit, rate limited,
-  model unavailable, timeout, unreachable, or unreadable answer. The provider's message is never shown, logged or stored.
-- Rate limits:
-  - 6 questions per 10 minutes, and 30 per day;
-  - 10 key actions per 15 minutes.
+  The default model is `gpt-5.4-mini` (`P12_COACH_MODEL`).
+- **How failures map to states:**
+  - invalid key → `key_rejected`;
+  - no credit → `provider_quota`;
+  - deadline → `timeout`;
+  - anything else (rate-limited, 5xx, unreadable output, refusal) → `provider_down`.
+
+  The provider's message is never shown, logged or stored. Failed requests are kept only as a state, for Try again.
 
 ## Server setup (when the owner enables it)
 
@@ -66,13 +92,22 @@ P12_COACH_ENABLED=1
 P12_COACH_SECRET=<32 random bytes, base64>   # e.g. python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
 ```
 
-The secret lives only in the env file. If it is lost, every saved key becomes unreadable, and members simply add their
-key again. Changing it has the same effect. The server must be able to reach `api.openai.com`.
+The secret lives only in the env file. If it is lost, every saved key becomes unreadable, and members add their key
+again. The server must be able to reach `api.openai.com`.
+
+## Before release (from the design handoff)
+
+- **Confirm OpenAI's data-controls URL.** It is `PROVIDER_PRIVACY_URL` in `coach/views.py` and is currently
+  unverified, together with the retention copy on the consent page.
+- **The ChatGPT connector (#6) isn't built.** `ai:external` returns 404 and the hub hides "How to connect" until
+  `P12_MCP_ENABLED` is set.
 
 ## Verified / not verified
 
 - Verified offline with a fake transport:
-  - `tests/test_coach.py`: 24 tests;
-  - `tests/e2e/test_coach_browser.py`: real Chromium, key → consent → ask → apply.
+  - `tests/test_coach.py`;
+  - `tests/test_health.py::test_recovery_*`;
+  - `tests/e2e/test_coach_browser.py`: real Chromium, Profile → AI connections → key → consent → example prompt → answer
+    → proposal → approve.
 - **Not verified:** a live OpenAI call. No real key is used in development, and this sandbox cannot reach
-  `api.openai.com`. The first live check is the owner pressing "Check key" with their own key after deployment.
+  `api.openai.com`. The first live check is the owner saving their own key after deployment.

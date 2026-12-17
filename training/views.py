@@ -4,7 +4,6 @@ import zoneinfo
 
 
 from core.context import support_link
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import F
@@ -15,6 +14,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from coach import hooks as coach_hooks
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
 
 from . import adjust, catalog, planner, workouts
@@ -212,7 +212,8 @@ def today(request):
            "started_at": s.started_at.astimezone(profile.tz) if s.started_at else None,
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
            "status": s.status}
-    return render(request, "project12/app/today.html", {"day": day, "exercises": rows})
+    return render(request, "project12/app/today.html", {"day": day, "exercises": rows,
+                                                        "ai_links": coach_hooks.today_links(request.user)})
 
 
 # ---- workout ---------------------------------------------------------------------------------------------------------
@@ -565,6 +566,7 @@ def plan(request):
                     "summary": f"{len(profile.strength_day_list)} strength days · {profile.session_minutes} min · plan v{version.number if version else 1}",
                     "paused": bool(profile.paused_at)},
            "suggestions": adjust.suggestions(user)}
+    ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
     return render(request, "project12/app/plan.html", ctx)
 
 
@@ -670,7 +672,7 @@ def progress(request):
             if top_set and firsts:
                 best.append({"name": ex.name, "was": f"first {firsts[0].actual}", "now": top_set.actual})
         ctx["best_sets"] = best[:6]
-    ctx["coach_enabled"] = settings.PROJECT12_COACH_ENABLED
+    ctx["ai_links"] = coach_hooks.progress_links(request.user)
     return render(request, "project12/app/progress.html", ctx)
 
 

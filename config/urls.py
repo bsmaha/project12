@@ -29,21 +29,35 @@ schedule = ([
 
 videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
            path("exercise/<int:pk>/report/", tv.video_report, name="report")], "videos")
-health = ([path("", hv.overview, name="overview"), path("code/", hv.new_code, name="new_code"),
+health = ([path("", hv.overview, name="overview"), path("recovery/", hv.insights, name="insights"), path("code/", hv.new_code, name="new_code"),
            path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
            path("delete/", hv.delete_data, name="delete")], "health")
+cv = coach_views
 coach = ([
-    path("", coach_views.home, name="home"),
-    path("key/", coach_views.key, name="key"),
-    path("consent/", coach_views.consent, name="consent"),
-    path("ask/", coach_views.ask, name="ask"),
-    path("save/", coach_views.save_review, name="save"),
-    path("discard/", coach_views.discard, name="discard"),
-    path("review/<int:pk>/delete/", coach_views.delete_review, name="delete_review"),
-    path("proposal/<int:pk>/apply/", coach_views.apply_proposal, name="apply"),
-    path("proposal/<int:pk>/decline/", coach_views.reject_proposal, name="reject"),
-    path("forget/", coach_views.forget, name="forget"),
+    path("", cv.home, name="home"),
+    path("review/", cv.review, name="review"),
+    path("ask/", cv.ask, name="ask"),
+    path("answer/<int:pk>/", cv.answer, name="answer"),
+    path("answer/<int:pk>/retry/", cv.retry, name="retry"),
+    path("answer/<int:pk>/cancel/", cv.cancel, name="cancel"),
+    path("answer/<int:pk>/save/", cv.save, name="save"),
+    path("answer/<int:pk>/discard/", cv.discard, name="discard"),
+    path("saved/<int:pk>/delete/", cv.saved_delete, name="saved_delete"),
+    path("proposal/<int:pk>/", cv.proposal, name="proposal"),
+    path("proposal/<int:pk>/decide/", cv.decide, name="decide"),
 ], "coach")
+ai = ([
+    path("", cv.ai_home, name="home"),
+    path("off/", cv.ai_off, name="off"),
+    path("key/", cv.ai_key, name="key"),
+    path("key/test/", cv.ai_key_test, name="key_test"),
+    path("key/remove/", cv.ai_key_remove, name="key_remove"),
+    path("key/cancel/", cv.ai_key_cancel, name="key_cancel"),
+    path("key/limit/", cv.ai_key_limit, name="key_limit"),
+    path("consent/", cv.ai_consent, name="consent"),
+    path("apps/", cv.ai_external, name="external"),
+    path("apps/<int:pk>/revoke/", cv.ai_revoke, name="revoke"),
+], "ai")
 support = ([path("dismiss/", tv.support_dismiss, name="dismiss")], "support")
 donations = ([path("", donate.give, name="give")], "donations")
 data = ([
@@ -113,6 +127,7 @@ urlpatterns = [
     path("app/videos/", include(videos)),
     path("api/v1/", include(api_v1)),
     path("app/coach/", include(coach)),
+    path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
     path("app/data/", include(data)),
     path("app/data/health/", include(health)),

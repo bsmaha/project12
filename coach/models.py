@@ -19,23 +19,46 @@ class CoachSettings(models.Model):
     consent_health_at = models.DateTimeField(null=True, blank=True)
     consent_provider = models.CharField(max_length=20, blank=True)  # consent is for this provider only
     last_success_at = models.DateTimeField(null=True, blank=True)
+    consent_version = models.CharField(max_length=10, blank=True)  # the notice version agreed to
+    daily_limit = models.PositiveSmallIntegerField(null=True, blank=True)  # member's own cap; None = no limit
 
     @property
     def has_key(self):
         return bool(self.key_blob)
 
 
-class CoachReview(models.Model):
-    """A coach answer the member chose to keep. Records what produced it, not the full request."""
+class ConsentRecord(models.Model):
+    """Every change to what AI may see: when, what, which notice and which provider (#5 B)."""
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_reviews")
-    created_at = models.DateTimeField(auto_now_add=True)
-    question = models.CharField(max_length=300)
-    answer = models.JSONField()
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_consents")
+    at = models.DateTimeField(auto_now_add=True)
+    training = models.BooleanField()
+    notes = models.BooleanField()
+    health = models.BooleanField()
+    notice_version = models.CharField(max_length=10)
     provider = models.CharField(max_length=20)
-    model = models.CharField(max_length=60)
-    context_version = models.CharField(max_length=40)
-    data_used = models.JSONField(default=dict)
+
+
+class CoachAnswer(models.Model):
+    """One coach request and its result. Unsaved answers are temporary: unreachable after ANSWER_TTL and deleted on
+    cancel, key removal, consent revocation, turning AI off and account deletion. Saved ones stay until deleted.
+    Holds the parsed answer and what was shared, never the raw request."""
+
+    KINDS = [("weekly", "Weekly review"), ("question", "Question")]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_answers")
+    created_at = models.DateTimeField(auto_now_add=True)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    question = models.CharField(max_length=500, blank=True)
+    failure = models.CharField(max_length=20, blank=True)  # a coach state key when the request failed
+    result = models.JSONField(default=dict)  # {title, evidence[{session_id, text}], went_well, cant_tell, suggestions, safety}
+    used = models.JSONField(default=dict)
+    limited_data = models.BooleanField(default=False)
+    provider = models.CharField(max_length=20, default="openai")
+    model = models.CharField(max_length=60, blank=True)
+    context_version = models.CharField(max_length=40, blank=True)
+    tokens = models.PositiveIntegerField(null=True, blank=True)
+    proposal = models.ForeignKey("CoachProposal", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    saved_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

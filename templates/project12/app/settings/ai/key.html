@@ -1,0 +1,60 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+Your OpenAI key (#5). The key is write-only: the input is always empty, autocomplete off, and the view never puts the
+key (or any part beyond key_hint) into context, messages, logs or errors.
+Context:
+  state: "empty" | "rejected" | "testing" | "connected"
+  key: {hint ("…3fA9"), added_at, last_success_at, used_today, daily_limit (int|None)}   connected only
+  pending: {pk} testing only (page refreshes every 2 s until the test resolves)
+Forms: POST ai:key (field api_key) -> stores encrypted, runs one test call with no training data.
+       POST ai:key_test, POST ai:key_remove (confirm), POST ai:key_cancel, POST ai:key_limit (daily_limit, blank = none).
+{% endcomment %}
+{% block title %}Your OpenAI key · Project12{% endblock %}
+{% block refresh %}{% if state == "testing" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block back %}{% url 'ai:home' as u %}{% include "project12/includes/_back.html" with href=u label="AI connections" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head"><div class="p12-ai-title"><h1 class="p12-h1">Your OpenAI key</h1>
+{% if state == "connected" %}<span class="p12-tag p12-tag--ok">Connected</span>{% elif state == "testing" %}<span class="p12-tag">Testing</span>{% else %}<span class="p12-tag">Not connected</span>{% endif %}</div></div>
+
+<section class="p12-panel" aria-labelledby="p12-how"><h2 id="p12-how">How this works</h2>
+  <ol class="p12-kv" style="list-style:none">
+    <li><b class="p12-mono" style="color:var(--p12-blue)">1</b><span>Create an API key in your OpenAI account and paste it here.</span></li>
+    <li><b class="p12-mono" style="color:var(--p12-blue)">2</b><span>OpenAI bills API use to that account. It's separate from a ChatGPT subscription.</span></li>
+    <li><b class="p12-mono" style="color:var(--p12-blue)">3</b><span>Project12 keeps the key encrypted on the server and never shows it again, only its last 4 characters.</span></li>
+  </ol>
+</section>
+
+{% if state == "empty" or state == "rejected" %}
+<form class="p12-panel" method="post" action="{% url 'ai:key' %}" autocomplete="off">{% csrf_token %}
+  {% if state == "rejected" %}<div class="p12-errbox" role="alert"><strong>OpenAI didn't accept this key</strong><span>Check that it was copied in full, or create a new one. Nothing was saved.</span></div>{% endif %}
+  <fieldset style="border:0;margin:0;padding:0;display:grid;gap:6px"><legend class="p12-legend">Provider</legend>
+    <label class="p12-option"><input type="radio" name="provider" value="openai" checked><span class="p12-option__card"><span class="p12-option__title">OpenAI</span><span class="p12-option__note">The only provider for now. Project12 picks the model.</span></span></label>
+  </fieldset>
+  <label class="p12-field">API key<input type="password" name="api_key" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key"{% if state == "rejected" %} aria-invalid="true"{% endif %}></label>
+  <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit"><span class="p12-help">Most coach requests a day. It counts requests, not tokens or money. Leave blank for no limit.</span></label>
+  <button class="p12-btn p12-btn--primary p12-btn--block">Save and test</button>
+  <p class="p12-ai-meta">The test sends one tiny request with no training data.</p>
+</form>
+{% elif state == "testing" %}
+<section class="p12-panel" role="status"><div class="p12-progress" aria-hidden="true"></div><h2>Checking with OpenAI</h2><p>One small test request. No training data is sent.</p>
+  <form method="post" action="{% url 'ai:key_cancel' %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Cancel</button></form></section>
+{% else %}
+<section class="p12-panel">
+  <ul class="p12-kv">
+    <li><span>Provider</span><strong>OpenAI</strong></li>
+    <li><span>Key</span><strong class="p12-mono">sk-{{ key.hint }}</strong></li>
+    <li><span>Added</span><strong>{{ key.added_at|date:"D j M" }}</strong></li>
+    <li><span>Last successful request</span><strong>{{ key.last_success_at|date:"D j M, H:i"|default:"Not yet" }}</strong></li>
+    <li><span>Coach requests today</span><strong>{% if key.daily_limit %}{{ key.used_today }} of {{ key.daily_limit }}{% else %}{{ key.used_today }}{% endif %}</strong></li>
+  </ul>
+  <form method="post" action="{% url 'ai:key_limit' %}" style="display:grid;gap:8px">{% csrf_token %}
+    <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit" value="{{ key.daily_limit|default_if_none:'' }}"><span class="p12-help">Most coach requests a day. It counts requests, not tokens or money. Leave blank for no limit.</span></label>
+    <button class="p12-btn p12-btn--block">Save limit</button>
+  </form>
+  <form method="post" action="{% url 'ai:key_test' %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Test again</button></form>
+  <a class="p12-btn" href="{% url 'ai:key' %}?replace=1">Replace key</a>
+  <form method="post" action="{% url 'ai:key_remove' %}">{% csrf_token %}<button class="p12-btn p12-btn--stop p12-btn--block" name="confirm" value="remove">Remove key</button></form>
+  <p class="p12-ai-meta">Removing it here stops Project12 using it. It doesn't cancel the key at OpenAI: delete it in your OpenAI account too.</p>
+</section>
+{% endif %}
+{% endblock %}
