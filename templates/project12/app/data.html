@@ -30,6 +30,11 @@
       {% if recent_imports %}<div><h3 class="p12-legend" style="margin:8px 0 6px">Recent imports</h3>
         {% for r in recent_imports %}<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span style="flex:1"><strong>Plan v{{ r.version }}</strong> · {{ r.date|date:"j M" }} · from {{ r.filename }}</span><span class="p12-tag p12-tag--{% if r.status == 'applied' %}completed{% else %}skipped{% endif %}">{{ r.get_status_display }}</span>{% if r.rollback_url %}<a href="{{ r.rollback_url }}" style="font-weight:700">Roll back</a>{% endif %}</div>{% endfor %}</div>{% endif %}
     </form>
+    <section class="p12-panel" style="padding:24px;gap:12px">
+      <h2 style="margin:0;font-size:1.5rem">Sleep and heart rate</h2>
+      <p class="p12-lede" style="margin:0">Optional: connect the Android companion to copy sleep and resting heart rate from Health Connect. Disconnect or delete it at any time.</p>
+      <a class="p12-btn" href="{% url 'health:overview' %}">Manage</a>
+    </section>
   </div>
 </main>
 {% endblock %}

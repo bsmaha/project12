@@ -39,6 +39,10 @@ INSTALLED_APPS = [
     "training",
     "core",
     "donations",
+    "health",
+    "coach",
+    "oauth2_provider",
+    "connector",
 ]
 
 MIDDLEWARE = [
@@ -65,6 +69,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "core.context.project12",
+        "core.launch.context",
     ]},
 }]
 
@@ -153,9 +158,63 @@ STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
 YOUTUBE_API_KEY = env("P12_YOUTUBE_API_KEY", "")  # optional: admin-side candidate search only
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
+# Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts until a
+# qualified exercise professional has reviewed them (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
+P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
+# Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which
+# lives only in the env file (never in the database or Git): 32 random bytes, base64. See docs/AI-COACH.md.
+PROJECT12_COACH_ENABLED = env_bool("P12_COACH_ENABLED", False)
+COACH_SECRET = env("P12_COACH_SECRET", "")
+COACH_MODEL = env("P12_COACH_MODEL", "gpt-5.4-mini")
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
+
+# AI apps over MCP (#6, docs/MCP.md): ChatGPT and other MCP clients read a bounded training summary and draft changes
+# the member applies on the website. Needs AI on (P12_COACH_ENABLED) as well; off unless both are set.
+P12_MCP_ENABLED = env_bool("P12_MCP_ENABLED", False)
+# Dynamic client registration only for these exact redirect URIs (comma separated); empty switches it off.
+P12_MCP_DCR_REDIRECT_URIS = [u.strip() for u in (env("P12_MCP_DCR_REDIRECT_URIS", "") or "").split(",") if u.strip()]
+# Client ID Metadata Documents only from these hosts (comma separated); empty switches CIMD off.
+P12_MCP_CIMD_HOSTS = [h.strip() for h in (env("P12_MCP_CIMD_HOSTS", "") or "").split(",") if h.strip()]
+OAUTH2_PROVIDER_APPLICATION_MODEL = "oauth2_provider.Application"
+OAUTH2_PROVIDER = {
+    "SCOPES": {
+        "training:read": "Read your plan, stage checks and recent training (no notes, no email or name)",
+        "plan:draft": "Draft plan changes for you to review and apply in Project12",
+        "health:read": "Read sleep and resting heart rate copied from your phone",
+    },
+    "DEFAULT_SCOPES": ["training:read"],
+    "OAUTH2_VALIDATOR_CLASS": "connector.oauth.Project12Validator",
+    "PKCE_REQUIRED": True,
+    "AUTHORIZATION_CODE_EXPIRE_SECONDS": 60,
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 60 * 60,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 30 * 24 * 60 * 60,
+    "ROTATE_REFRESH_TOKEN": True,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    "REQUEST_APPROVAL_PROMPT": "force",
+    "OAUTH2_RESPONSE_TYPES_SUPPORTED": ["code"],
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
+    "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["client_secret_post", "client_secret_basic", "none"],
+    "ALLOWED_REDIRECT_URI_SCHEMES": ["https", "http"],
+    "ALLOW_LOCALHOST_LOOPBACK": True,
+    "ALLOW_URI_WILDCARDS": False,
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+    "COMPLIANT_BCP_RFC9700_REFRESH_TOKEN": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
+    "CIMD_ENABLED": bool(P12_MCP_CIMD_HOSTS),
+    "CIMD_REGISTRATION_PERMISSION_CLASSES": ("oauth2_provider.cimd.HostAllowlistCIMDPermission",),
+    "CIMD_ALLOWED_HOSTS": P12_MCP_CIMD_HOSTS,
+    "DCR_ENABLED": bool(P12_MCP_DCR_REDIRECT_URIS),
+    "DCR_REGISTRATION_PERMISSION_CLASSES": ("connector.oauth.AllowlistedDCRPermission",),
+    "OAUTH2_PROTECTED_RESOURCE_NAME": "Project12",
+    "OAUTH2_PROTECTED_RESOURCE_BEARER_METHODS_SUPPORTED": ["header"],
+}
 
 LOGGING = {
     "version": 1,
@@ -168,3 +227,10 @@ LOGGING = {
     },
 }
 SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W021"]  # HSTS raised by env once HTTPS is verified
+
+# Public launch (docs/LAUNCH.md). Analytics stay off unless an ID is set, and then load only on anonymous public pages
+# after the visitor opts in. A Tag Manager container takes precedence; GA4 alone is used only without one.
+P12_GTM_ID = env("P12_GTM_ID", "").strip()
+P12_GA4_ID = env("P12_GA4_ID", "").strip()
+# Where contact-form messages go. Empty: the contact page says the form isn't open yet.
+P12_CONTACT_TO = env("P12_CONTACT_TO", "").strip()

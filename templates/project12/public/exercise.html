@@ -12,6 +12,7 @@
     <div class="p12-tags"><span class="p12-tag" style="background:#fff">{{ exercise.pattern }}</span><span class="p12-tag" style="background:#fff">{{ exercise.stage_label }}</span><span class="p12-tag" style="background:#fff">{{ exercise.equipment_label }}</span></div>
     <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">{{ exercise.name }}</h1>
     <p class="p12-lede" style="font-size:1.25rem;max-width:720px">{{ exercise.summary }}</p>
+    {% if exercise.draft %}<p class="p12-card" role="note" style="margin:0;max-width:720px"><strong>Draft, not yet reviewed.</strong> This later-stage movement is awaiting review by a qualified exercise professional and is not part of any plan until that review is done.</p>{% endif %}
   </div>
   <div class="p12-split">
     <div style="display:grid;gap:28px">

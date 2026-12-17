@@ -6,7 +6,6 @@ Rules (docs/WORKOUTS.md):
 - Started, finished or skipped sessions are history and are never changed by plan revisions.
 - Pain or illness pauses the plan: no make-up sessions, no increases, review before restarting.
 """
-import copy
 import datetime as dt
 
 from django.db import transaction
@@ -14,7 +13,6 @@ from django.utils import timezone
 
 from accounts.models import WEEKDAY_CODES
 
-from . import catalog
 from .models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
 
 HORIZON_DAYS = 28
@@ -76,13 +74,17 @@ def new_version(user, template, source, effective_date, rationale="", stage=None
         source=source, template=template, rationale=rationale, effective_date=effective_date)
 
 
-def resolve_exercise(slug, profile, exercises):
-    """The prescribed exercise, or its first approved alternative the person can do safely; None = omit."""
+def resolve_exercise(slug, profile, exercises, stage=1):
+    """The prescribed exercise, or its first approved alternative the person can do safely, at an allowed stage and
+    measured in the same unit (so the dose carries over unchanged); None = omit, never improvise."""
+    from . import safety
     ex = exercises.get(slug)
     if ex is None:
         return None
-    candidates = [ex] + [link.alternative for link in ex.alternative_links.all()]
+    candidates = [ex] + [link.alternative for link in ex.alternative_links.all() if link.alternative.unit == ex.unit]
     for c in candidates:
+        if not safety.stage_allowed(c.stage, stage):
+            continue
         if profile.gentle_start and c.overhead:
             continue
         if c.usable_with(profile.has):
@@ -96,18 +98,40 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         return None
     spec = days[seq % len(days)]
     items = [i for i in spec.get("items", []) if week >= int(i.get("from_week", 1))]
+    from . import engine, safety
+    stage = safety.member_stage(version)
     resolved = []
     for it in items:
-        ex = resolve_exercise(it["exercise"], profile, exercises)
+        ex = resolve_exercise(it["exercise"], profile, exercises, stage)
+        if ex is not None and kind == "mobility" and not safety.is_mobility(ex.slug):
+            continue  # recovery days carry mobility work only, whatever a stored template says
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
+            lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
+            lo_s = lim["min_sets"] if kind == "strength" else 1
+            it = {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
+                  "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}  # stored data never exceeds the limits
             resolved.append((ex, it))
-    if profile.session_minutes <= 10 and kind == "strength":
-        resolved = resolved[:3]
+    if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
+        resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
+    elif version.template.get("meta"):
+        # a stored day that no longer fits (settings changed, or written before this check): drop items from the end,
+        # never the stage's key or required ones, rather than overrun the member's time
+        budget = (profile.session_minutes * 60) if kind == "strength" else safety.MOBILITY_BUDGET_S
+        trusted = safety.trusted_flags(stage) if kind == "strength" else {}
+
+        def secs(rows):
+            return engine.day_seconds([{**it, "exercise": ex.slug} for ex, it in rows])
+        while len(resolved) > 1 and secs(resolved) > budget:
+            drop = next((i for i in range(len(resolved) - 1, -1, -1) if resolved[i][0].slug not in trusted), None)
+            if drop is None:
+                break
+            resolved.pop(drop)
     if not resolved:
         return None
+    minutes = spec.get("minutes") or (profile.session_minutes if kind == "strength" else 10)  # engine estimate when known
     s = ScheduledSession.objects.create(
         user=user, plan_version=version, date=day, kind=kind, title=spec.get("title", kind.title()), week=week,
-        day_number=day_number, seq=seq, minutes=profile.session_minutes if kind == "strength" else 10)
+        day_number=day_number, seq=seq, minutes=minutes)
     for order, (ex, it) in enumerate(resolved, start=1):
         a = SessionExercise.objects.create(
             session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
@@ -160,8 +184,11 @@ def future_unstarted(user, from_date):
 
 @transaction.atomic
 def start_plan(user, start_date):
+    from . import engine
     profile = user.profile
-    version = new_version(user, copy.deepcopy(catalog.STAGE1_TEMPLATE), "starter", start_date, stage=1)
+    template = engine.build(engine.inputs(profile))
+    version = new_version(user, template, "starter", start_date, stage=template["meta"]["stage"],
+                          rationale=" ".join(engine.rationale(template)))
     profile.onboarded_at = timezone.now()
     profile.save(update_fields=["onboarded_at"])
     extend(user, start=start_date)
@@ -175,13 +202,37 @@ def regenerate(user, version, from_date):
     extend(user, start=from_date)
 
 
+def rebuilt_template(user, profile=None):
+    """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
+    from . import engine
+    prev = latest_version(user)
+    profile = profile or user.profile
+    m = engine.meta_of(prev.template, prev.stage)
+    inp = engine.inputs(profile)
+    n, mode, reasons = m["stage"], m["mode"], []
+    # a change can remove what the current stage needs (equipment, overhead): drop to the highest stage still safe
+    while n > 1 and (n not in engine.S.active_stages() or any(st == "blocked" for _, st, _ in engine.stage_gates(n, inp))):
+        n -= 1
+    if n < m["stage"]:
+        reasons.append(f"Stage {m['stage']} isn't available with your new answers, so the plan continues at Stage {n}.")
+    if mode == "maintain":
+        test = engine.latest_test(user, profile.today(), days=365)
+        if test is None or test.count < inp["goal"]:
+            mode = "build"  # a new, higher goal: building again, from the progress already earned
+            reasons.append(f"Your new goal of {inp['goal']} is above your last recorded check, so the plan builds again.")
+    t = engine.build(inp, n=n, mode=mode, carry=prev.template)
+    t["meta"]["reasons"] = reasons + t["meta"].get("reasons", [])
+    return t
+
+
 @transaction.atomic
 def revise_from_settings(user, rationale="Settings changed"):
     prev = latest_version(user)
     if prev is None:
         return None
     today = user.profile.today()
-    v = new_version(user, copy.deepcopy(prev.template), "settings", today, rationale)
+    template = rebuilt_template(user)
+    v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
     regenerate(user, v, today)
     return v
 

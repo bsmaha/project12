@@ -1,0 +1,45 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+ChatGPT and other AI apps over MCP (#6). No API key on this path.
+Context:
+  apps: [{pk, name, connected_at, last_used_at, can_draft (bool), can_health (bool)}]   active grants only
+  drafts: [{pk, title, source_label, created_at}]      open proposals from MCP, newest first (link to coach:proposal)
+  connector_url: absolute MCP endpoint, from settings (domain not chosen yet)
+  examples: [str]   the example prompts from #6
+Forms: POST ai:revoke <pk> (revokes tokens immediately; drafts from that app become stale).
+{% endcomment %}
+{% block title %}ChatGPT and other AI apps · Project12{% endblock %}
+{% block back %}{% url 'ai:home' as u %}{% include "project12/includes/_back.html" with href=u label="AI connections" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head"><h1 class="p12-h1">ChatGPT and other AI apps</h1>
+  <p class="p12-lede">Let an AI app you already use read your training summary and draft plan changes. You approve every change here, in Project12. No API key needed.</p></div>
+
+{% if apps %}<section class="p12-panel" aria-labelledby="p12-apps"><h2 id="p12-apps">Connected</h2>
+  {% for a in apps %}<div style="display:grid;gap:10px;border-top:1px solid var(--p12-line-soft);padding-top:12px">
+    <div style="display:flex;align-items:center;gap:10px"><strong style="font-size:1.1875rem;flex:1">{{ a.name }}</strong><span class="p12-tag p12-tag--ok">Connected</span></div>
+    <ul class="p12-kv">
+      <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Read your training summary</span></li>
+      <li>{% if a.can_draft %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Draft plan changes for your review</span>{% else %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-muted)" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Draft plan changes: not allowed</span>{% endif %}</li>
+      <li>{% if a.can_health %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Sleep and resting heart rate</span>{% else %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-muted)" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Sleep and resting heart rate: not allowed</span>{% endif %}</li>
+    </ul>
+    <p class="p12-ai-meta">Connected {{ a.connected_at|date:"D j M" }} · last used {{ a.last_used_at|date:"D j M, H:i"|default:"never" }}</p>
+    <form method="post" action="{% url 'ai:revoke' a.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--stop p12-btn--block">Disconnect {{ a.name }}</button></form>
+  </div>{% endfor %}
+</section>
+{% for d in drafts %}<a class="p12-pending" href="{% url 'coach:proposal' d.pk %}"><span><strong>{{ d.title }}</strong><small style="font-size:1rem">From {{ d.source_label }} · {{ d.created_at|date:"D j M" }}</small></span><b>Review</b></a>{% endfor %}
+{% else %}<section class="p12-panel"><h2>No apps connected</h2><p>Nothing outside Project12 can read your data.</p></section>{% endif %}
+
+<section class="p12-panel" aria-labelledby="p12-how"><h2 id="p12-how">{% if apps %}Connect another app{% else %}How to connect{% endif %}</h2>
+  <ol style="margin:0;padding-left:22px;display:grid;gap:12px;line-height:1.45">
+    <li>In your AI app, add a custom connector with this address:<div class="p12-copy"><code id="p12-mcp-url">{{ connector_url }}</code><button type="button" class="p12-btn" data-p12-copy="p12-mcp-url">Copy</button></div></li>
+    <li>Sign in to Project12 when the app asks, and choose what it may see.</li>
+    <li>Ask about your training in that app.</li>
+  </ol>
+  <p class="p12-ai-meta">Works with ChatGPT where your plan allows custom connectors, and other apps that support MCP.</p>
+</section>
+
+<section class="p12-panel" aria-labelledby="p12-ex"><h2 id="p12-ex" style="font-size:1.125rem">Things to ask</h2>
+  {% for e in examples %}<p style="padding:10px 12px;border-radius:10px;background:var(--p12-calm)">“{{ e }}”</p>{% endfor %}
+</section>
+<p class="p12-ai-meta">Your AI app handles what it reads under its own terms. Disconnecting stops new access right away; it doesn't delete what the app already received.</p>
+{% endblock %}

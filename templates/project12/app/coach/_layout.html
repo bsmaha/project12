@@ -1,0 +1,15 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}
+Layout for the optional AI screens (coach, proposal review, AI settings, recovery).
+Blocks: back (header link), main, actionbar (optional fixed bottom bar). Loads coach.css only here.
+{% endcomment %}
+{% block head %}<link rel="stylesheet" href="{% static 'project12/css/coach.css' %}">{% block refresh %}{% endblock %}{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% block back %}{% endblock %}</header>
+  <main class="p12-screen__body">{% block main %}{% endblock %}</main>
+  {% block actionbar %}{% endblock %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script><script src="{% static 'project12/js/coach.js' %}" defer></script>{% endblock %}

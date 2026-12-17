@@ -14,10 +14,11 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
+from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
+from coach import hooks as coach_hooks
 
-from . import adjust, catalog, planner, workouts
-from .models import (Exercise, ExerciseVideo, PullupTest, ScheduledSession, SessionExercise, SetResult,
+from . import adjust, catalog, engine, planner, stages, workouts
+from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
                          target_text)
@@ -82,15 +83,27 @@ def _days_label(codes):
     return ", ".join(label for code, label in WEEKDAYS if code in codes)
 
 
+def _onboarding_inputs(v):
+    return {"baseline": v["current_pullups"] if v.get("pullups_known", True) else None, "goal": v["goal_pullups"],
+            "aspiration_date": v.get("target_date") or None, "experience": v.get("experience", "new"),
+            "days": v["strength_days"], "minutes": v["session_minutes"], "equipment": sorted(v.get("equipment", [])),
+            "overhead_restricted": bool(v.get("gentle_start"))}
+
+
 def _onboarding_summary(v):
     goal = f"{v['goal_pullups']} strict pull-ups"
     if v.get("target_mode") == "date" and v.get("target_date"):
         goal += f" · check in {dt.date.fromisoformat(v['target_date']).strftime('%-d %b %Y')}"
     eq = [EQUIPMENT_LABELS[c] for c in v.get("equipment", []) if c in EQUIPMENT_LABELS]
-    stage = "Stage 1 · Foundations" + (" · gentle start, no hanging" if v.get("gentle_start") else "")
-    return [("Pull-ups today", v["current_pullups"]), ("Goal", goal), ("Sessions", f"{v['session_minutes']} minutes"),
-            ("Strength days", _days_label(v["strength_days"])), ("Equipment", ", ".join(eq) or "None: floor, wall and countertop"),
-            ("Starting with", stage)]
+    template = engine.build(_onboarding_inputs(v))
+    m = template["meta"]
+    stage = f"Stage {m['stage']} · {stages.stage(m['stage'])['name']}" + (" · maintenance" if m["mode"] == "maintain" else "") + \
+        (" · gentle start, no hanging" if v.get("gentle_start") else "")
+    known = v.get("pullups_known", True)
+    rows = [("Pull-ups today", v["current_pullups"] if known else "Not sure"), ("Goal", goal),
+            ("Sessions", f"{v['session_minutes']} minutes"), ("Strength days", _days_label(v["strength_days"])),
+            ("Equipment", ", ".join(eq) or "None: floor, wall and countertop"), ("Starting with", stage)]
+    return rows, engine.rationale(template), engine.describe(template)
 
 
 @app_view(onboarded=False)
@@ -110,6 +123,8 @@ def onboarding(request):
             ok = True
             if step == 1:
                 v["current_pullups"] = _int(p.get("current_pullups"), 0, 0, 99)
+                v["pullups_known"] = p.get("pullups_unknown") != "1"
+                v["experience"] = p.get("experience") if p.get("experience") in dict(EXPERIENCE_CHOICES) else "new"
             elif step == 2:
                 v["goal_pullups"] = _int(p.get("goal_pullups"), 12, 1, 99)
                 v["target_mode"] = "date" if p.get("target_mode") == "date" else "none"
@@ -122,10 +137,10 @@ def onboarding(request):
             elif step == 4:
                 days = [d for d in WEEKDAY_CODES if d in p.getlist("strength_days")]
                 v["strength_days"] = days
-                if len(days) != 3 or planner.back_to_back(days):
+                if not stages.MIN_DAYS <= len(days) <= stages.MAX_DAYS or planner.back_to_back(days):
                     ok = False
                     ctx["back_to_back"] = planner.back_to_back(days)
-                    ctx["days_error"] = len(days) != 3
+                    ctx["days_error"] = not stages.MIN_DAYS <= len(days) <= stages.MAX_DAYS
             elif step == 5:
                 v["equipment"] = [c for c, _ in EQUIPMENT_CHOICES if c in p.getlist("equipment")]
             elif step == 6:
@@ -140,9 +155,9 @@ def onboarding(request):
         ctx["gentle_start"] = v.get("gentle_start", False)
     ctx.update(step=step, total=TOTAL_STEPS, step_range=range(1, TOTAL_STEPS + 1), values=v,
                minute_choices=MINUTE_CHOICES, weekdays=WEEKDAYS, equipment_choices=EQUIPMENT_CHOICES,
-               safety_questions=SAFETY_QUESTIONS, today=request.user.profile.today())
+               safety_questions=SAFETY_QUESTIONS, today=request.user.profile.today(), experience_choices=EXPERIENCE_CHOICES)
     if step == TOTAL_STEPS:
-        ctx["summary"] = _onboarding_summary(v)
+        ctx["summary"], ctx["why"], ctx["week"] = _onboarding_summary(v)
     return render(request, "project12/app/onboarding.html", ctx)
 
 
@@ -157,6 +172,8 @@ def _finish_onboarding(request, v, start_date):
     if not start_date or start_date < today or start_date > today + dt.timedelta(days=28):
         start_date = today
     profile.current_pullups = v["current_pullups"]
+    profile.pullups_known = v.get("pullups_known", True)
+    profile.experience = v.get("experience", "new")
     profile.goal_pullups = v["goal_pullups"]
     profile.target_date = _date(v.get("target_date"))
     profile.session_minutes = v["session_minutes"]
@@ -165,7 +182,8 @@ def _finish_onboarding(request, v, start_date):
     profile.safety_answers = v.get("safety", {})
     profile.gentle_start = bool(v.get("gentle_start"))
     profile.save()
-    PullupTest.objects.create(user=user, date=today, count=v["current_pullups"], note="Starting estimate")
+    if profile.pullups_known:
+        PullupTest.objects.create(user=user, date=today, count=v["current_pullups"], note="Starting estimate")
     planner.start_plan(user, start_date)
     request.session.pop("onboarding", None)
     return redirect("today")
@@ -193,8 +211,9 @@ def today(request):
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason}})
     s, overdue = workouts.todays_session(user, today_d)
     state = "overdue" if overdue and s.started_at is None else None  # started: resumed or done, like any other
+    checkin = _checkin_session(user, today_d)
     if s is None:
-        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}})
+        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}, "checkin": checkin})
     if state is None:
         if s.status in ("completed", "partial"):
             state = "done"
@@ -211,7 +230,33 @@ def today(request):
            "started_at": s.started_at.astimezone(profile.tz) if s.started_at else None,
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
            "status": s.status}
-    return render(request, "project12/app/today.html", {"day": day, "exercises": rows})
+    return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin,
+                                                        "ai_links": coach_hooks.today_links(request.user)})
+
+
+CHECKIN_CHOICES = [("fine", "Fine"), ("sore", "A bit sore"), ("pain", "Pain")]
+
+
+def _checkin_session(user, today_d):
+    """Yesterday's (or the day before's) finished strength session without a next-day answer. Optional: skipping it
+    never counts against anyone; it only lets a "sore" or "pain" hold a step up."""
+    return (ScheduledSession.objects.filter(user=user, kind="strength", finished_at__isnull=False, next_day_feeling="",
+                                            date__gte=today_d - dt.timedelta(days=2), date__lt=today_d)
+            .order_by("-date").first())
+
+
+@require_POST
+@app_view()
+def checkin(request, pk):
+    s = get_object_or_404(ScheduledSession, pk=pk, user=request.user, finished_at__isnull=False)
+    value = request.POST.get("feeling")
+    if value in dict(CHECKIN_CHOICES) and not s.next_day_feeling:
+        s.next_day_feeling = value
+        s.save(update_fields=["next_day_feeling"])
+        if value == "pain":
+            messages.info(request, "Noted: no step-ups until this settles. If something hurts, use Can't train today → "
+                                   "Pain to pause your plan.")
+    return redirect("today")
 
 
 # ---- workout ---------------------------------------------------------------------------------------------------------
@@ -372,7 +417,8 @@ def swap(request, pk):
     profile = request.user.profile
     if profile.paused_at:
         return redirect("workouts:recap", attempt.session_id)
-    alts = [link for link in attempt.exercise.alternative_links.select_related("alternative")
+    from . import safety
+    alts = [link for link in attempt.exercise.approved_alternatives() if not safety.swap_error(attempt, link.alternative)
             if link.alternative.usable_with(profile.has) and not (profile.gentle_start and link.alternative.overhead)]
     if request.method == "POST":
         chosen = next((link.alternative for link in alts if str(link.alternative.pk) == request.POST.get("alternative")), None)
@@ -557,13 +603,26 @@ def plan(request):
             f"Week of {(start + dt.timedelta(days=w * 7)).strftime('%-d %b')}"
         weeks.append({"label": label, "days": days})
     version = planner.latest_version(user)
-    stage = catalog.STAGES[(version.stage if version else 1) - 1]
+    n = engine.meta_of(version.template, version.stage)["stage"] if version else 1
+    stage = catalog.STAGES[n - 1]
     today_s = by_date.get(today_d)
+    sugg = adjust.suggestions(user)
+    for sg in sugg:
+        if sg["kind"] != "restart":
+            sg["before"], sg["after"] = adjust.preview(user, sg)
+    status = engine.stage_status(user, today_d) if version else None
+    if status:
+        if status["decision"] in ("top", "not_yet") and any(x["kind"] in ("progress", "reduce", "variant") for x in sugg):
+            status["decision"] = "adjust"
+        status["decision_label"] = engine.DECISION_LABELS[status["decision"]]
+        for c in status["checks"]:
+            c["status_label"] = {"met": "Met", "blocked": "Blocked", "missing": "Missing"}.get(c["status"], "Not yet")
     ctx = {"weeks": weeks, "today_pk": today_s.pk if today_s and today_s.status == "planned" else None,
            "plan": {"stage_label": f"Stage {stage['n']} · {stage['name']}",
                     "summary": f"{len(profile.strength_day_list)} strength days · {profile.session_minutes} min · plan v{version.number if version else 1}",
                     "paused": bool(profile.paused_at)},
-           "suggestions": adjust.suggestions(user)}
+           "suggestions": sugg, "stage": status, "why": engine.rationale(version.template) if version else []}
+    ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
     return render(request, "project12/app/plan.html", ctx)
 
 
@@ -669,7 +728,23 @@ def progress(request):
             if top_set and firsts:
                 best.append({"name": ex.name, "was": f"first {firsts[0].actual}", "now": top_set.actual})
         ctx["best_sets"] = best[:6]
+    ctx["journey"] = _journey(request.user)
+    ctx["ai_links"] = coach_hooks.progress_links(request.user)
     return render(request, "project12/app/progress.html", ctx)
+
+
+def _journey(user):
+    """Stage and goal over time, from plan versions: one row per change, newest first."""
+    out, prev = [], None
+    for v in PlanVersion.objects.filter(user=user).order_by("number"):
+        m = engine.meta_of(v.template, v.stage)
+        goal = (m.get("inputs") or {}).get("goal")
+        key = (m["stage"], m["mode"], goal)
+        if key != prev:
+            out.append({"date": v.effective_date, "stage": m["stage"], "name": stages.stage(m["stage"])["name"],
+                        "maintain": m["mode"] == "maintain", "goal": goal, "source": v.get_source_display()})
+            prev = key
+    return out[::-1]
 
 
 @require_POST

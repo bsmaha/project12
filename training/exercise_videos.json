@@ -280,5 +280,44 @@
    "query": "wall slides shoulder mobility exercise demonstration",
    "why": "Clear anatomy-focused demo."
   }
+ ],
+ "needs_candidates_note": "Exercises added for #12 (and Stage 1 fallbacks) with no picked video yet. Until candidates are picked with the method in docs/VIDEO-SEARCH.md and the owner approves one, the app shows written instructions only.",
+ "needs_candidates": [
+  {
+   "exercise": "pull-up",
+   "variant": "strict",
+   "query": "strict pull up dead hang full range beginner form",
+   "criteria": "Overhand grip, starts from a dead hang with straight arms, chin over bar, controlled lowering, no kipping."
+  },
+  {
+   "exercise": "negative-pull-up",
+   "variant": "slow lowering",
+   "query": "negative pull up slow eccentric 3-5 seconds step",
+   "criteria": "Steps up to chin over bar, lowers in 3-5 s to straight arms, steps down; no jumping drop."
+  },
+  {
+   "exercise": "push-up",
+   "variant": "floor",
+   "query": "push up proper form beginner full range",
+   "criteria": "Straight line head to heels, hands under shoulders, chest close to floor, no sagging hips."
+  },
+  {
+   "exercise": "wall-push-up",
+   "variant": "wall",
+   "query": "wall push up beginner form",
+   "criteria": "Hands on a wall at shoulder height, body straight, slow controlled reps."
+  },
+  {
+   "exercise": "sit-to-stand",
+   "variant": "chair",
+   "query": "sit to stand exercise chair form",
+   "criteria": "Stable chair, feet flat, stands up fully without using hands where possible, sits down slowly."
+  },
+  {
+   "exercise": "side-lying-external-rotation",
+   "variant": "no band",
+   "query": "side lying external rotation shoulder exercise",
+   "criteria": "Elbow at side on a small towel, forearm rotates up slowly; light or no weight."
+  }
  ]
 }

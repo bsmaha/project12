@@ -1,8 +1,9 @@
-"""Starter catalog and the Stage 1 template, from docs/TRAINING.md (weeks 1-4).
+"""Exercise catalog, from docs/TRAINING.md. Stage templates and progression rules live in `training/stages.py`.
 
-General fitness, not treatment. Later stages are listed so the program page can describe them, but only
-Stage 1 is generated: later prescriptions need review before they are published (TRAINING.md).
-`load_catalog()` is idempotent: it updates by slug and never deletes.
+General fitness, not treatment. `review_status`: "starter" = the owner's starter program; "draft" = later-stage
+content implemented and tested but awaiting qualified review (TRAINING-ENGINE.md); "reviewed" once signed off.
+`load_catalog()` is idempotent: it updates exercises by slug and never deletes one; it removes alternative links
+the catalog no longer lists.
 """
 
 EXERCISES = [
@@ -97,9 +98,35 @@ EXERCISES = [
     dict(slug="assisted-pull-up", name="Foot-assisted pull-up", pattern="Pull", stage=2, equipment_any=["high_bar"],
          equipment_label="Secure bar with stable foot support", overhead=True, default_rest_seconds=90,
          cue="Feet on a stable step, use your legs only as much as you need.",
-         summary="Stage 2, after review: a pull-up with your feet helping.", published=True,
+         summary="Stage 2, after review: a pull-up with your feet helping.", published=True, review_status="draft",
          steps=["Place a stable step under a secure bar.", "Grip the bar, feet on the step.", "Pull up using legs as little as you can.", "Lower slowly."],
          cues=["2–3 reps in reserve."], mistakes=["Kipping or jumping."], stop_if="Shoulder or elbow pain."),
+    dict(slug="negative-pull-up", name="Slow lowering pull-up", pattern="Pull", stage=3, equipment_any=["high_bar"],
+         equipment_label="Secure bar and a stable step", overhead=True, default_rest_seconds=90, review_status="draft",
+         cue="Step up to the top position, then lower yourself slowly over 3–5 seconds.",
+         summary="Stage 3, draft pending review: the lowering half of a pull-up, starting from a step at the top.",
+         steps=["Stand on a stable step under a secure bar.", "Step up so your chin is above the bar, hands gripping it.",
+                "Take your feet off and lower yourself slowly, 3–5 seconds, until your arms are straight.",
+                "Put your feet back on the step. Never drop into a hang."],
+         cues=["Control the whole way down.", "Stop the set when you can't control the lowering."],
+         mistakes=["Dropping fast.", "Jumping up to the top."], stop_if="Shoulder or elbow pain."),
+    dict(slug="pull-up", name="Strict pull-up", pattern="Pull", stage=3, equipment_any=["high_bar"],
+         equipment_label="Secure pull-up bar", overhead=True, default_rest_seconds=120, review_status="draft",
+         cue="From a still hang, pull until your chin clears the bar, lower slowly. No swinging.",
+         summary="Stages 3–5, draft pending review: strict pull-ups in small sets, always a rep or two short of your limit.",
+         steps=["Step up to the bar and take an overhand grip a little wider than your shoulders.",
+                "Hang still with your feet off the ground, shoulders gently pulled down.",
+                "Pull until your chin clears the bar.", "Lower slowly until your arms are straight."],
+         cues=["Leave 1–2 reps in reserve: never grind out a rep.", "A rep only counts without swinging or kicking."],
+         mistakes=["Kipping or swinging.", "Half reps at the top.", "Dropping from the top."],
+         stop_if="Shoulder, elbow or back pain."),
+    dict(slug="push-up", name="Push-up", pattern="Push", stage=3, equipment_any=[], equipment_label="Floor",
+         default_rest_seconds=90, review_status="draft", cue="Hands under shoulders, body straight, chest to the floor.",
+         summary="Stage 3 onward, draft pending review: a full push-up on the floor.",
+         steps=["Hands slightly wider than your shoulders, body straight from head to heels.",
+                "Lower your chest toward the floor with elbows angled back.", "Push back up."],
+         cues=["Go back to incline push-ups if the last rep slows down."], mistakes=["Hips sagging.", "Elbows flared out."],
+         stop_if="Shoulder or wrist pain."),
 ]
 
 ALTERNATIVES = [
@@ -109,8 +136,7 @@ ALTERNATIVES = [
     ("squat", "sit-to-stand", "Easier: stand up from a chair."),
     ("band-external-rotation", "side-lying-external-rotation", "Light dumbbell, lying on your side only."),
     ("side-lying-external-rotation", "band-external-rotation", "With a light band."),
-    ("plank", "dead-bug", "Different core exercise, same purpose."),
-    ("dead-bug", "plank", "Different core exercise, same purpose."),
+    ("push-up", "incline-push-up", "Easier: hands raised on a stable edge."),
 ]
 
 
@@ -133,18 +159,12 @@ STAGE1_TEMPLATE = {
     ],
 }
 
-STAGES = [
-    {"n": 1, "name": "Foundations", "what": "Rows, incline push-ups, squats, shoulder care and core. Weeks 1–4, then repeat until it feels comfortable.",
-     "next": "Every strength session feels comfortable, with no symptoms the next day."},
-    {"n": 2, "name": "Assisted pull-ups", "what": "Foot-assisted pull-ups, 2–3 sets of 4–6, if overhead movement is comfortable. Rows and push-ups keep progressing.",
-     "next": "Comfortable assisted sets with little help from the legs."},
-    {"n": 3, "name": "First strict reps", "what": "Small, submaximal sets of strict pull-ups; lower push-up incline.",
-     "next": "Several clean single reps across sessions."},
-    {"n": 4, "name": "Building volume", "what": "Accumulate clean pull-ups across sets; test your max only occasionally, when recovered.",
-     "next": "Steady sets of 3–5 clean reps."},
-    {"n": 5, "name": "Toward your goal", "what": "Consolidate toward your own number with rows, push-ups and pull-ups as tolerated.",
-     "next": "Your goal, at your pace."},
-]
+def _stages():
+    from .stages import STAGES as DEFS
+    return [{"n": n, "name": d["name"], "what": d["what"], "next": d["next"], "review": d["review"]} for n, d in DEFS.items()]
+
+
+STAGES = _stages()
 
 
 def load_catalog(Exercise, ExerciseAlternative):
@@ -154,6 +174,12 @@ def load_catalog(Exercise, ExerciseAlternative):
         data.setdefault("instructions", "\n".join(data.get("steps", [])))
         obj, _ = Exercise.objects.update_or_create(slug=data["slug"], defaults=data)
         by_slug[obj.slug] = obj
+    keep = set()
     for rank, (a, b, note) in enumerate(ALTERNATIVES, start=1):
-        ExerciseAlternative.objects.update_or_create(exercise=by_slug[a], alternative=by_slug[b], defaults={"note": note, "rank": rank})
+        link, _ = ExerciseAlternative.objects.update_or_create(exercise=by_slug[a], alternative=by_slug[b],
+                                                               defaults={"note": note, "rank": rank})
+        keep.add(link.pk)
+    # links the catalog no longer lists (e.g. the old plank <-> dead-bug pair, seconds <-> reps) are removed;
+    # past sessions keep their exercises, since a link is only an option for the future
+    ExerciseAlternative.objects.exclude(pk__in=keep).delete()
     return by_slug

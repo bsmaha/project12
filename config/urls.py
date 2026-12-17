@@ -2,8 +2,11 @@ from django.contrib import admin
 from django.urls import include, path
 
 from accounts import views as acc
-from core import views as core
+from coach import views as coach_views
+from connector import mcp as connector_mcp, oauth as connector_oauth
+from core import launch, views as core
 from donations import views as donate
+from health import api as health_api, views as hv
 from training import api, exchange, settings_views as sv, views as tv
 
 workouts = ([
@@ -17,6 +20,7 @@ workouts = ([
     path("exercise/<int:pk>/edit/", tv.edit_attempt, name="edit_attempt"),
     path("session/<int:pk>/stop/", tv.stop, name="stop"),
     path("session/<int:pk>/recap/", tv.recap, name="recap"),
+    path("session/<int:pk>/checkin/", tv.checkin, name="checkin"),
     path("session/<int:pk>/finish/", tv.finish, name="finish"),
 ], "workouts")
 
@@ -27,6 +31,35 @@ schedule = ([
 
 videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
            path("exercise/<int:pk>/report/", tv.video_report, name="report")], "videos")
+health = ([path("", hv.overview, name="overview"), path("recovery/", hv.insights, name="insights"), path("code/", hv.new_code, name="new_code"),
+           path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
+           path("delete/", hv.delete_data, name="delete")], "health")
+cv = coach_views
+coach = ([
+    path("", cv.home, name="home"),
+    path("review/", cv.review, name="review"),
+    path("ask/", cv.ask, name="ask"),
+    path("answer/<int:pk>/", cv.answer, name="answer"),
+    path("answer/<int:pk>/retry/", cv.retry, name="retry"),
+    path("answer/<int:pk>/cancel/", cv.cancel, name="cancel"),
+    path("answer/<int:pk>/save/", cv.save, name="save"),
+    path("answer/<int:pk>/discard/", cv.discard, name="discard"),
+    path("saved/<int:pk>/delete/", cv.saved_delete, name="saved_delete"),
+    path("proposal/<int:pk>/", cv.proposal, name="proposal"),
+    path("proposal/<int:pk>/decide/", cv.decide, name="decide"),
+], "coach")
+ai = ([
+    path("", cv.ai_home, name="home"),
+    path("off/", cv.ai_off, name="off"),
+    path("key/", cv.ai_key, name="key"),
+    path("key/test/", cv.ai_key_test, name="key_test"),
+    path("key/remove/", cv.ai_key_remove, name="key_remove"),
+    path("key/cancel/", cv.ai_key_cancel, name="key_cancel"),
+    path("key/limit/", cv.ai_key_limit, name="key_limit"),
+    path("consent/", cv.ai_consent, name="consent"),
+    path("apps/", cv.ai_external, name="external"),
+    path("apps/<int:pk>/revoke/", cv.ai_revoke, name="revoke"),
+], "ai")
 support = ([path("dismiss/", tv.support_dismiss, name="dismiss")], "support")
 donations = ([path("", donate.give, name="give")], "donations")
 data = ([
@@ -50,9 +83,29 @@ api_v1 = ([
     path("imports", api.imports, name="imports"),
     path("imports/<str:token>", api.import_detail, name="import"),
     path("imports/<str:token>/apply", api.import_apply, name="import_apply"),
+    path("plan/status", api.plan_status, name="plan_status"),
+    path("devices/pair", health_api.pair, name="device_pair"),
+    path("devices/disconnect", health_api.disconnect, name="device_disconnect"),
+    path("health/samples", health_api.samples, name="health_samples"),
+    path("health/status", health_api.status, name="health_status"),
 ], "api")
 
+# AI apps over MCP (#6). Each is a 404 unless AI and the connector are on. Namespaced as django-oauth-toolkit expects,
+# so its metadata views can reverse them.
+oauth_patterns = ([
+    path(".well-known/oauth-authorization-server", connector_oauth.server_metadata, name="oauth-server-metadata"),
+    path(".well-known/oauth-protected-resource", connector_oauth.resource_metadata, name="oauth-resource-metadata"),
+    path(".well-known/oauth-protected-resource/<path:resource_path>", connector_oauth.resource_metadata,
+         name="oauth-resource-metadata-path"),
+    path("o/authorize/", connector_oauth.authorize, name="authorize"),
+    path("o/token/", connector_oauth.token, name="token"),
+    path("o/revoke_token/", connector_oauth.revoke, name="revoke-token"),
+    path("o/register/", connector_oauth.register, name="dcr-register"),
+], "oauth2_provider")
+
 urlpatterns = [
+    path("", include(oauth_patterns)),
+    path("mcp", connector_mcp.endpoint, name="mcp"),
     path("", core.home, name="home"),
     path("program/", core.program, name="program"),
     path("exercises/", core.exercises, name="exercises"),
@@ -61,6 +114,11 @@ urlpatterns = [
     path("privacy/", core.privacy, name="privacy"),
     path("safety/", core.safety, name="safety"),
     path("health", core.health, name="health"),
+    path("contact/", launch.contact, name="contact"),
+    path("analytics/", launch.analytics_preferences, name="analytics_preferences"),
+    path("analytics/choice/", launch.analytics_choice, name="analytics_choice"),
+    path("robots.txt", launch.robots, name="robots"),
+    path("sitemap.xml", launch.sitemap, name="sitemap"),
 
     path("account/signup/", acc.signup, name="signup"),
     path("account/verify/sent/", acc.verify_sent, name="verify_sent"),
@@ -86,13 +144,18 @@ urlpatterns = [
     path("app/profile/equipment/", sv.equipment, name="settings_equipment"),
     path("app/profile/schedule/", sv.schedule_settings, name="settings_schedule"),
     path("app/profile/reminders/", sv.reminders, name="settings_reminders"),
+    path("app/profile/review/", sv.review, name="settings_review"),
+    path("app/profile/review/decide/", sv.review_decide, name="settings_review_decide"),
     path("app/profile/delete/", acc.delete_account, name="delete_account"),
     path("app/workout/", include(workouts)),
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),
     path("api/v1/", include(api_v1)),
+    path("app/coach/", include(coach)),
+    path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
     path("app/data/", include(data)),
+    path("app/data/health/", include(health)),
     path("app/support-project12/", include(donations)),
     path("stripe/webhook/", donate.webhook, name="stripe_webhook"),
 

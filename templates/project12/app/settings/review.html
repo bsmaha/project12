@@ -1,0 +1,27 @@
+{% extends "project12/base.html" %}
+{% block title %}Review your plan · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'settings_review_decide' %}">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'profile' as u %}{% include "project12/includes/_back.html" with href=u label="Profile" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Review your plan</h1>
+    <p class="p12-lede">{{ reason }}. Nothing is saved until you apply it. Past sessions never change.</p>
+    {% if stale %}<div class="p12-alert" role="alert"><span>Your plan changed since you opened this. Applying will be refused; go back and try again.</span></div>{% endif %}
+    {% if unchanged %}<p>Your strength sessions stay the same; only the setting is saved.</p>{% else %}
+    <section class="p12-panel" aria-labelledby="p12-now" style="display:grid;gap:8px"><h2 id="p12-now" style="margin:0;font-size:1.1875rem">Now</h2>
+      {% for d in before %}<div><strong>{{ d.title }}</strong>{% if d.minutes %} <span style="color:var(--p12-muted)">· about {{ d.minutes }} min</span>{% endif %}
+        <ul style="margin:4px 0 0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endfor %}</section>
+    <section class="p12-panel" aria-labelledby="p12-after" style="display:grid;gap:8px"><h2 id="p12-after" style="margin:0;font-size:1.1875rem">After</h2>
+      {% for d in after %}<div><strong>{{ d.title }}</strong>{% if d.minutes %} <span style="color:var(--p12-muted)">· about {{ d.minutes }} min</span>{% endif %}
+        <ul style="margin:4px 0 0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endfor %}</section>
+    {% endif %}
+    <section class="p12-panel" aria-labelledby="p12-why" style="display:grid;gap:8px"><h2 id="p12-why" style="margin:0;font-size:1.1875rem">Why</h2>
+      <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">{% for line in why %}<li>{{ line }}</li>{% endfor %}</ul></section>
+  </main>
+  <div class="p12-actionbar">
+    <button class="p12-btn p12-btn--primary" name="decision" value="apply">Apply from today</button>
+    <button class="p12-btn" name="decision" value="keep">Keep my plan</button>
+  </div>
+</form>
+{% endblock %}

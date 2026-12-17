@@ -79,6 +79,13 @@ from training import planner
 u = User.objects.create_user('rehearse@example.com', 'a-long-test-password'); Profile.objects.create(user=u, equipment=['low_bar', 'band'])
 planner.start_plan(u, u.profile.today()); print('seeded user', u.pk)"
 
+applied() { "$D/manage.sh" shell -c "
+from django.db import connection
+with connection.cursor() as c:
+    c.execute('select app, name from django_migrations order by app, name'); print(';'.join(f'{a}.{n}' for a, n in c.fetchall()))
+print('|' + ','.join(sorted(connection.introspection.table_names())))" | tail -2 | tr -d '\n'; }
+BASE_SCHEMA="$(applied)"
+
 step "backup and restore drill"
 mkdir -p "$WORK/backups"
 P12_BACKUP_DIR="$WORK/backups" "$SRC/deploy/backup.sh" "$WORK/project12.env"
@@ -120,6 +127,18 @@ wait "$JOB"
 echo "the update waited for the running job before stopping the service"
 head_is "$TARGET_SHA"; serving
 "$D/manage.sh" shell -c "from accounts.models import User; assert User.objects.filter(email='rehearse@example.com').exists(); print('data kept')"
+"$D/manage.sh" shell -c "
+from accounts.models import User
+from training import adjust, planner
+u = User.objects.get(email='rehearse@example.com')
+adjust.suggestions(u); planner.ensure_horizon(u)
+try:
+    from training import engine
+except ImportError:
+    engine = None
+if engine:
+    assert engine.stage_status(u)['decision'], 'no decision for an account made on the base release'
+print('an account made on the base release still plans and suggests')"
 git -C "$WORK/app" remote set-url origin "$SRC"
 
 step "code-only rollback across migrations is refused"
@@ -138,8 +157,9 @@ check_base() {
 from django.db import connection
 from accounts.models import User
 assert User.objects.filter(email='rehearse@example.com').exists(), 'user lost'
-assert 'training_videoreport' not in connection.introspection.table_names(), 'new table survived'
-print('schema and data back at base')"
+print('data back at base')"
+  [[ "$(applied)" == "$BASE_SCHEMA" ]] || fail "migrations or tables differ from base after rollback"
+  echo "schema back at base (same applied migrations and tables)"
   "$D/manage.sh" migrate --check >/dev/null && echo "migrations match the rolled-back code"
 }
 head_is "$BASE_SHA"; serving; check_base

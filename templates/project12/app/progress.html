@@ -65,6 +65,9 @@
     {% if best_sets %}<section class="p12-panel"><h2 style="margin:0;font-size:1.1875rem">Best sets so far</h2>
       {% for b in best_sets %}<div style="display:flex;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--p12-line-soft)"><strong style="flex:1">{{ b.name }}</strong><span style="font-size:.875rem;color:var(--p12-muted)">{{ b.was }}</span><span class="p12-mono" style="font-weight:700;min-width:56px;text-align:right">{{ b.now }}</span></div>{% endfor %}</section>{% endif %}
     {% endif %}
+    {% if journey %}<section class="p12-panel" aria-labelledby="p12-journey"><h2 id="p12-journey" style="margin:0;font-size:1.1875rem">Stage and goal over time</h2>
+      {% for j in journey %}<div style="display:flex;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span class="p12-mono" style="min-width:64px">{{ j.date|date:"j M" }}</span><strong style="flex:1">Stage {{ j.stage }} · {{ j.name }}{% if j.maintain %} · maintenance{% endif %}</strong>{% if j.goal %}<span style="color:var(--p12-muted)">goal {{ j.goal }}</span>{% endif %}</div>{% endfor %}</section>{% endif %}
+    {% include "project12/includes/_ai_links.html" with links=ai_links %}
   </main>
   {% include "project12/includes/_tabbar.html" with active="progress" %}
 </div>

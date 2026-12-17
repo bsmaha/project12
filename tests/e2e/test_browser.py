@@ -81,6 +81,7 @@ def test_interrupted_session_resumes_where_it_stopped(new_page):
     page.click("button:has-text('Start workout')")
     url = page.url
     page.click("[data-p12-primary]")
+    page.wait_for_selector(".p12-timer__label:text-matches('rest', 'i')")  # set saved first
     page.reload()  # refresh mid-rest: the server-side timer survives
     assert "rest" in page.inner_text(".p12-timer__label").lower()
     page.context.close()
@@ -171,3 +172,56 @@ def test_narrow_phone_workout_and_recap(new_page):
     page.click("button[value=time]")
     page.wait_for_url(re.compile(r"recap"))
     assert no_overflow(page)
+
+
+def test_stage_card_and_previewed_schedule_change_on_a_phone(new_page):
+    from conftest import NARROW
+    u, s = trainee()
+    page = new_page(u, **NARROW)
+    page.goto("/app/plan/")
+    card = page.locator("section[aria-labelledby=p12-stage]")
+    assert card.count() == 1 and "Stage 1" in page.inner_text("main")
+    assert no_overflow(page)
+    page.goto("/app/profile/schedule/")
+    page.locator("label.p12-chip:has(input[value=wed])").click()
+    page.locator("form button[type=submit], form button:not([type])").last.click()
+    page.wait_for_url(re.compile(r"/review/"))
+    assert "Nothing is saved until you apply it" in page.inner_text("main") and no_overflow(page)
+    u.profile.refresh_from_db()
+    assert u.profile.strength_days == "mon,wed,fri"
+    page.click("button[value=apply]")
+    page.wait_for_url(re.compile(r"/app/plan/$"))
+    u.profile.refresh_from_db()
+    assert u.profile.strength_days == "mon,fri"
+    assert not page.errors
+
+
+def test_mobile_onboarding_not_sure_two_days_shows_why(new_page):
+    from conftest import NARROW
+    from accounts.models import User
+    u = make_user("ob@example.com")
+    from training import catalog as c
+    from training.models import Exercise, ExerciseAlternative
+    if not Exercise.objects.exists():
+        c.load_catalog(Exercise, ExerciseAlternative)
+    page = new_page(u, **NARROW)
+    page.goto("/app/start/")
+    page.locator("label.p12-option:has(input[name=pullups_unknown])").click()
+    page.locator("label.p12-option:has(input[name=experience][value=regular])").click()
+    page.click("button[name=next]")  # goal
+    page.click("button[name=next]")  # minutes
+    page.click("button[name=next]")  # days: Mon, Wed, Fri preselected -> keep Tue and Fri only
+    for code in ("mon", "wed", "tue"):
+        page.locator(f"label.p12-chip:has(input[value={code}])").click()
+    assert no_overflow(page)
+    page.click("button[name=next]")
+    page.click("text=Low bar or railing")
+    page.click("button[name=next]")  # equipment
+    page.click("button[name=next]")  # safety
+    body = page.inner_text("main")
+    assert "Why this plan" in body and "weren't sure" in body and no_overflow(page)
+    page.click("button:has-text('Start my plan')")
+    page.wait_for_url(re.compile(r"/app/$"))
+    p = User.objects.get(pk=u.pk).profile
+    assert p.pullups_known is False and p.experience == "regular" and p.strength_day_list == ["tue", "fri"]
+    assert not page.errors

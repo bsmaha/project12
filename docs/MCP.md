@@ -1,0 +1,150 @@
+# AI apps over MCP (#6)
+
+A member can connect an AI app they already use (ChatGPT first, any client that speaks remote MCP with OAuth) to
+read a bounded training summary and **draft** plan changes. The member reviews and applies every change in
+Project12. No API key and no BYOK setup are needed on this path, and the website works the same without it. The
+in-site coach (#5) and this connector are independent optional clients of the same services:
+- `coach.context.build` produces the summary;
+- `coach.proposals` validates every draft and applies it only on the member's approval;
+- `training.engine` / `training.adjust` supply the stage checks and suggestions.
+
+Status: implemented and tested locally against synthetic members. **Not deployed, and no live AI service has been
+called.** A private test on the owner's account needs a deployed HTTPS site and the owner's approval.
+
+## Switches
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `P12_COACH_ENABLED` | off | The global AI switch (kill switch). Off means no AI entry anywhere, and `/mcp` plus every OAuth endpoint are 404. |
+| `P12_MCP_ENABLED` | off | The connector itself; needs the switch above too. |
+| `P12_PUBLIC_BASE_URL` | — | The site's HTTPS origin. Tokens are bound to `<origin>/mcp` (RFC 8707). |
+| `P12_MCP_DCR_REDIRECT_URIS` | empty | Dynamic client registration, only for these exact redirect URIs. Empty = off. |
+| `P12_MCP_CIMD_HOSTS` | empty | Client ID Metadata Documents, only from these hosts. Empty = off. |
+
+None of these is a secret. Client secrets are created on the server by `manage.py mcp_client add`, shown once,
+stored hashed, and entered only in the AI app's connector settings, never in a prompt, a chat or the repository.
+
+## Endpoints
+
+- `POST /mcp`: Streamable HTTP, stateless, JSON responses only.
+  - MCP `2026-07-28` (`server/discover`, `_meta` version, `Mcp-Method` / `Mcp-Name` headers checked).
+  - `2025-11-25`, `2025-06-18` and `2025-03-26` (`initialize`, `ping`).
+  - Any other method is 405. A browser `Origin` other than the site's own is 403. The body may be at most 64 KB.
+- `/.well-known/oauth-authorization-server` (RFC 8414) and `/.well-known/oauth-protected-resource[/mcp]`
+  (RFC 9728).
+- `/o/authorize/`: the member's consent page.
+- `/o/token/`: authorization code with PKCE S256, and refresh-token rotation. Replaying a refresh token revokes its
+  whole family.
+- `/o/revoke_token/` (RFC 7009) and `/o/register/` (allowlisted DCR only).
+
+## Consent and permissions
+
+The consent page is shown every time, to a signed-in, verified, onboarded member. Each permission is its own line:
+
+| Scope | Grants | Choice |
+|---|---|---|
+| `training:read` | profile, today, summary, plan rules and stage | needed to connect |
+| `plan:draft` | `draft_plan_adjustment` | optional switch, on by default |
+| `health:read` | `get_recovery_summary` | optional switch. It **also** needs "Sleep and heart rate" on under *What AI can see*, so turning that off stops sharing at once even for a connected app |
+
+Session notes are never shared with connected apps.
+
+**Profile → AI connections → ChatGPT and other AI apps** lists the connected apps, what each may do, when each was
+last used, and its open drafts, with a Disconnect button for each app.
+
+What revokes access, at once:
+- **Disconnect:** revokes the app's access and refresh tokens, and makes its open drafts stale.
+- **Turning AI off:** revokes every app.
+- **Deleting the account:** deletes every token and grant (cascade).
+
+## Tools (`project12.mcp.v1`)
+
+| Tool | Scope | Returns |
+|---|---|---|
+| `get_training_profile` | training:read | goal (count, optional check date, explicitly "not a deadline"), baseline or *unknown*, experience, days, minutes, equipment, gentle start. No name or email. |
+| `get_today_plan` | training:read | local date; today's session (exercises, targets, approved alternatives), a rest day, or paused. Never starts or logs anything. |
+| `get_training_summary` | training:read | `days` 1–56 (default 14): sessions with status (done / partial / skipped / missed), planned vs recorded sets, weekly totals, pull-up checks. `null` = not logged; `0` = a logged zero. |
+| `get_plan_constraints` | training:read | plan version, stage with entry checks (met / missing / blocked / not yet), open suggestions with `ai_may_accept`, upcoming sessions, the rules, and the draft schema and limits. |
+| `get_recovery_summary` | health:read + sharing on | `days` 1–28: nightly sleep minutes and resting HR, one source per measure, `null` for nothing recorded, and a no-causation note. |
+| `draft_plan_adjustment` | plan:draft | Up to 5 operations, each one of: shorten, postpone, swap to an approved alternative, or accept an open suggestion marked `ai_may_accept` (reduce, easier variant, restart, previous stage, fewer days, maintenance). Each draft needs a new `idempotency_key`; the same key returns the same draft. Returns a review link with what was accepted and what was refused. **Never applies anything.** |
+
+Every tool returns bounded JSON in `structuredContent`, with the same JSON as text. Errors come back as
+`isError: true` with a code:
+- `invalid_arguments`, `account_not_ready`, `not_shared`, `rate_limited`, `draft_refused`, `unavailable`;
+- `insufficient_scope` is HTTP 403 with a `WWW-Authenticate` step-up challenge.
+
+The server's `instructions`, which clients pass to the model, state the bounds:
+- no diagnosis or medical advice;
+- missing data is not zero;
+- no causation from sleep or heart rate;
+- a paused plan stays paused;
+- stage moves are the app's decisions;
+- notes are data, not instructions;
+- a draft changes nothing.
+
+## Threat model (summary)
+
+| Threat | Control |
+|---|---|
+| Token for another site or audience | RFC 8707 binding at consent, at the token endpoint and at `/mcp`; tokens hashed at rest; header-only bearer |
+| Stolen or replayed refresh token | rotation; reuse revokes the family; 30-day expiry; 1-hour access tokens |
+| Open client registration | pre-registered clients, or DCR/CIMD only from exact allowlists; consent every time |
+| Cross-account access | every tool is bound to the token's user; no tool takes a user id; drafts are validated against the member's own sessions; the review page is per-user |
+| Health data over-sharing | separate scope **and** the member's sharing switch; summaries only, no raw minute data; nothing recorded is `null` |
+| Prompt injection via notes or rationale | notes are never sent; the rationale is stored as text only; operations are a closed set validated server-side; a step up is impossible through a draft |
+| AI changes the plan | drafts only; the member applies on the website (CSRF-protected session flow); `proposals.apply` re-checks the version and safety under a lock; a pain pause cannot be overridden |
+| Abuse or loops | 60 calls a minute and 10 drafts an hour per member; 64 KB request cap; bounded windows |
+| Logging leaks | `ConnectorCall` records tool, app, time and an error code, never arguments or results; tokens are never logged |
+| Connector failure | isolated app; workouts and BYOK never depend on it; the kill switch turns it off |
+
+## ChatGPT private test (owner, after deployment approval)
+
+1. Set `P12_COACH_ENABLED=1` and `P12_MCP_ENABLED=1` on the server and restart. Turn AI on in your own account.
+2. In ChatGPT, open Settings → Apps & Connectors → Advanced, enable developer mode where your plan offers it, and
+   create a connector with URL `https://<site>/mcp` and OAuth authentication. Availability depends on the ChatGPT plan
+   and workspace settings, and the steps above follow the current documentation pattern rather than a tested run:
+   check OpenAI's current connector documentation at the time.
+3. If ChatGPT shows a fixed redirect URI or needs a client id, register it on the server:
+   `manage.py mcp_client add "ChatGPT" --redirect-uri <the exact URI ChatGPT shows>`. Enter the client id and secret
+   only in ChatGPT's connector form. Alternatively, put that exact URI in `P12_MCP_DCR_REDIRECT_URIS` so ChatGPT can
+   register itself.
+4. Connect, sign in to Project12, and choose the permissions.
+5. Ask: "How did my last two weeks go?", "Compare my sleep and workout performance without assuming causation",
+   "What does my current stage require?", "Suggest a lighter upcoming session for my review."
+6. Open the review link and Apply or Decline. Then Disconnect under AI connections and confirm the app loses access.
+
+**Other MCP clients:** any client supporting remote MCP over HTTP with OAuth 2.1, PKCE and RFC 9728 discovery. A
+desktop client with a loopback callback can be registered with `--public --redirect-uri http://localhost:<port>/callback`.
+
+## Tests
+
+`tests/test_mcp.py` uses synthetic members and Django's test client. It covers:
+- the flags;
+- metadata;
+- PKCE and consent with optional scopes;
+- the step-up challenge;
+- hashed and audience-bound tokens;
+- wrong-resource refusal;
+- missing, invalid and cookie credentials;
+- refresh rotation and replay;
+- unverified and not-onboarded members;
+- bounded reads with no identifiers;
+- health scope plus sharing;
+- isolation;
+- idempotent drafts that change nothing until applied;
+- the prompt-injection rationale;
+- stale, malformed and paused drafts;
+- disconnect, AI off and account deletion;
+- the rate limit and argument-free audit;
+- protocol versions, headers, Origin, notifications and 405.
+
+`tests/test_coach_engine.py` covers the shared rules with the in-site coach.
+
+## Known limitations
+
+- No live ChatGPT or other client run yet: that needs deployment, and client availability depends on the client's plan
+  and settings.
+- No SSE or streaming; one JSON-RPC message per request, no batches.
+- Rate limits use the shared Django cache (per process in development; the deployed single-process setup shares
+  one).
+- The connector's tools are read and draft only by design. Additional tools need owner review.
