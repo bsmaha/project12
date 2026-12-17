@@ -1,11 +1,12 @@
 """Website side of the companion: pair a phone, see and disconnect devices, view imported nights, delete the data."""
 from django.contrib import messages
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from training.views import app_view
 
-from . import services
+from . import downloads, services
 from .models import Device, HealthPreferences
 
 CATEGORY_LABELS = {"sleep": "Sleep", "resting_hr": "Resting heart rate", "hrv": "Heart rate variability (HRV)",
@@ -26,7 +27,21 @@ def overview(request):
     return render(request, "project12/app/health/overview.html", {
         "devices": Device.objects.filter(user=user, revoked_at__isnull=True),
         "nights": nights, "preferred": preferred, "has_data": user.health_samples.exists(), **_choices(user),
-        "code": request.session.pop("p12_pair_code", None), "code_minutes": services.CODE_MINUTES})
+        "code": request.session.pop("p12_pair_code", None), "code_minutes": services.CODE_MINUTES,
+        "companion": downloads.current()})
+
+
+@app_view()
+def download_companion(request):
+    """The current companion APK, same origin, as an attachment. 404 when none is published (the page says so)."""
+    release = downloads.current()
+    if release is None:
+        raise Http404("The Android companion isn't available for download right now.")
+    response = FileResponse(release["path"].open("rb"), as_attachment=True, filename=release["file"],
+                            content_type=downloads.APK_MIME)
+    response["Cache-Control"] = "private, no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @require_POST

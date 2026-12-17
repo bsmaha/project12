@@ -14,6 +14,20 @@
       {% empty %}<p style="margin:0">No phone is connected.</p>{% endfor %}
       {% if code %}<div role="status" style="padding:14px;border-radius:10px;background:var(--p12-yellow-tint)"><p style="margin:0">Type this code into the companion app within {{ code_minutes }} minutes. It works once.</p>
         <p style="margin:8px 0 0;font-size:2rem;font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums">{{ code }}</p></div>{% endif %}
+      <div style="display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--p12-line-soft)">
+        <h3 style="margin:0;font-size:1.125rem">Android companion</h3>
+        {% if companion %}<a class="p12-btn p12-btn--primary" href="{% url 'health:download_companion' %}" download style="text-align:center;justify-content:center">Download Android companion</a>
+        <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Version {{ companion.version }} · {{ companion.size|filesizeformat }} · beta. Installed from this site, not from Google Play. It syncs when you open it, when you tap Sync now, and in the background if you turn that on.</p>
+        <ol style="margin:0;padding-left:1.25em;display:grid;gap:4px">
+          <li><strong>Download</strong> on your Android phone.</li>
+          <li><strong>Install:</strong> open the file and allow installing from your browser when Android asks. A newer version installs over the old one and stays connected.</li>
+          <li><strong>Connect a phone</strong> below and type the code into the app.</li>
+          <li><strong>Allow access</strong> in Health Connect to what you ticked under What to exchange.</li>
+          <li><strong>Sync now.</strong></li>
+        </ol>
+        <details><summary style="cursor:pointer;font-size:.9375rem">Check the file</summary><p class="p12-mono" style="margin:6px 0 0;font-size:.8125rem;overflow-wrap:anywhere">SHA-256 {{ companion.sha256 }}</p></details>
+        {% else %}<p style="margin:0">The Android companion isn't available for download right now. Phones that already have it keep working.</p>{% endif %}
+      </div>
       <form method="post" action="{% url 'health:new_code' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary">Connect a phone</button></form>
     </section>
     <form class="p12-panel" method="post" action="{% url 'health:preferences' %}" style="padding:24px;gap:12px">{% csrf_token %}
