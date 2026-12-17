@@ -47,6 +47,7 @@ object SyncRunner {
                 if (r.rejected > 0) ", ${r.rejected} not accepted." else ".")
             if (r.written > 0 || r.removed > 0) add("Health Connect: ${r.written} Project12 workouts added or updated, ${r.removed} removed.")
             if (r.needsPermission.isNotEmpty()) add("Not allowed on this phone yet: ${r.needsPermission.joinToString { LABELS[it] ?: it }}.")
+            if (r.readFailed.isNotEmpty()) add("Couldn't read ${r.readFailed.joinToString { LABELS[it] ?: it }} this time; tried again next sync.")
             if (r.writeNeedsPermission) add("Allow Project12 to add workouts in Health Connect to write them.")
             r.writeError?.let { add("Adding workouts failed ($it). It will be retried at the next sync.") }
         }.joinToString("\n")

@@ -11,7 +11,9 @@ class Unauthorized : IOException("The website no longer accepts this phone. Conn
 
 class ApiError(val status: Int, message: String) : IOException(message)
 
-data class UploadResult(val created: Int, val updated: Int, val unchanged: Int, val rejected: Int)
+data class UploadResult(val created: Int, val updated: Int, val unchanged: Int, val rejectedIndexes: List<Int> = emptyList()) {
+    val rejected get() = rejectedIndexes.size
+}
 
 data class Pairing(val token: String, val accountId: String)
 
@@ -70,7 +72,9 @@ open class Project12Api(baseUrl: String, private val timeoutMs: Int = 20_000) {
 
     open fun upload(token: String, records: List<HealthRecord>): UploadResult {
         val r = call("POST", "/api/v1/health/samples", token, Payload.batch(records))
-        return UploadResult(r.getInt("created"), r.getInt("updated"), r.getInt("unchanged"), r.getJSONArray("rejected").length())
+        val rej = r.getJSONArray("rejected")
+        return UploadResult(r.getInt("created"), r.getInt("updated"), r.getInt("unchanged"),
+            (0 until rej.length()).map { rej.getJSONObject(it).optInt("index", -1) })
     }
 
     open fun disconnect(token: String) {

@@ -10,6 +10,7 @@ import secrets
 from collections import Counter, defaultdict
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -399,44 +400,56 @@ def _payload(session, tz):
 
 @transaction.atomic
 def workouts(device):
-    """Everything the phone should have written to Health Connect: the member's actual completed or partial workouts
-    of the last 400 days, each with a stable id and a version that rises on any change, plus deletions (deleted=true)
-    for workouts that no longer qualify. The phone writes only versions newer than the ones it wrote. Notes,
-    difficulty, discomfort and sets stay private. Returns {"enabled": False} when the member turned writing off."""
+    """Everything the phone should have written to Health Connect, each with a stable id and a version that rises on
+    any change, plus deletions (deleted=true) for workouts that no longer exist or no longer qualify.
+
+    The window (WRITE_WINDOW_DAYS) only limits which workouts are exported for the first time; a workout already
+    exported stays exported however old it gets, and is only ever deleted when its session is gone or no longer a
+    completed or partial workout. Requests for one member run one at a time (their preferences row is locked first),
+    and the answer is built from the same payloads used for the versions. Notes, difficulty, discomfort and sets stay
+    private. `ids` lists every clientRecordId ever issued to this member, also when writing is off."""
     from training.models import ScheduledSession
     user = device.user
-    if not HealthPreferences.of(user).write_workouts:  # ids only, so the phone can remove this account's records
+    HealthPreferences.of(user)  # make sure the row exists, then lock it: concurrent first fetches queue here
+    prefs = HealthPreferences.objects.select_for_update().get(user=user)
+    if not prefs.write_workouts:  # ids only, so the phone can remove this account's records
         return {"enabled": False, "workouts": [], "ids": list(_issued_ids(user))}
     tz = user.profile.tz
     since = user.profile.today() - dt.timedelta(days=WRITE_WINDOW_DAYS)
-    all_exports = list(WorkoutExport.objects.select_for_update().filter(user=user))
-    exports = {e.session_id: e for e in all_exports if e.session_id is not None}
-    seen = set()
-    for s in ScheduledSession.objects.filter(user=user, date__gte=since, status__in=["completed", "partial"]):
+    exports = list(WorkoutExport.objects.filter(user=user).order_by("pk"))
+    by_session = {e.session_id: e for e in exports if e.session_id is not None}
+    sessions = ScheduledSession.objects.filter(user=user).filter(
+        Q(pk__in=list(by_session)) | Q(date__gte=since, status__in=["completed", "partial"]))
+    payloads = {}  # session id -> payload, computed once
+    for s in sessions:
         p = _payload(s, tz)
-        e = exports.get(s.pk)
-        if p is None:
+        if p is not None:
+            payloads[s.pk] = p
+    for sid, p in payloads.items():
+        if sid not in by_session:
+            e = WorkoutExport.objects.create(user=user, session_id=sid, fingerprint=_fingerprint(p),
+                                             client_record_id="p12w-" + secrets.token_hex(16))
+            exports.append(e)
+            by_session[sid] = e
+    out = []
+    for e in exports:
+        p = payloads.get(e.session_id) if e.session_id is not None else None
+        if p is None:  # session deleted, or no longer a workout: delete on the phone (once)
+            if not e.deleted:
+                e.version, e.deleted, e.fingerprint = e.version + 1, True, ""
+                e.save(update_fields=["version", "deleted", "fingerprint", "updated_at"])
+            out.append({"client_record_id": e.client_record_id, "version": e.version, "deleted": True})
             continue
-        seen.add(s.pk)
-        fp = hashlib.sha256(repr(sorted(p.items())).encode()).hexdigest()
-        if e is None:
-            all_exports.append(WorkoutExport.objects.create(user=user, session=s, fingerprint=fp,
-                                                            client_record_id="p12w-" + secrets.token_hex(16)))
-        elif e.fingerprint != fp or e.deleted:
+        fp = _fingerprint(p)
+        if e.fingerprint != fp or e.deleted:
             e.version, e.fingerprint, e.deleted = e.version + 1, fp, False
             e.save(update_fields=["version", "fingerprint", "deleted", "updated_at"])
-    for e in all_exports:
-        if e.session_id not in seen and not e.deleted:  # no longer a workout (or its session is gone): delete on the phone
-            e.version, e.deleted, e.fingerprint = e.version + 1, True, ""
-            e.save(update_fields=["version", "deleted", "fingerprint", "updated_at"])
-    sessions = {s.pk: s for s in ScheduledSession.objects.filter(pk__in=seen)}
-    out = []
-    for e in WorkoutExport.objects.filter(user=user).order_by("pk"):
-        item = {"client_record_id": e.client_record_id, "version": e.version, "deleted": e.deleted}
-        if not e.deleted:
-            item.update(_payload(sessions[e.session_id], tz))
-        out.append(item)
+        out.append({"client_record_id": e.client_record_id, "version": e.version, "deleted": False, **p})
     return {"enabled": True, "workouts": out, "ids": [w["client_record_id"] for w in out]}
+
+
+def _fingerprint(payload):
+    return hashlib.sha256(repr(sorted(payload.items())).encode()).hexdigest()
 
 
 def _issued_ids(user):

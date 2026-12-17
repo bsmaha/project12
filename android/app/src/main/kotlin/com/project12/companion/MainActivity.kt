@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
         col.addView(server)
         col.addView(code)
         col.addView(button("Connect this phone") { work("Connecting…") {
-            store.serverUrl = server.text.toString()
-            SyncRunner.engine(this, hc()).pair(code.text.toString(), Build.MODEL ?: "Android phone")
+            // Saved only if pairing works; until then the phone stays bound to its current website.
+            SyncRunner.engine(this, hc()).pair(server.text.toString(), code.text.toString(), Build.MODEL ?: "Android phone")
             loadChoices(); "Connected. Choose what to exchange, then allow access."
         } })
         col.addView(label("Copy to Project12"))
@@ -65,9 +65,10 @@ class MainActivity : ComponentActivity() {
         col.addView(button("Sync now") { sync() })
         col.addView(button("Remove Project12 workouts from Health Connect") { work("Removing…") {
             val (n, told) = SyncRunner.engine(this, hc()).removeProject12Workouts()
-            loadChoices()
+            withContext(Dispatchers.Main) { writeBox.isChecked = false }
             "Removed $n Project12 workouts from Health Connect. Adding workouts is now off" +
-                if (told) "." else " on this phone; also untick it on the website, which couldn't be reached."
+                if (told) "." else " on this phone. The website couldn't be reached; it is told at the next sync, and " +
+                    "nothing is added again until you turn it back on."
         } })
         col.addView(button("Disconnect this phone") { work("Disconnecting…") {
             SyncRunner.engine(this, hc()).disconnect()
@@ -76,12 +77,12 @@ class MainActivity : ComponentActivity() {
         } })
         setContentView(ScrollView(this).apply { addView(col) })
         refresh(null)
-        if (store.token != null) work("Loading…") { loadChoices(); null }
+        if (store.binding != null) work("Loading…") { loadChoices(); null }
     }
 
     override fun onStart() {
         super.onStart()
-        if (store.syncOnOpen && store.token != null && client != null) sync()
+        if (store.syncOnOpen && store.binding != null && client != null) sync()
     }
 
     private fun hc(): HealthConnectClient = client ?: error("Health Connect is not available on this phone.")
@@ -90,10 +91,12 @@ class MainActivity : ComponentActivity() {
 
     /** Ask the website what is chosen, and show it. Runs off the main thread. */
     private suspend fun loadChoices() {
-        val p = SyncRunner.engine(this, hc()).preferences() ?: return
+        val engine = SyncRunner.engine(this, hc())
+        val p = engine.preferences() ?: return
+        val writeOff = engine.writeOffPending() // removed on this phone: off until turned on again here
         withContext(Dispatchers.Main) {
             readBoxes.forEach { (k, box) -> box.isChecked = k in p.read }
-            writeBox.isChecked = p.writeWorkouts
+            writeBox.isChecked = p.writeWorkouts && !writeOff
         }
     }
 
@@ -131,7 +134,7 @@ class MainActivity : ComponentActivity() {
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "Update Health Connect from the Play Store first."
             else -> "Health Connect is not available on this phone."
         }
-        val linked = if (store.token != null) "Connected to ${store.serverUrl}." else "Not connected."
+        val linked = store.binding?.let { "Connected to ${it.origin}." } ?: "Not connected."
         status.text = listOfNotNull(message, hc, linked, store.lastResult?.let { "Last sync $it" }).joinToString("\n")
     }
 

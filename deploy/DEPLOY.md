@@ -228,13 +228,14 @@ available. To publish or update: copy the APK to the server, then run the follow
 must match the build):
 
 ```bash
-cd /home/hashcp/project12-app && deploy/publish_companion.sh ~/project12-companion-0.2.0.apk 0.2.0 2
+cd /home/hashcp/project12-app && deploy/publish_companion.sh ~/project12-companion-0.2.2.apk 0.2.2 4
 ```
 
 It stores `project12-companion-<version>.apk`. It refuses to overwrite a different file under the same version,
 points `companion.json` at it, and ends with `offered: project12-companion-<version>.apk` once Project12 offers it.
 No restart is needed. Smoke check: sign in on the phone, open *Your data → Health Connect*, tap **Download Android
-companion** and check that the file name and size match. A newer APK installs over the old one only if it is signed
+companion** and check that the file name and size match. Publish only APKs signed with the release key
+(`android/release/README.md`), never a debug build. A newer APK installs over the old one only if it is signed
 with the same key and has a higher version code.
 
 ## Scheduled jobs and the release lock

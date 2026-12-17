@@ -63,7 +63,10 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
 - **In the background:** off by default. When turned on, it runs a WorkManager job every 6 hours with network. Reading in the background needs Health Connect's background-read feature and permission. Where either is missing, the background job only writes workouts and reading waits for the next time the app is opened.
 - **Every sync:**
   - Permissions are checked first.
-  - Reading starts from the last successful sync minus a 2-day overlap, never more than 30 days back.
+  - Each category is read one at a time, from its own position minus a 2-day overlap, never more than 30 days back. A category's position moves only when it was read and every record of it was accepted. So a category turned on or allowed later gets its full 30 days, and a category whose read failed, or with a rejected record, is read again next time, while the others still sync.
+  - Pairing, choices, syncs (on screen and in the background), removal and disconnect run one at a time.
+- **Pairing:** the website address, the token and the account are saved together, and only after pairing succeeds. A failed attempt with another address leaves the phone connected to its current website, so a token is only ever sent to the website that issued it. Positions and written versions are kept per website and account.
+- **Removing workouts offline:** writing stops on the phone before anything is deleted, and stays stopped until the website confirms it is off (told at the next sync), or until the member turns it on again in the app.
   - Steps and heart rate are re-aggregated for whole local days, so a day's total is replaced, not added to.
   - The last result is shown in the app.
 - **Not yet handled:** deletion of *read* records in Health Connect (`getChanges`). A record deleted on the phone after it was copied stays on the website until the member deletes the copied data.
@@ -117,7 +120,7 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
 
 ## Physical Samsung test (owner)
 Use your own data; keep no screenshots of health data in the repo. Nothing here has been run on a phone yet.
-1. **Install** the APK over 0.1.0. It is signed with the same debug key, so it updates in place and stays paired. Note the Android, One UI and Health Connect versions.
+1. **Install** the release APK. It is signed with the Project12 release key, so uninstall the debug test build (0.1.0–0.2.1) first and connect again with a new code (`android/release/README.md`). Note the Android, One UI and Health Connect versions.
 2. **Sources:** in Health Connect → Data and access, note which apps write sleep, resting HR, HRV, weight, steps, heart rate and exercise. Note in particular whether Helio/Zepp writes directly or only through Samsung Health. **Which fields Helio/Zepp exposes is not confirmed until this step.**
 3. **Choices:** on the website, *Your data → Health Connect → What to exchange*, tick everything you want, including *My Project12 workouts*, and Save. In the app, check that the same boxes are ticked. Tap *Save choices and allow access* and allow only some of them.
 4. **Sync now.** The app should name the categories still not allowed. On the website, compare the 14-day table and *Recovery* charts with Health Connect: dates, units (kg, ms, bpm, steps), sources, and "–" (not 0) where there's nothing.

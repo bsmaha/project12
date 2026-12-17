@@ -275,3 +275,44 @@ def test_another_apps_copy_of_a_project12_workout_is_not_counted_again(planned_u
     rows = {r["date"]: r for r in services.nightly(planned_user)[0]}
     shown = [w["type"] for r in rows.values() for w in r["workouts"]]
     assert shown == ["Walking"]  # the Samsung Health copy of the Project12 session is not another workout
+
+
+@pytest.mark.django_db
+def test_a_workout_that_ages_out_of_the_window_stays_written(planned_user):
+    token = paired(planned_user)
+    set_prefs(token, write_workouts=True)
+    s, _, _ = do_workout(planned_user)
+    (first,) = outbox(token)["workouts"]
+    ScheduledSession.objects.filter(pk=s.pk).update(date=s.date - dt.timedelta(days=services.WRITE_WINDOW_DAYS + 30))
+    (later,) = outbox(token)["workouts"]
+    assert later == first  # still a workout: not deleted on the phone, not even re-versioned
+    s.delete()
+    (gone,) = outbox(token)["workouts"]
+    assert gone == {"client_record_id": first["client_record_id"], "version": first["version"] + 1, "deleted": True}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_first_fetches_at_once_issue_one_id_per_workout(planned_user):
+    import threading
+
+    from django.db import connection
+    token = paired(planned_user)
+    set_prefs(token, write_workouts=True)
+    do_workout(planned_user)
+    do_workout(planned_user, days=2)
+    start, answers = threading.Barrier(2), []
+
+    def fetch():
+        try:
+            start.wait()
+            answers.append(outbox(token))
+        finally:
+            connection.close()
+    threads = [threading.Thread(target=fetch) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(answers) == 2 and answers[0] == answers[1]
+    assert WorkoutExport.objects.filter(user=planned_user).count() == 2
+    assert {w["version"] for w in answers[0]["workouts"]} == {1}

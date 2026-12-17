@@ -10,8 +10,8 @@ android {
         applicationId = "com.project12.companion"
         minSdk = 28 // Health Connect itself needs Android 9 (API 28) or newer
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
