@@ -160,8 +160,51 @@ as a role that can create databases).
    A donation is marked paid only when Stripe reports `payment_status=paid` and the amount, currency and mode match.
 4. After a week of clean HTTPS, raise `P12_HSTS_SECONDS`.
 
-## Updating
+## Updating (as hashcp)
 
 ```bash
-cd /home/hashcp/project12-app && git pull && /home/hashcp/project12-venv/bin/pip install -r requirements.txt && deploy/manage.sh migrate && deploy/manage.sh collectstatic --noinput && sudo systemctl restart project12
+cd /home/hashcp/project12-app && deploy/update.sh <release-sha>
 ```
+
+`update.sh [REF]` (default `origin/main`) refuses a checkout with local
+changes, takes a pre-deploy `pg_dump`, records `time PREV NEW DUMP` in
+`releases.log` (next to the backups), then checks out REF, installs
+requirements, migrates, collects static files, runs `check --deploy`,
+restarts and waits for `/health`. If health fails it prints the rollback
+command and exits non-zero; it never rolls back on its own.
+
+The restart uses `P12_RESTART_CMD` (default `sudo systemctl restart project12`),
+so hashcp needs a sudoers line for exactly that command, or root runs it.
+
+## Rolling back (as hashcp)
+
+```bash
+cd /home/hashcp/project12-app && deploy/rollback.sh
+```
+
+Rolls back the last update recorded in `releases.log` (only that one, and
+only if the checkout is still at the version it installed). If that update
+added migrations, a code-only rollback is refused (exit 2), because old code
+may not run on the new schema. Then:
+
+```bash
+cd /home/hashcp/project12-app && deploy/rollback.sh --with-db
+```
+
+takes a fresh backup of the current state, then replaces the database with
+the pre-deploy dump in a single transaction (any error leaves it untouched).
+Anything logged after the update is lost from the live database but kept in
+that fresh backup.
+
+## Rehearsal (local, before any release)
+
+```bash
+deploy/rehearse.sh <base-ref> [target-ref]
+```
+
+Runs the whole cycle against a throwaway database (`p12_rehearse`) and a
+gunicorn on port 8499 on a development machine: first install at the base,
+seed a user, backup and restore drill, update to the target, code-only rollback
+refused, rollback with database restore, then checks that the data and schema
+are back at the base. It needs local PostgreSQL with `sudo -u postgres` and
+cleans up after itself. Never run it on the server.
