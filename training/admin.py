@@ -1,7 +1,11 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import Exercise, ExerciseAlternative, ExerciseVideo, ImportAudit, PlanVersion
+from django import forms
+from django.contrib import messages
+
+from . import videos
+from .models import Exercise, ExerciseAlternative, ExerciseVideo, ImportAudit, PlanVersion, VideoReport
 
 
 class AlternativeInline(admin.TabularInline):
@@ -34,13 +38,61 @@ def reject(modeladmin, request, queryset):
     queryset.update(review_state="rejected", reviewed_by=str(request.user.pk), reviewed_at=timezone.now())
 
 
+@admin.action(description="Search YouTube for review candidates (needs P12_YOUTUBE_API_KEY)")
+def search_candidates(modeladmin, request, queryset):
+    for ex in queryset[:3]:
+        try:
+            made = videos.search(ex)
+        except Exception as e:  # noqa: BLE001
+            modeladmin.message_user(request, f"{ex.name}: {e}", messages.WARNING)
+        else:
+            modeladmin.message_user(request, f"{ex.name}: {len(made)} candidate(s) queued, not published")
+
+
+ExerciseAdmin.actions = [search_candidates]
+
+
+class VideoForm(forms.ModelForm):
+    """Paste an ID or any YouTube URL; it is stored as the 11-character ID. New videos always start as candidates."""
+
+    class Meta:
+        model = ExerciseVideo
+        fields = "__all__"
+
+    def clean_provider_id(self):
+        vid = videos.parse_id(self.cleaned_data["provider_id"])
+        if not vid:
+            raise forms.ValidationError("Not a YouTube video ID or URL.")
+        return vid
+
+    def clean(self):
+        data = super().clean()
+        if self.instance.pk is None:
+            data["review_state"] = "candidate"
+        return data
+
+
+@admin.register(VideoReport)
+class VideoReportAdmin(admin.ModelAdmin):
+    list_display = ("video", "reason", "created_at", "resolved")
+    list_filter = ("resolved", "reason")
+    list_editable = ("resolved",)
+    readonly_fields = ("user", "video", "reason", "created_at")
+
+
 @admin.register(ExerciseVideo)
 class ExerciseVideoAdmin(admin.ModelAdmin):
-    list_display = ("exercise", "rank", "provider_id", "channel", "title", "review_state", "available", "is_ai_generated", "skip_count")
+    form = VideoForm
+    list_display = ("exercise", "rank", "provider_id", "channel", "title", "review_state", "available", "is_ai_generated",
+                    "skip_count", "open_reports")
     list_filter = ("review_state", "available", "exercise")
     list_editable = ("rank",)
     actions = [approve, reject]
     readonly_fields = ("skip_count", "reviewed_by", "reviewed_at", "checked_at", "preview")
+
+    @admin.display(description="Reports")
+    def open_reports(self, obj):
+        return obj.reports.filter(resolved=False).count()
 
     @admin.display(description="Watch")
     def preview(self, obj):

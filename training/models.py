@@ -272,3 +272,18 @@ class AdjustmentDecision(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "key"], name="uniq_adjustment_key")]
+
+
+class VideoReport(models.Model):
+    """A user's 'this video isn't right' report. Admins decide; a report never changes what others see by itself."""
+
+    REASONS = [("wrong", "Wrong movement or variant"), ("unsafe", "Looks unsafe"), ("broken", "Doesn't play"),
+               ("other", "Other")]
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    video = models.ForeignKey(ExerciseVideo, on_delete=models.CASCADE, related_name="reports")
+    reason = models.CharField(max_length=10, choices=REASONS, default="other")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "video"], name="uniq_video_report")]

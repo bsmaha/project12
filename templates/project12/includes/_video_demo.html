@@ -5,7 +5,7 @@
 {% if first %}
 <div class="p12-video" data-p12-video data-title="{{ exercise.name }} demonstration"
      data-queue="{% for x in exercise.videos %}{{ x.provider_id }}:{{ x.start_seconds|default:0 }}:{{ x.channel }}{% if not forloop.last %}|{% endif %}{% endfor %}"
-     data-skip-url="{% url 'videos:skip' exercise.pk %}">
+     data-skip-url="{% url 'videos:skip' exercise.pk %}" data-report-url="{% url 'videos:report' exercise.pk %}">
   {% csrf_token %}
   <button type="button" class="p12-btn p12-video__poster" data-p12-video-play>
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0057B7"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>
@@ -14,6 +14,7 @@
   <div data-p12-video-slot></div>
   <div class="p12-actionbar__row" data-p12-video-controls hidden>
     {% if exercise.videos|length > 1 %}<button type="button" class="p12-btn" data-p12-video-next>Different video <span class="p12-sr">, </span><span style="font-weight:500;font-size:.8125rem" data-p12-video-pos></span></button>{% endif %}
+    <button type="button" class="p12-btn" data-p12-video-report>Report video</button>
     <button type="button" class="p12-btn" data-p12-video-close>{% if current_set %}Back to set {{ current_set.number }}{% else %}Close video{% endif %}</button>
   </div>
 </div>

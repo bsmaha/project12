@@ -149,6 +149,7 @@ PROJECT12_SUPPORT_URL = env("P12_SUPPORT_URL", "")
 # In-app donations via Stripe Checkout (ported from FleetLeaks). Both keys set = the support card opens our own page.
 STRIPE_SECRET_KEY = env("P12_STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
+YOUTUBE_API_KEY = env("P12_YOUTUBE_API_KEY", "")  # optional: admin-side candidate search only
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.

@@ -25,7 +25,8 @@ schedule = ([
     path("resume/", tv.resume_plan, name="resume"),
 ], "schedule")
 
-videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip")], "videos")
+videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
+           path("exercise/<int:pk>/report/", tv.video_report, name="report")], "videos")
 support = ([path("dismiss/", tv.support_dismiss, name="dismiss")], "support")
 donations = ([path("", donate.give, name="give")], "donations")
 data = ([

@@ -111,6 +111,16 @@
         fetch(root.dataset.skipUrl, { method: "POST", body: body, headers: { "X-CSRFToken": token.value }, credentials: "same-origin" }).catch(function () {});
       }
     });
+    var report = root.querySelector("[data-p12-video-report]");
+    if (report) report.addEventListener("click", function () {
+      if (!confirm("Report this video as wrong or unsuitable? We'll review it; it stays until then.")) return;
+      var token = root.querySelector("input[name=csrfmiddlewaretoken]");
+      var body = new FormData(); body.append("video", queue[i].id); body.append("reason", "wrong");
+      fetch(root.dataset.reportUrl, { method: "POST", body: body, credentials: "same-origin",
+        headers: { "X-CSRFToken": token ? token.value : "", "Accept": "application/json" } })
+        .then(function (r) { report.textContent = r.ok ? "Reported · thanks" : "Couldn't report"; report.disabled = r.ok; })
+        .catch(function () { report.textContent = "Couldn't report"; });
+    });
     root.querySelector("[data-p12-video-close]").addEventListener("click", function () {
       slot.replaceChildren(); controls.hidden = true; play.hidden = false; play.focus();
     });

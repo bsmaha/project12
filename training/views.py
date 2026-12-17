@@ -19,7 +19,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, 
 
 from . import adjust, catalog, planner, workouts
 from .models import (Exercise, ExerciseVideo, PullupTest, ScheduledSession, SessionExercise, SetResult,
-                     UserVideoChoice)
+                     UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
                          target_text)
 
@@ -697,6 +697,24 @@ def video_skip(request, pk):
     approved.filter(provider_id=request.POST.get("skipped", "")).update(skip_count=F("skip_count") + 1)
     UserVideoChoice.objects.update_or_create(user=request.user, exercise=exercise, defaults={"video": chosen})
     return HttpResponse(status=204)
+
+
+@require_POST
+@app_view()
+def video_report(request, pk):
+    """Report an approved video as unsuitable. Only admins act on it; nothing changes for others automatically."""
+    exercise = get_object_or_404(Exercise, pk=pk)
+    video = ExerciseVideo.objects.filter(exercise=exercise, review_state="approved",
+                                         provider_id=request.POST.get("video", "")).first()
+    if video is None:
+        return HttpResponse(status=400)
+    reason = request.POST.get("reason", "other")
+    VideoReport.objects.get_or_create(user=request.user, video=video,
+                                      defaults={"reason": reason if reason in dict(VideoReport.REASONS) else "other"})
+    if wants_json(request):
+        return JsonResponse({"reported": True})
+    messages.info(request, "Thanks. We'll review that video.")
+    return redirect(request.POST.get("next") if url_has_allowed_host_and_scheme(request.POST.get("next"), {request.get_host()}) else "today")
 
 
 @require_POST
