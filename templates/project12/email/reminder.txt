@@ -7,3 +7,4 @@ Open Today: {{ link }}
 Can't train today? You can postpone or skip from the same screen. No catching up needed.
 
 Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}

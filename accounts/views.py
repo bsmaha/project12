@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth import views as auth_views
@@ -7,6 +8,7 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.ratelimit import client_ip, rate_limited
@@ -14,6 +16,19 @@ from core.ratelimit import client_ip, rate_limited
 from . import emails
 from .forms import DeleteAccountForm, EmailAuthForm, SignupForm
 from .models import Profile, User
+
+
+
+@transaction.atomic
+def delete_user(user):
+    """Everything personal goes. Sessions first: they protect the plan versions they were built from. Payment
+    records stay for bookkeeping, detached from the person and without their message."""
+    from donations.models import Donation
+    from training.models import ScheduledSession
+    Donation.objects.filter(user=user).update(message="")
+    ScheduledSession.objects.filter(user=user).delete()
+    user.delete()
+
 
 TOO_MANY = "Too many attempts. Wait a few minutes and try again."
 
@@ -139,7 +154,20 @@ def delete_account(request):
         if form.is_valid():
             user = request.user
             logout(request)
-            user.delete()  # cascades to profile, plan, sessions, results, notes, imports
+            delete_user(user)  # cascades to profile, plan, sessions, results, notes, imports
             messages.info(request, "Your account and all its data were deleted.")
             return redirect("home")
     return render(request, "project12/app/settings/delete_account.html", {"form": form})
+
+
+@csrf_exempt  # the signed token is the credential; mail clients' one-click POST (RFC 8058) carries no CSRF token
+def unsubscribe(request, token):
+    """GET asks (link scanners must not unsubscribe anyone); POST turns reminder emails off. No sign-in needed."""
+    pk = emails.read_unsubscribe_token(token)
+    profile = Profile.objects.filter(user_id=pk).first() if pk else None
+    if profile is None:
+        return render(request, "project12/account/unsubscribe.html", {"state": "invalid"}, status=400)
+    if request.method == "POST":
+        Profile.objects.filter(pk=profile.pk).update(reminder_enabled=False)
+        return render(request, "project12/account/unsubscribe.html", {"state": "done"})
+    return render(request, "project12/account/unsubscribe.html", {"state": "ask"})

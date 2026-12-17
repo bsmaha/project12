@@ -171,6 +171,8 @@ def validate(user, data):
     tpl = data.get("template")
     known = {e.slug: e for e in Exercise.objects.filter(published=True)}
     clean_tpl = {"schema": "project12.template.v1", "strength": [], "mobility": []}
+    if isinstance(tpl, dict) and tpl.get("schema") == "project12.template.v1":
+        tpl = {k: v for k, v in tpl.items() if k != "schema"}  # an exported template re-imports unchanged
     if not isinstance(tpl, dict) or set(tpl) - {"strength", "mobility"}:
         errors.append("template must have \"strength\" and optionally \"mobility\" lists.")
         tpl = {}
@@ -277,10 +279,7 @@ def import_upload(request):
     except (UnicodeDecodeError, ValueError):
         return data_home(request, upload_errors=["That file isn't valid JSON."])
     name = re.sub(r"[^\w.\- ]", "_", (f.name or "plan.json"))[:120]
-    errors, warnings, cleaned = validate(request.user, data)
-    audit = ImportAudit.objects.create(user=request.user, token=secrets.token_urlsafe(24), filename=name,
-                                       payload=data if not errors else {}, base_version=data.get("base_plan_version") if isinstance(data, dict) and isinstance(data.get("base_plan_version"), int) else None,
-                                       status="previewed" if not errors else "rejected")
+    audit, errors, warnings = create_audit(request.user, data, name)
     request.session[f"import:{audit.token}"] = {"errors": errors, "warnings": warnings}
     return redirect("data:import_preview", audit.token)
 
@@ -310,29 +309,48 @@ def import_preview(request, token):
     return render(request, "project12/app/import_preview.html", {"preview": preview})
 
 
-@require_POST
-@app_view()
-def import_apply(request, token):
+def create_audit(user, data, filename):
+    """Validate an uploaded revision and store it behind a one-time token. Returns (audit, errors, warnings)."""
+    errors, warnings, _cleaned = validate(user, data)
+    base = data.get("base_plan_version") if isinstance(data, dict) and isinstance(data.get("base_plan_version"), int) else None
+    audit = ImportAudit.objects.create(user=user, token=secrets.token_urlsafe(24), filename=filename,
+                                       payload=data if not errors else {}, base_version=base,
+                                       status="previewed" if not errors else "rejected")
+    return audit, errors, warnings
+
+
+def apply_audit(user, token):
+    """Apply a previewed import atomically. Returns (version or None, errors). Applying twice changes nothing."""
     with transaction.atomic():
-        audit = get_object_or_404(ImportAudit.objects.select_for_update(), token=token, user=request.user)
+        audit = ImportAudit.objects.select_for_update().get(token=token, user=user)
         if audit.status != "previewed":
-            return redirect("data:home")  # applying twice changes nothing
-        errors, _warnings, cleaned = validate(request.user, audit.payload)
+            return audit.created_version, []
+        errors, _warnings, cleaned = validate(user, audit.payload)  # the plan may have changed since the preview
         if errors:
             audit.status = "rejected"
             audit.save(update_fields=["status"])
-            request.session[f"import:{token}"] = {"errors": errors}
-            return redirect("data:import_preview", token)
-        profile = request.user.profile
+            return None, errors
+        profile = user.profile
         if cleaned["strength_days"]:
             profile.strength_days = ",".join(cleaned["strength_days"])
             profile.save(update_fields=["strength_days"])
-        latest = planner.latest_version(request.user)
-        v = planner.new_version(request.user, cleaned["template"], "import", cleaned["effective_date"], cleaned["rationale"], stage=latest.stage)
-        planner.regenerate(request.user, v, cleaned["effective_date"])
+        latest = planner.latest_version(user)
+        v = planner.new_version(user, cleaned["template"], "import", cleaned["effective_date"], cleaned["rationale"], stage=latest.stage)
+        planner.regenerate(user, v, cleaned["effective_date"])
         audit.status, audit.created_version, audit.applied_at = "applied", v, timezone.now()
         audit.save(update_fields=["status", "created_version", "applied_at"])
-    return redirect("plan")
+        return v, []
+
+
+@require_POST
+@app_view()
+def import_apply(request, token):
+    get_object_or_404(ImportAudit, token=token, user=request.user)
+    version, errors = apply_audit(request.user, token)
+    if errors:
+        request.session[f"import:{token}"] = {"errors": errors}
+        return redirect("data:import_preview", token)
+    return redirect("plan" if version else "data:home")
 
 
 @app_view()

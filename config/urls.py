@@ -4,7 +4,7 @@ from django.urls import include, path
 from accounts import views as acc
 from core import views as core
 from donations import views as donate
-from training import exchange, settings_views as sv, views as tv
+from training import api, exchange, settings_views as sv, views as tv
 
 workouts = ([
     path("session/<int:pk>/start/", tv.start, name="start"),
@@ -39,6 +39,19 @@ data = ([
     path("schema/", exchange.schema, name="schema"),
 ], "data")
 
+api_v1 = ([
+    path("", api.index, name="index"),
+    path("me", api.me, name="me"),
+    path("today", api.today, name="today"),
+    path("sessions", api.sessions, name="sessions"),
+    path("sessions/<int:pk>", api.session_detail, name="session"),
+    path("sets/<int:pk>/log", api.log_set, name="log_set"),
+    path("export", api.export, name="export"),
+    path("imports", api.imports, name="imports"),
+    path("imports/<str:token>", api.import_detail, name="import"),
+    path("imports/<str:token>/apply", api.import_apply, name="import_apply"),
+], "api")
+
 urlpatterns = [
     path("", core.home, name="home"),
     path("program/", core.program, name="program"),
@@ -53,6 +66,7 @@ urlpatterns = [
     path("account/verify/sent/", acc.verify_sent, name="verify_sent"),
     path("account/verify/resend/", acc.verify_resend, name="verify_resend"),
     path("account/verify/<str:token>/", acc.verify_email, name="verify_email"),
+    path("account/unsubscribe/<str:token>/", acc.unsubscribe, name="unsubscribe"),
     path("account/login/", acc.LoginView.as_view(), name="login"),
     path("account/logout/", acc.logout_view, name="logout"),
     path("account/password/reset/", acc.PasswordResetView.as_view(), name="password_reset"),
@@ -76,6 +90,7 @@ urlpatterns = [
     path("app/workout/", include(workouts)),
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),
+    path("api/v1/", include(api_v1)),
     path("app/support/", include(support)),
     path("app/data/", include(data)),
     path("app/support-project12/", include(donations)),

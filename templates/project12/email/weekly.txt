@@ -7,3 +7,4 @@ Next week has {{ next_planned }} session(s). Rest days stay rest days.
 See your progress: {{ link }}
 
 Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}

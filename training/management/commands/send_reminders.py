@@ -30,7 +30,7 @@ def claim(user, kind, key):
 def deliver(d, template, subject, **ctx):
     d.attempts += 1
     try:
-        emails.send(template, d.user, subject, **ctx)
+        emails.send_optional(template, d.user, subject, **ctx)
         d.sent_at = timezone.now()
         d.last_error = ""
     except Exception as e:  # noqa: BLE001 - recorded, retried next run
