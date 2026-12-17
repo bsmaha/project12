@@ -1,5 +1,5 @@
 {% extends "project12/account/_layout.html" %}
-{# form: Django form with display_name, email, password1. Standard errors render under each field. #}
+{# form: Django form with display_name, email, password1, accept_terms. Standard errors render under each field. #}
 {% block title %}Create your account · Project12{% endblock %}
 {% block account %}
   <div style="display:grid;gap:6px">
@@ -23,8 +23,13 @@
       <span class="p12-help" id="h-pw">At least 10 characters.</span>
       {% for e in form.password1.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}
     </label>
+    <label class="p12-check" style="display:flex;gap:10px;align-items:flex-start">
+      <input type="checkbox" name="accept_terms" value="1" required{% if form.accept_terms.value %} checked{% endif %}{% if form.accept_terms.errors %} aria-invalid="true" aria-describedby="e-terms"{% endif %}>
+      <span>I have read and accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a>, including the Assumption of Risk and Liability Waiver, and understand the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</span>
+    </label>
+    {% for e in form.accept_terms.errors %}<span class="p12-error" id="e-terms" role="alert">{{ e }}</span>{% endfor %}
     <button class="p12-btn p12-btn--primary">Create account</button>
   </form>
-  <p style="color:var(--p12-muted);line-height:1.5">We'll email a link to confirm your address. By continuing you agree to the <a href="{% url 'privacy' %}">privacy notice</a>.</p>
+  <p style="color:var(--p12-muted);line-height:1.5">We'll email a link to confirm your address. The <a href="{% url 'privacy' %}">privacy notice</a> explains what is stored and how to delete it.</p>
   <p style="margin-top:auto;text-align:center">Already have an account? <a href="{% url 'login' %}" style="font-weight:700">Sign in</a></p>
 {% endblock %}

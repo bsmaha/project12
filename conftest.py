@@ -17,7 +17,11 @@ def make_user(email="a@example.com", **profile):
     from accounts.models import Profile, User
     from django.utils import timezone
     u = User.objects.create_user(email, "a-long-test-password", display_name="Test", email_verified_at=timezone.now())
+    accept = profile.pop("accept_terms", True)
     Profile.objects.create(user=u, **{"equipment": ["low_bar", "band", "high_bar"], **profile})
+    if accept:
+        from accounts import terms
+        terms.record(u)
     return u
 
 

@@ -9,6 +9,8 @@ class SignupForm(forms.Form):
     display_name = forms.CharField(max_length=60)
     email = forms.EmailField(max_length=254)
     password1 = forms.CharField(strip=False)
+    accept_terms = forms.BooleanField(required=True, error_messages={
+        "required": "To create an account, read and accept the Terms of Use."})
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -27,6 +29,11 @@ class SignupForm(forms.Form):
             except forms.ValidationError as e:
                 self.add_error("password1", e)
         return data
+
+
+class AcceptTermsForm(forms.Form):
+    accept_terms = forms.BooleanField(required=True, error_messages={
+        "required": "To use Project12, read and accept the Terms of Use."})
 
 
 class EmailAuthForm(AuthenticationForm):

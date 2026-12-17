@@ -113,6 +113,7 @@ urlpatterns = [
     path("equipment/", core.equipment, name="equipment"),
     path("privacy/", core.privacy, name="privacy"),
     path("safety/", core.safety, name="safety"),
+    path("terms/", core.terms, name="terms"),
     path("health", core.health, name="health"),
     path("contact/", launch.contact, name="contact"),
     path("analytics/", launch.analytics_preferences, name="analytics_preferences"),
@@ -121,6 +122,7 @@ urlpatterns = [
     path("sitemap.xml", launch.sitemap, name="sitemap"),
 
     path("account/signup/", acc.signup, name="signup"),
+    path("account/terms/", acc.accept_terms, name="accept_terms"),
     path("account/verify/sent/", acc.verify_sent, name="verify_sent"),
     path("account/verify/resend/", acc.verify_resend, name="verify_resend"),
     path("account/verify/<str:token>/", acc.verify_email, name="verify_email"),
