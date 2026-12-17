@@ -5,7 +5,7 @@ A small companion, not a fitness app. With the user's consent it reads **sleep s
 ## What it does and does not do
 - **Read only.** Two permissions: `READ_SLEEP` and `READ_RESTING_HEART_RATE`. It never writes to Health Connect. It does not ask for background reads or for history older than 30 days.
 - **Manual sync.** Nothing runs in the background. Each tap on *Sync now* reads from the last successful sync, minus a 2-day overlap, and never more than 30 days back. 30 days is also Health Connect's default history limit for a newly granted app. Permissions are checked before every read, because the user can revoke them at any time.
-- **Pairing.** A one-time code from the website (see `docs/API.md`). The phone stores the device token in app-private preferences; `allowBackup` is false. *PoC gap:* the token is not yet in the Android Keystore.
+- **Pairing.** A one-time code from the website (see `docs/API.md`). The phone stores the device token in app-private preferences. `allowBackup` is false, and data-extraction rules exclude the preferences from backup and transfer. *PoC gap:* the token is not yet in the Android Keystore.
 - **Source, date and deduplication.**
   - Each record keeps its Health Connect id, the package that wrote it (`dataOrigin`), its times with offsets, and Health Connect's `lastModifiedTime`.
   - The server deduplicates on (account, type, record id), and the phone also drops repeats before upload.
@@ -28,7 +28,7 @@ A small companion, not a fitness app. With the user's consent it reads **sleep s
 
 ## Layout and tests
 - `android/core`: platform-free Kotlin. It holds the payload format, the sync window, the API client (HTTPS only, except loopback in tests; it never follows redirects, so the token is never re-sent elsewhere) and the sync engine. Run `gradle -p android/core test`: 7 tests with an in-memory Health Connect and a fake server on loopback. They cover pairing, batching (1200 records → 500/500/200), deduplication, a failed batch that keeps the sync mark so a retry re-sends, a revoked token that is forgotten, disconnecting while offline, and refusing plain HTTP.
-- `android/app`: the thin Android layer: one screen, the rationale activity, the Health Connect reader and the preferences store. **Not compiled in this environment.** Google's Maven repository and the Android SDK (`dl.google.com`) are not reachable from the build container. It needs a build with Android Studio, or the SDK, before any device test.
+- `android/app`: the thin Android layer: one screen, the rationale activity, the Health Connect reader and the preferences store. It compiles (`gradle :app:assembleDebug`, Android SDK platform 36, build-tools 36.0.0). `lintDebug` reports 0 errors. The 4 warnings left are cosmetic: the default icon, KTX `edit`, and the Kotlin plugin note for AGP 9. On Android 12 and later, data-extraction rules keep the app's preferences, including the token, out of cloud backup and device transfer. It has not yet been run on a device.
 - Server: `health/` (models, services, API, web pages) and `tests/test_health.py` (pairing, token scope, idempotent import, rejection, isolation, disconnect and delete, single-source nights, export and deletion, training unchanged).
 
 ## Waiting for Ben: physical Samsung test
