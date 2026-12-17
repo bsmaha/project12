@@ -33,7 +33,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Sleep and heart rate", "Records imported by the Android companion, with their source", False),
-    ("coach", "AI Coach", "Saved coach reviews, sharing choices and plan proposals. Never your API key", False),
+    ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
@@ -98,6 +98,15 @@ def build_export(user, parts):
                            "plan_version": x.plan_version, "rationale": x.rationale, "operations": x.operations,
                            "refused": x.refused} for x in CoachProposal.objects.filter(user=user)],
         }
+        from connector.models import ConnectorCall
+        from connector.tools import connected_apps
+        out["coach"]["connected_apps"] = [  # names and permissions only, never tokens
+            {"name": a["name"], "connected_at": a["connected_at"].isoformat(), "permissions": sorted(a["scopes"])}
+            for a in connected_apps(user)]
+        out["coach"]["app_calls"] = [
+            {"at": c.at.isoformat(), "app": c.application.name if c.application else None, "tool": c.tool,
+             "ok": c.ok, "error": c.error}
+            for c in ConnectorCall.objects.filter(user=user).select_related("application")]
     return out
 
 

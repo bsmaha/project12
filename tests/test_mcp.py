@@ -359,3 +359,14 @@ def test_protocol_versions_headers_origin_and_methods(on, planned_user):
     assert Client().get("/mcp", HTTP_AUTHORIZATION=f"Bearer {t}").status_code == 405
     assert rpc(t, "resources/list").json()["error"]["code"] == -32601
     assert result(call(t, "get_today_plan", version="2026-07-28"))["isError"] is False
+
+
+
+def test_export_lists_connected_apps_without_tokens(on, planned_user):
+    from training.exchange import build_export
+    tok, app = connect(planned_user)
+    call(tok["access_token"], "get_today_plan")
+    out = build_export(planned_user, {"coach"})["coach"]
+    assert [a["name"] for a in out["connected_apps"]] == [app.name]
+    assert out["app_calls"][0]["tool"] == "get_today_plan"
+    assert tok["access_token"] not in str(out) and tok["refresh_token"] not in str(out)
