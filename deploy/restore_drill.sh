@@ -4,7 +4,8 @@
 # Needs a role allowed to CREATE DATABASE (run as postgres, or grant CREATEDB to the role).
 #   deploy/restore_drill.sh [BACKUP_DIR] [PGPORT]
 set -euo pipefail
-DIR="${1:-/home/hashcp/project12-backups}"
+P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
+DIR="${1:-${P12_BACKUP_DIR:-$P12_HOME/project12-backups}}"
 PORT="${2:-5432}"
 LATEST="$(ls -1t "$DIR"/project12-*.dump 2>/dev/null | head -1 || true)"
 [[ -n "$LATEST" ]] || { echo "drill: no unencrypted dump in $DIR (decrypt one first)"; exit 1; }

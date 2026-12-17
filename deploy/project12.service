@@ -1,7 +1,8 @@
-# TEMPLATE for /etc/systemd/system/project12.service on Deddi (install as root; see deploy/DEPLOY.md).
-# Pattern adapted from WPBR's hardened loopback units (wp-bulk-replace @6070bd6, tools/wpbr-crm/deploy/wpbr-crm.service)
-# and HashCP's hashcp-sync.service layout (user hashcp, env file in the home directory, outside the docroot).
-# gunicorn listens on 127.0.0.1 ONLY; Apache proxies project12.hashcp.com to it.
+# TEMPLATE for /etc/systemd/system/project12.service (install as root; see deploy/DEPLOY.md). Replace the user,
+# group and the paths under /home/project12 with your service account and the layout of deploy/_env.sh: the checkout,
+# virtualenv and env file side by side in one directory, outside any web document root.
+# Hardening adapted from the owner's WP Bulk Replace loopback units (wp-bulk-replace @6070bd6).
+# gunicorn listens on 127.0.0.1 ONLY; your HTTPS reverse proxy forwards your hostname to it.
 [Unit]
 Description=Project12 (Django/gunicorn, loopback only)
 After=network.target postgresql-16.service postgresql.service
@@ -10,12 +11,12 @@ StartLimitBurst=10
 
 [Service]
 Type=simple
-User=hashcp
-Group=hashcp
-EnvironmentFile=/home/hashcp/project12.env
+User=project12
+Group=project12
+EnvironmentFile=/home/project12/project12.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-WorkingDirectory=/home/hashcp/project12-app
-ExecStart=/bin/sh -c 'exec /home/hashcp/project12-venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:${P12_PORT} --workers 2 --timeout 30 --access-logfile - --forwarded-allow-ips 127.0.0.1'
+WorkingDirectory=/home/project12/project12-app
+ExecStart=/bin/sh -c 'exec /home/project12/project12-venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:${P12_PORT} --workers 2 --timeout 30 --access-logfile - --forwarded-allow-ips 127.0.0.1'
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

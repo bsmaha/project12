@@ -2,16 +2,17 @@
 # Nightly PostgreSQL backup for Project12. Adapted from Dogear's scripts/backup_database.sh
 # (dogear @258c3c4): custom-format dump, optional GPG encryption, optional rclone off-site copy,
 # local retention. Reads the env file as data (KEY=VALUE lines), never sources it as shell.
-#   deploy/backup.sh [ENV_FILE]   (default /home/hashcp/project12.env)
+#   deploy/backup.sh [ENV_FILE]   (default $P12_ENV_FILE, else project12.env beside the checkout: deploy/_env.sh)
 set -euo pipefail
 umask 077
-ENV_FILE="${1:-/home/hashcp/project12.env}"
+P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
+ENV_FILE="${1:-${P12_ENV_FILE:-$P12_HOME/project12.env}}"
 while IFS= read -r line; do
   k="${line%%=*}"; v="${line#*=}"
   [[ "$k" =~ ^P12_[A-Z0-9_]+$ ]] && export "$k=$v"
 done < <(grep -E '^P12_[A-Z0-9_]+=' "$ENV_FILE")
 
-OUT="${P12_BACKUP_DIR:-/home/hashcp/project12-backups}"
+OUT="${P12_BACKUP_DIR:-$P12_HOME/project12-backups}"
 KEEP="${P12_BACKUP_KEEP_DAYS:-30}"
 mkdir -p "$OUT"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
