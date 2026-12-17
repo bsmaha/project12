@@ -43,7 +43,9 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
     def missing(vals, y):
         return [{"x": round(X[i], 1), "y": y, "text": "–"} for i, v in enumerate(vals) if v is None]
 
-    sy = lambda h: 88 - h / 9 * 80                                  # sleep 0–9 h
+    def sy(h):  # sleep 0–9 h
+        return 88 - h / 9 * 80
+
     sleep = {"title": "Sleep", "unit": "hours", "height": 96,
              "aria": f"Sleep per night. {sum(v is None for v in sleep_hours)} nights not recorded. Values in the table.",
              "grid": [{"y": round(sy(v), 1), "ty": round(sy(v) + 4, 1), "v": v} for v in (0, 4, 8)],
@@ -54,7 +56,9 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
     lo = min([b for b in resting_hr if b is not None] or [50])
     hi = max([b for b in resting_hr if b is not None] or [70])
     lo, hi = min(50, (lo // 10) * 10), max(70, -(-hi // 10) * 10)
-    hy = lambda b: 84 - (b - lo) / (hi - lo) * 74
+    def hy(b):
+        return 84 - (b - lo) / (hi - lo) * 74
+
     runs, cur = [], []
     for i, b in enumerate(resting_hr):
         if b is None:
@@ -72,7 +76,9 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
           "dots": [{"x": round(X[i], 1), "y": round(hy(b), 1)} for i, b in enumerate(resting_hr) if b is not None],
           "marks": missing(resting_hr, 80)}
 
-    ty = lambda p: 76 - p / 100 * 66
+    def ty(p):
+        return 76 - p / 100 * 66
+
     tr = {"title": "Training", "unit": "% of target reps", "height": 84,
           "aria": "Training: share of target reps done on each training day. Rest days are blank.",
           "grid": [{"y": round(ty(v), 1), "ty": round(ty(v) + 4, 1), "v": v} for v in (0, 100)],
