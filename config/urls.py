@@ -17,6 +17,7 @@ workouts = ([
     path("exercise/<int:pk>/edit/", tv.edit_attempt, name="edit_attempt"),
     path("session/<int:pk>/stop/", tv.stop, name="stop"),
     path("session/<int:pk>/recap/", tv.recap, name="recap"),
+    path("session/<int:pk>/checkin/", tv.checkin, name="checkin"),
     path("session/<int:pk>/finish/", tv.finish, name="finish"),
 ], "workouts")
 
@@ -50,6 +51,7 @@ api_v1 = ([
     path("imports", api.imports, name="imports"),
     path("imports/<str:token>", api.import_detail, name="import"),
     path("imports/<str:token>/apply", api.import_apply, name="import_apply"),
+    path("plan/status", api.plan_status, name="plan_status"),
 ], "api")
 
 urlpatterns = [
@@ -86,6 +88,8 @@ urlpatterns = [
     path("app/profile/equipment/", sv.equipment, name="settings_equipment"),
     path("app/profile/schedule/", sv.schedule_settings, name="settings_schedule"),
     path("app/profile/reminders/", sv.reminders, name="settings_reminders"),
+    path("app/profile/review/", sv.review, name="settings_review"),
+    path("app/profile/review/decide/", sv.review_decide, name="settings_review_decide"),
     path("app/profile/delete/", acc.delete_account, name="delete_account"),
     path("app/workout/", include(workouts)),
     path("app/schedule/", include(schedule)),

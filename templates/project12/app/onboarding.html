@@ -15,9 +15,13 @@
   <main class="p12-screen__body" style="padding-top:20px">
   {% if step == 1 %}
     <h1 class="p12-h1">How many strict pull-ups can you do today?</h1>
-    <p class="p12-lede">Zero is a perfectly good start. Guess if you're not sure; you can test later.</p>
+    <p class="p12-lede">Zero is a perfectly good start. No need to test: your best honest estimate is fine.</p>
     {% include "project12/includes/_stepper.html" with name="current_pullups" value=values.current_pullups|default:0 label="Strict pull-ups today" %}
     <p style="margin:0;text-align:center;color:var(--p12-muted)">Strict means from a dead hang, chin over the bar, no swinging.</p>
+    <label class="p12-option"><input type="checkbox" name="pullups_unknown" value="1" {% if values.pullups_known == False %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Not sure</span><span class="p12-option__note">You'll start with foundations. Record a check later if you like.</span></span></label>
+    <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Strength training so far</legend>
+      {% for code, label in experience_choices %}<label class="p12-option"><input type="radio" name="experience" value="{{ code }}" {% if code == values.experience or not values.experience and code == "new" %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ label }}</span></span></label>{% endfor %}
+    </fieldset>
   {% elif step == 2 %}
     <h1 class="p12-h1">What's your goal?</h1>
     <p class="p12-lede">Your number, your pace. You can change it any time.</p>
@@ -35,11 +39,11 @@
     </fieldset>
   {% elif step == 4 %}
     <h1 class="p12-h1">Which days suit you?</h1>
-    <p class="p12-lede">Pick 3 strength days. Short mobility days fill the gaps; one full rest day stays.</p>
+    <p class="p12-lede">Pick 2 or 3 strength days, with a day between them. Short mobility days fill the gaps; one full rest day stays.</p>
     <fieldset class="p12-chips" style="grid-template-columns:repeat(4,minmax(0,1fr))"><legend class="p12-sr">Strength days</legend>
       {% for code, label in weekdays %}<label class="p12-chip"><input type="checkbox" name="strength_days" value="{{ code }}" {% if code in values.strength_days %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </fieldset>
-    {% if days_error %}<p role="alert" style="margin:0;font-weight:700;color:var(--p12-partial)">Pick exactly 3 strength days.</p>{% endif %}
+    {% if days_error %}<p role="alert" style="margin:0;font-weight:700;color:var(--p12-partial)">Pick 2 or 3 strength days.</p>{% endif %}
     {% if back_to_back %}<p role="alert" style="margin:0;font-weight:700;color:var(--p12-partial)">Two strength days in a row. Leave a day between them.</p>{% endif %}
   {% elif step == 5 %}
     <h1 class="p12-h1">What do you have nearby?</h1>
@@ -61,7 +65,12 @@
     <h1 class="p12-h1">Your plan is ready</h1>
     <dl class="p12-facts-list">{% for k, v in summary %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
     <label class="p12-field">Start on<input type="date" name="start_date" value="{{ today|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}"><span class="p12-help">Today, or a day in the next four weeks.</span></label>
-    <p class="p12-lede">First session: about {{ values.session_minutes }} minutes, easy on purpose. Every setting lives in Profile.</p>
+    <section class="p12-panel" aria-labelledby="p12-why" style="display:grid;gap:8px"><h2 id="p12-why" style="margin:0;font-size:1.1875rem">Why this plan</h2>
+      <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">{% for line in why %}<li>{{ line }}</li>{% endfor %}</ul></section>
+    <section class="p12-panel" aria-labelledby="p12-week" style="display:grid;gap:8px"><h2 id="p12-week" style="margin:0;font-size:1.1875rem">Your strength days</h2>
+      {% for d in week %}<div><strong>{{ d.title }}</strong> <span style="color:var(--p12-muted)">· about {{ d.minutes }} min</span>
+        <ul style="margin:4px 0 0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endfor %}</section>
+    <p class="p12-lede">Easy on purpose. Every setting lives in Profile, and changes are previewed before your plan changes.</p>
   {% endif %}
   </main>
   <div class="p12-actionbar"><button class="p12-btn p12-btn--primary" name="next" value="1">{% if step == total %}Start my plan{% elif step == 6 %}Continue{% else %}Next{% endif %}</button></div>

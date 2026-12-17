@@ -62,7 +62,7 @@ def index(request):
     return JsonResponse({"version": VERSION, "endpoints": [
         "GET me", "GET today", "GET sessions?from=YYYY-MM-DD&to=YYYY-MM-DD", "GET sessions/<id>",
         "POST sets/<id>/log {actual|status=skipped, client_id}", "GET export", "POST imports (plan revision JSON)",
-        "GET imports/<token>", "POST imports/<token>/apply"]})
+        "GET imports/<token>", "POST imports/<token>/apply", "GET plan/status"]})
 
 
 @require_GET
@@ -74,6 +74,27 @@ def me(request):
                          "strength_days": p.strength_day_list, "session_minutes": p.session_minutes,
                          "goal_pullups": p.goal_pullups, "plan_version": v.number if v else None,
                          "plan_paused": bool(p.paused_at), "pause_reason": p.pause_reason or None})
+
+
+@require_GET
+@api_view
+def plan_status(request):
+    """Stage, the decision shown on Plan, entry checks with reason codes, open suggestions and the plan's rationale.
+    Read-only; the same data any AI path reads (#5/#6), and nothing here needs AI."""
+    from . import adjust, engine
+    u = request.user
+    v = planner.latest_version(u)
+    if v is None:
+        return error("no_plan", "No plan yet.", 404)
+    status = engine.stage_status(u) or {}
+    return JsonResponse({
+        "plan_version": v.number, "rules": engine.meta_of(v.template, v.stage).get("rules"),
+        "stage": status.get("stage"), "stage_name": status.get("name"), "review": status.get("review"),
+        "mode": status.get("mode"), "decision": status.get("decision"),
+        "checks": [{"code": c["code"], "status": c["status"], "label": c["label"]} for c in status.get("checks", [])],
+        "next_stage": status.get("next"), "rationale": engine.rationale(v.template),
+        "suggestions": [{"key": s["key"], "kind": s["kind"], "title": s["title"], "text": s["text"]}
+                        for s in adjust.suggestions(u)]})
 
 
 @require_GET
