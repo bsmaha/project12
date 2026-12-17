@@ -68,3 +68,27 @@ Audited 2026-12-17. Dogear = `bsmaha/dogear` (owner's project; local checkout, r
 - **HashCP licensing/sync code**: unrelated domain and proprietary.
 - **Aaron Field Pricing, Hangry**: not accessible in this session; not audited.
 - **4DM, emotional_biochemistry**: creative/research repositories with no shared infrastructure.
+
+## Pre-release license audit (integration candidate, 2026-12-17)
+
+Checked against installed package metadata and files in the tree, not from memory. Project12's own code is PolyForm Noncommercial 1.0.0 (`LICENSE`, with the Required Notice). Nothing below is relicensed by it; each component keeps its own terms.
+
+**Runtime Python** (`requirements.txt` and transitive, versions as pinned):
+- Django 5.2.20, asgiref, sqlparse, idna, pycparser, oauthlib 4.0.1, django-anymail 14.0: BSD-3-Clause.
+- django-oauth-toolkit 3.4.2: BSD-2-Clause.
+- whitenoise, gunicorn, urllib3, charset-normalizer: MIT. cffi: MIT-0.
+- requests, tzdata: Apache-2.0. cryptography, packaging: Apache-2.0 OR BSD. typing_extensions: PSF-2.0.
+- certifi: MPL-2.0. Used unmodified; its CA file is not changed.
+- psycopg 3.2.13 and jwcrypto 1.6.4: LGPL-3.0-only and LGPL-3.0-or-later. Used as unmodified, separately installed libraries from PyPI, imported at runtime and never vendored or changed. That leaves Project12's own license unaffected; whoever redistributes a bundle must keep the libraries replaceable and ship their notices. The `psycopg[binary]` wheel bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0); their notices travel inside the wheel.
+
+**Development only** (not deployed): pytest (MIT), pytest-django (BSD), ruff (MIT), playwright (Apache-2.0).
+
+**Android companion:** AndroidX activity, lifecycle and Health Connect client, plus Kotlin stdlib and test: Apache-2.0. `org.json` (tests only): Public Domain.
+
+**Fonts:** Atkinson Hyperlegible Next and Mono (SIL OFL 1.1). Licence texts ship next to the files (`static/project12/fonts/OFL-*.txt`); the fonts are not renamed or sold separately.
+
+**Code patterns from the owner's projects:** Mostrava (`bsmaha/tutorial-studio`), Dogear and FleetLeaks. The owner's own work, adapted per the rows above; no client code, credentials or private data. **Third-party media:** the exercise video list links to YouTube only; nothing is embedded until a member presses play, and no video is copied or hosted.
+
+**Open items, owner decision:**
+- (1) Confirm the owner holds the rights to the reused Mostrava, Dogear and FleetLeaks patterns for relicensing under PolyForm NC. They are the owner's repositories, but confirm none contains client-owned code.
+- (2) No NOTICE file is required by the Apache-2.0 components used unmodified as dependencies; add one only if any is vendored later.
