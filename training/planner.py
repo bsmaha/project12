@@ -6,7 +6,6 @@ Rules (docs/WORKOUTS.md):
 - Started, finished or skipped sessions are history and are never changed by plan revisions.
 - Pain or illness pauses the plan: no make-up sessions, no increases, review before restarting.
 """
-import copy
 import datetime as dt
 
 from django.db import transaction
@@ -14,7 +13,6 @@ from django.utils import timezone
 
 from accounts.models import WEEKDAY_CODES
 
-from . import catalog
 from .models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
 
 HORIZON_DAYS = 28
@@ -101,13 +99,14 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         ex = resolve_exercise(it["exercise"], profile, exercises)
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
             resolved.append((ex, it))
-    if profile.session_minutes <= 10 and kind == "strength":
-        resolved = resolved[:3]
+    if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
+        resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
     if not resolved:
         return None
+    minutes = spec.get("minutes") or (profile.session_minutes if kind == "strength" else 10)  # engine estimate when known
     s = ScheduledSession.objects.create(
         user=user, plan_version=version, date=day, kind=kind, title=spec.get("title", kind.title()), week=week,
-        day_number=day_number, seq=seq, minutes=profile.session_minutes if kind == "strength" else 10)
+        day_number=day_number, seq=seq, minutes=minutes)
     for order, (ex, it) in enumerate(resolved, start=1):
         a = SessionExercise.objects.create(
             session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
@@ -160,8 +159,11 @@ def future_unstarted(user, from_date):
 
 @transaction.atomic
 def start_plan(user, start_date):
+    from . import engine
     profile = user.profile
-    version = new_version(user, copy.deepcopy(catalog.STAGE1_TEMPLATE), "starter", start_date, stage=1)
+    template = engine.build(engine.inputs(profile))
+    version = new_version(user, template, "starter", start_date, stage=template["meta"]["stage"],
+                          rationale=" ".join(engine.rationale(template)))
     profile.onboarded_at = timezone.now()
     profile.save(update_fields=["onboarded_at"])
     extend(user, start=start_date)
@@ -175,13 +177,23 @@ def regenerate(user, version, from_date):
     extend(user, start=from_date)
 
 
+def rebuilt_template(user, profile=None):
+    """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
+    from . import engine
+    prev = latest_version(user)
+    profile = profile or user.profile
+    m = engine.meta_of(prev.template, prev.stage)
+    return engine.build(engine.inputs(profile), n=m["stage"], mode=m["mode"], carry=prev.template)
+
+
 @transaction.atomic
 def revise_from_settings(user, rationale="Settings changed"):
     prev = latest_version(user)
     if prev is None:
         return None
     today = user.profile.today()
-    v = new_version(user, copy.deepcopy(prev.template), "settings", today, rationale)
+    template = rebuilt_template(user)
+    v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
     regenerate(user, v, today)
     return v
 

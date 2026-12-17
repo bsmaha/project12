@@ -171,8 +171,9 @@ def validate(user, data):
     tpl = data.get("template")
     known = {e.slug: e for e in Exercise.objects.filter(published=True)}
     clean_tpl = {"schema": "project12.template.v1", "strength": [], "mobility": []}
-    if isinstance(tpl, dict) and tpl.get("schema") == "project12.template.v1":
-        tpl = {k: v for k, v in tpl.items() if k != "schema"}  # an exported template re-imports unchanged
+    if isinstance(tpl, dict) and tpl.get("schema") in ("project12.template.v1", "project12.template.v2"):
+        # an exported template re-imports unchanged; the engine's own notes (meta) are recomputed, never trusted
+        tpl = {k: v for k, v in tpl.items() if k not in ("schema", "meta")}
     if not isinstance(tpl, dict) or set(tpl) - {"strength", "mobility"}:
         errors.append("template must have \"strength\" and optionally \"mobility\" lists.")
         tpl = {}
@@ -182,7 +183,8 @@ def validate(user, data):
             errors.append(f"template.{kind} must list {lo}–{hi} days.")
             continue
         for di, day in enumerate(days_list, start=1):
-            if not isinstance(day, dict) or not isinstance(day.get("items"), list) or not 1 <= len(day["items"]) <= 8:
+            if not isinstance(day, dict) or set(day) - {"title", "items", "minutes"} or not isinstance(day.get("items"), list) \
+                    or not 1 <= len(day["items"]) <= 8:
                 errors.append(f"{kind} day {di}: needs 1–8 items.")
                 continue
             title = day.get("title", f"{kind.title()} {di}")
@@ -191,7 +193,7 @@ def validate(user, data):
                 title = kind.title()
             items = []
             for it in day["items"]:
-                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week"}:
+                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week", "main", "required"}:
                     errors.append(f"{kind} day {di}: each item has only exercise, sets, target, rest_seconds and from_week.")
                     continue
                 ex = known.get(it.get("exercise"))
@@ -211,6 +213,8 @@ def validate(user, data):
                     continue
                 if ex.stage > (latest.stage if latest else 1):
                     warnings.append(f"{ex.name} is from a later stage. Only apply it if earlier stages feel comfortable.")
+                if ex.review_status == "draft":
+                    warnings.append(f"{ex.name} is draft content still awaiting review by a qualified exercise professional.")
                 if not ex.usable_with(profile.has):
                     warnings.append(f"{ex.name} needs equipment you haven't listed; an approved alternative is used, or it's left out.")
                 if "from_week" in it and not _bounded_int(it["from_week"], 1, 52):
@@ -219,6 +223,8 @@ def validate(user, data):
                 clean = {"exercise": ex.slug, "sets": it["sets"], "target": it["target"], "rest_seconds": rest}
                 if "from_week" in it:
                     clean["from_week"] = it["from_week"]
+                if it.get("main") is True:
+                    clean["main"] = True
                 items.append(clean)
             clean_tpl[kind].append({"title": title, "items": items})
     if errors:
@@ -335,7 +341,13 @@ def apply_audit(user, token):
             profile.strength_days = ",".join(cleaned["strength_days"])
             profile.save(update_fields=["strength_days"])
         latest = planner.latest_version(user)
-        v = planner.new_version(user, cleaned["template"], "import", cleaned["effective_date"], cleaned["rationale"], stage=latest.stage)
+        from . import engine
+        template = dict(cleaned["template"])
+        m = engine.meta_of(latest.template, latest.stage)
+        # an imported plan stays at the member's stage; the engine keeps evaluating it with that stage's rules
+        template["meta"] = {"stage": m["stage"], "mode": m["mode"], "rules": m.get("rules"), "imported": True,
+                            "inputs": engine.inputs(profile)}
+        v = planner.new_version(user, template, "import", cleaned["effective_date"], cleaned["rationale"], stage=m["stage"])
         planner.regenerate(user, v, cleaned["effective_date"])
         audit.status, audit.created_version, audit.applied_at = "applied", v, timezone.now()
         audit.save(update_fields=["status", "created_version", "applied_at"])

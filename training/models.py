@@ -28,6 +28,9 @@ class Exercise(models.Model):
     stop_if = models.CharField(max_length=200, blank=True)
     default_rest_seconds = models.PositiveSmallIntegerField(default=75)
     published = models.BooleanField(default=True)
+    # starter = the owner's starter program; draft = implemented, awaiting qualified review; reviewed = signed off
+    review_status = models.CharField(max_length=10, default="starter",
+                                     choices=[("starter", "Starter"), ("draft", "Draft"), ("reviewed", "Reviewed")])
 
     class Meta:
         ordering = ["stage", "name"]
@@ -93,7 +96,7 @@ class PlanVersion(models.Model):
     """A user's plan at one point in time. `template` is the weekly prescription; revisions create a new version."""
 
     SOURCES = [("starter", "Starter plan"), ("settings", "Settings change"), ("adjust", "Suggested adjustment"),
-               ("import", "Imported revision"), ("rollback", "Rollback")]
+               ("import", "Imported revision"), ("rollback", "Rollback"), ("stage", "Stage change")]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="plan_versions")
     number = models.PositiveIntegerField()
     stage = models.PositiveSmallIntegerField(default=1)

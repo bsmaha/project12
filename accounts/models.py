@@ -52,6 +52,8 @@ EQUIPMENT_CHOICES = [
     ("step", "Sturdy step or box for foot support"),
 ]
 EQUIPMENT_LABELS = dict(EQUIPMENT_CHOICES)
+EXPERIENCE_CHOICES = [("new", "New to strength training"), ("returning", "Returning after a break"),
+                      ("regular", "Train regularly now")]
 WEEKDAYS = [("mon", "Mon"), ("tue", "Tue"), ("wed", "Wed"), ("thu", "Thu"), ("fri", "Fri"), ("sat", "Sat"), ("sun", "Sun")]
 WEEKDAY_CODES = [c for c, _ in WEEKDAYS]
 
@@ -60,6 +62,8 @@ class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     timezone = models.CharField(max_length=64, default="UTC")
     current_pullups = models.PositiveSmallIntegerField(default=0)
+    pullups_known = models.BooleanField(default=True)  # False = "not sure": treated as unknown, never as zero
+    experience = models.CharField(max_length=10, default="new", choices=EXPERIENCE_CHOICES)
     goal_pullups = models.PositiveSmallIntegerField(default=12)
     target_date = models.DateField(null=True, blank=True)
     session_minutes = models.PositiveSmallIntegerField(default=15)
