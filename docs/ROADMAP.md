@@ -2,6 +2,8 @@
 ## Phase 1 — usable web MVP
 Claudia D: design public home and mobile Today/Plan/Progress/Profile, exercise cards, timers, partial/missed states. Claudia: Django scaffold, accounts, profile/equipment, plan versioning, starter content, session logging, timers, rescheduling, history, export/import, Resend, admin, PWA and deployment. Coordinate shared templates early. Ship vertical slice first: signup -> plan -> Today -> partial set -> finish -> history -> export. Then reminders, import, public guide and polish. 
 Acceptance: two isolated accounts; verified/reset email; timezone-aware opt-in reminders without duplicates; one-tap complete and 5/6 partial; zero vs unlogged; skipped set; resume after reload; timed hold; substitution; missed day shifts with rest intact; pain pause; immutable history after plan revision; export/import preview and validation; responsive Samsung browser; backup/restore and security tests. Owner tests real daily workflow. No launch until reviewed starter exercises and safety copy, privacy notice and account deletion work.
+## Public beta launch readiness
+Public-page SEO, social sharing, optional consent-based GTM/GA4 (anonymous public marketing pages only), Search Console and contact/sponsorship inquiries. [Checklist #7](https://github.com/bsmaha/project12/issues/7). Keep all private account/workout/health pages free of analytics. Owner configures live services after review.
 ## Phase 2
 Android companion, Health Connect consent and sync, provenance-aware recovery views. Verify actual Helio/Zepp fields. 
 ## Phase 3 — optional AI coaching (two independent connection paths)
