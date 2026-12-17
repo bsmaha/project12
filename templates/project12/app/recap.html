@@ -7,6 +7,7 @@
     <div>
       {% include "project12/includes/_save_status.html" %}
       <h1 class="p12-h1">{% if session.is_complete %}All done.{% else %}Good work. {{ session.done_count }} of {{ session.exercise_count }} done.{% endif %}</h1>
+      {% if session.plan_paused %}<p class="p12-alert" role="status">Your plan is paused. Finish this recap now; resume the plan from Today when you're ready.</p>{% endif %}
       <p class="p12-lede">{{ session.duration_display }} · Week {{ session.week }}, Day {{ session.day }} · tap a row to fix a number</p>
     </div>
     <table style="width:100%;border-collapse:collapse">
@@ -28,7 +29,8 @@
     </label>
   </main>
   <div class="p12-actionbar">
-    <button class="p12-btn p12-btn--primary" name="finish" {% if save_state != "saved" %}disabled aria-describedby="p12-finish-note"{% endif %} value="{% if session.is_complete %}full{% else %}partial{% endif %}">{% if session.is_complete %}Finish{% else %}Finish as partial{% endif %}</button>
+    {% if session.finished %}<a class="p12-btn p12-btn--primary" href="{% url 'today' %}">Back to Today</a>{% elif session.can_finish %}
+    <button class="p12-btn p12-btn--primary" name="finish" {% if save_state != "saved" %}disabled aria-describedby="p12-finish-note"{% endif %} value="{% if session.is_complete %}full{% else %}partial{% endif %}">{% if session.is_complete %}Finish{% else %}Finish as partial{% endif %}</button>{% endif %}
     {% if save_state != "saved" %}<span id="p12-finish-note" style="text-align:center;color:var(--p12-muted)">Finish unlocks once everything is saved.</span>{% endif %}
     {% if next_attempt %}<a class="p12-btn" href="{% url 'workouts:attempt' next_attempt.pk %}">Resume {{ next_attempt.exercise.name|lower }}</a>{% endif %}
   </div>

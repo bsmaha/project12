@@ -48,3 +48,16 @@ def client_for():
         c.force_login(u)
         return c
     return make
+
+
+def due(session):
+    """Make a session trainable today. Tests pick sessions by order, not date, and training is refused for
+    future sessions and for unstarted ones more than two days old. Any session already on today moves far away."""
+    from training.models import ScheduledSession
+    today = session.user.profile.today()
+    if session.date != today:
+        ScheduledSession.objects.filter(user=session.user, date=today).exclude(pk=session.pk).update(
+            date=dt.date(2099, 1, 1) + dt.timedelta(days=session.pk % 3000))
+        session.date = today
+        session.save(update_fields=["date"])
+    return session

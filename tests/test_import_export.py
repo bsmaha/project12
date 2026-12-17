@@ -6,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from conftest import due
 from training import planner
 from training.models import ImportAudit, ScheduledSession, SetResult
 
@@ -59,6 +60,11 @@ def test_import_apply_future_only_idempotent_history_immutable(planned_user, cli
     today = planned_user.profile.today()
     past = ScheduledSession.objects.filter(user=planned_user, date__lt=today).first() or ScheduledSession.objects.filter(user=planned_user).order_by("date").first()
     st = SetResult.objects.filter(attempt__session=past).first()
+    if past.date < today:  # a session started back then (training an old unstarted session is refused)
+        past.started_at = timezone.now()
+        past.save(update_fields=["started_at"])
+    else:
+        due(past)
     c.post(reverse("workouts:log_set", args=[st.pk]), {"actual": 2})
     started_ids = set(ScheduledSession.objects.filter(user=planned_user, started_at__isnull=False).values_list("pk", flat=True))
     loc = upload(c, revision(planned_user))["Location"]
@@ -79,6 +85,7 @@ def test_import_apply_future_only_idempotent_history_immutable(planned_user, cli
 def test_export_round_trip_shapes(planned_user, client_for):
     c = client_for(planned_user)
     st = SetResult.objects.filter(attempt__session__user=planned_user).first()
+    due(st.attempt.session)
     c.post(reverse("workouts:log_set", args=[st.pk]), {"actual": 0})
     data = json.loads(c.get(reverse("data:export") + "?format=json&include=profile&include=plan&include=sessions").content)
     assert data["schema_version"] == "project12.export.v1"

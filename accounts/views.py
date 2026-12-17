@@ -43,19 +43,21 @@ def verify_sent(request):
 
 
 def verify_email(request, token):
+    """One-time confirmation of an address. It never signs anyone in: a link that leaks or is forwarded only confirms
+    the address it was sent to, and once used (or once the address is confirmed another way) it stops working."""
     parsed = emails.read_verify_token(token)
     user = None
     if parsed:
-        user = User.objects.filter(pk=parsed[0], email=parsed[1]).first()
-    if not user:
-        return render(request, "project12/account/email_verified.html", {"verified": False}, status=400)
-    if not user.email_verified_at:
-        user.email_verified_at = timezone.now()
-        user.save(update_fields=["email_verified_at"])
-    if not request.user.is_authenticated:
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    elif request.user.pk != user.pk:
-        return render(request, "project12/account/email_verified.html", {"verified": False}, status=400)
+        user = User.objects.filter(pk=parsed[0], email=parsed[1], email_verified_at__isnull=True).first()
+    signed_in = request.user.is_authenticated
+    if not user or (signed_in and request.user.pk != user.pk):
+        # Expired, tampered, already used, or meant for a different account than the one signed in here.
+        return render(request, "project12/account/email_verified.html",
+                      {"verified": False, "can_resend": signed_in and not request.user.email_verified_at}, status=400)
+    User.objects.filter(pk=user.pk, email_verified_at__isnull=True).update(email_verified_at=timezone.now())
+    if not signed_in:
+        messages.info(request, "Email confirmed. Sign in to continue.")
+        return redirect("login")
     if user.profile.onboarded_at:
         return redirect("today")
     return render(request, "project12/account/email_verified.html", {"verified": True, "user": user})

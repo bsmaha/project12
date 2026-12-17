@@ -132,63 +132,120 @@
   function newId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2); }
   var banner = document.querySelector("[data-p12-offline]");
   var recover = document.querySelector("[data-p12-recover]");
+  var LOG_URL = /\/set\/\d+\/log\/?$/;
+  function waiting(q) { return q.filter(function (x) { return !x.problem; }); }
+  function describe(item) {
+    var f = item.fields;
+    var what = f.status === "skipped" ? "skipped" : (f.actual !== undefined && f.actual !== "" ? f.actual : "");
+    return (item.label || "A set") + (item.set ? ", set " + item.set : "") + (what !== "" ? " · " + what : "") +
+      " · " + new Date(item.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
   function refresh() {
-    var q = loadQ();
-    document.querySelectorAll("[data-p12-pending-count]").forEach(function (el) { el.textContent = q.length; });
+    var q = loadQ(), w = waiting(q);
+    document.querySelectorAll("[data-p12-pending-count]").forEach(function (el) { el.textContent = w.length; });
     if (banner) banner.hidden = navigator.onLine;
     if (recover) {
-      recover.hidden = !(navigator.onLine && q.length);
+      recover.hidden = !(q.length && (navigator.onLine || q.length !== w.length));
       var list = recover.querySelector("[data-p12-recover-list]");
       if (list) list.replaceChildren.apply(list, q.map(function (item) {
         var li = document.createElement("li");
-        li.textContent = (item.label || "A set") + (item.fields.actual ? " · " + item.fields.actual + " reps" : "") + " · " + new Date(item.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        li.textContent = describe(item) + (item.problem ? " · NOT saved: " + item.problem : " · waiting");
         return li;
       }));
     }
     var save = document.getElementById("p12-save");
-    if (save && q.length) { save.className = "p12-save"; save.textContent = q.length + " waiting to save"; }
+    if (save && q.length) {
+      save.className = q.length !== w.length ? "p12-save is-error" : "p12-save";
+      save.textContent = q.length !== w.length ? (q.length - w.length) + " not saved · check below" : w.length + " waiting to save";
+    }
   }
+  function markProblem(id, text) {
+    storeQ(loadQ().map(function (x) { if (x.fields.client_id === id) x.problem = text; return x; }));
+  }
+  // Sends waiting entries in order. A conflict (the set was already recorded differently, or the plan is paused) is
+  // never retried onto another set and never dropped silently: it stays listed, marked NOT saved, until the user
+  // discards it. A network or server failure stops the run and keeps everything.
   function flush() {
-    var q = loadQ();
-    if (!q.length || !navigator.onLine) return Promise.resolve();
-    var item = q[0];
+    var w = waiting(loadQ());
+    if (!w.length || !navigator.onLine) return Promise.resolve();
+    var item = w[0];
     // Use the current page's CSRF token: one stored with the entry goes stale after signing in again.
     var tokenEl = document.querySelector("input[name=csrfmiddlewaretoken]");
     var token = tokenEl ? tokenEl.value : "";
     var fields = Object.assign({}, item.fields, { csrfmiddlewaretoken: token });
     var body = new URLSearchParams(fields);
-    // Confirmation: the entry leaves the queue only when the server answers {"saved": true, "client_id": <same id>}.
-    // A retry of the same client_id must return that same answer without logging the set twice.
     return fetch(item.url, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CSRFToken": token, "Accept": "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("save failed"); return r.json(); })
-      .then(function (ack) {
-        if (!ack || ack.saved !== true || ack.client_id !== item.fields.client_id) throw new Error("not confirmed");
-        storeQ(loadQ().filter(function (x) { return x.fields.client_id !== item.fields.client_id; }));
-        return flush();
+      .then(function (r) {
+        if (r.status === 409 || r.status === 400) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            var rec = j.recorded && j.recorded.status ? " (recorded: " + (j.recorded.actual !== null && j.recorded.actual !== undefined ? j.recorded.actual : j.recorded.status) + ")" : "";
+            markProblem(item.fields.client_id, (j.error || "the server refused it") + rec);
+            return flush();
+          });
+        }
+        if (!r.ok) throw new Error("save failed");
+        return r.json().then(function (ack) {
+          // The entry leaves the queue only when the server confirms this exact id after committing.
+          if (!ack || ack.saved !== true || ack.client_id !== item.fields.client_id) throw new Error("not confirmed");
+          storeQ(loadQ().filter(function (x) { return x.fields.client_id !== item.fields.client_id; }));
+          return flush();
+        });
       });
+  }
+  // After a set is queued offline, point the form at the next pending set of this exercise, so the next tap can
+  // only ever describe a different set. With none left, logging stops until the connection returns.
+  function advance(form, number, shown) {
+    var row = document.querySelector('[data-p12-row="' + number + '"]');
+    if (row) {
+      row.className = "p12-set is-pending";
+      var st = row.querySelector(".p12-set__status"); if (st) st.textContent = "Waiting · " + shown;
+    }
+    var next = (form.dataset.p12Next || "").split(" ").filter(Boolean);
+    var buttons = document.querySelectorAll('[form="' + form.id + '"]');
+    if (!next.length) {
+      buttons.forEach(function (b) { if (b.name === "status" || b.hasAttribute("data-p12-primary")) b.disabled = true; });
+      var p = document.querySelector("[data-p12-primary]"); if (p) p.textContent = "All sets waiting · reconnect to continue";
+      return;
+    }
+    var parts = next.shift().split("#");
+    form.action = parts[0];
+    form.dataset.p12Set = parts[1];
+    form.dataset.p12Next = next.join(" ");
+    buttons.forEach(function (b) { if (b.getAttribute("formaction") && LOG_URL.test(b.getAttribute("formaction"))) b.setAttribute("formaction", parts[0]); });
+    var nrow = document.querySelector('[data-p12-row="' + parts[1] + '"]');
+    if (nrow) { var ns = nrow.querySelector(".p12-set__status"); if (ns) ns.textContent = "Now"; }
   }
   document.querySelectorAll("form[data-p12-queue]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
-      if (navigator.onLine || !KEY) return;
+      var url = (e.submitter && e.submitter.getAttribute("formaction")) || form.action;
+      // Only set logging is kept offline; anything else (start a hold, next set, undo) needs the server.
+      if (navigator.onLine || !KEY || !LOG_URL.test(new URL(url, location.href).pathname)) return;
       e.preventDefault();
       var fields = {};
       new FormData(form, e.submitter || undefined).forEach(function (v, k) { fields[k] = v; });
-      var url = (e.submitter && e.submitter.getAttribute("formaction")) || form.action;
+      // A hold is timed now, on the phone; the server would otherwise time it from the moment the entry arrives.
+      if (form.dataset.p12HoldStarted && fields.status !== "skipped" && !fields.actual) {
+        fields.actual = String(Math.max(0, Math.round((Date.now() - Date.parse(form.dataset.p12HoldStarted)) / 1000)));
+      }
       fields.client_id = newId();
-      var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, at: Date.now() });
+      var number = form.dataset.p12Set;
+      var q = loadQ(); q.push({ url: url, fields: fields, label: form.dataset.p12Label, set: number, at: Date.now() });
       if (!storeQ(q)) {
         showError("Not saved · offline");
         alert("You're offline and this phone won't let us keep the set. It is NOT saved. Note it down and log it when you're back online.");
         return;
       }
+      advance(form, number, fields.status === "skipped" ? "skipped" : (fields.actual || ""));
       refresh();
     }, true);
   });
   window.addEventListener("offline", refresh);
   window.addEventListener("online", function () {
     refresh();
-    var had = loadQ().length;
-    flush().then(function () { if (had && document.querySelector("form[data-p12-queue]")) location.reload(); else refresh(); }).catch(refresh);
+    var had = waiting(loadQ()).length;
+    flush().then(function () {
+      if (had && !loadQ().length && document.querySelector("form[data-p12-queue]")) location.reload(); else refresh();
+    }).catch(refresh);
   });
   // Signing out clears this user's queue, but never silently: unsaved sets need an explicit choice.
   document.querySelectorAll('form[action*="logout"]').forEach(function (f) {
@@ -200,10 +257,11 @@
   });
   if (recover) {
     recover.querySelector("[data-p12-recover-save]").addEventListener("click", function () {
-      flush().then(function () { location.reload(); }).catch(function () { refresh(); alert("Still couldn't save. Your sets are kept on this phone."); });
+      flush().then(function () { if (loadQ().length) refresh(); else location.reload(); })
+        .catch(function () { refresh(); alert("Still couldn't save. Your sets are kept on this phone."); });
     });
     recover.querySelector("[data-p12-recover-discard]").addEventListener("click", function () {
-      if (confirm("Discard the sets that weren't saved? This can't be undone.")) { storeQ([]); refresh(); }
+      if (confirm("Discard every set listed here? They are not saved, and this can't be undone.")) { storeQ([]); refresh(); }
     });
   }
   refresh();

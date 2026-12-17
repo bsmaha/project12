@@ -5,6 +5,7 @@ import zoneinfo
 from django.conf import settings
 
 from core.context import support_link
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import F
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
@@ -221,12 +222,14 @@ def _session_ctx(session):
     return {"pk": session.pk, "started_at": session.started_at, "week": session.week, "day": session.day_number}
 
 
+@require_POST
 @app_view()
 def start(request, pk):
-    session = get_object_or_404(ScheduledSession, pk=pk, user=request.user)
+    get_object_or_404(ScheduledSession, pk=pk, user=request.user)
     try:
-        attempt = workouts.start(session)
-    except workouts.Refused:
+        session, attempt = workouts.start(request.user, pk)
+    except workouts.Refused as e:
+        messages.info(request, str(e))
         return redirect("today")
     if attempt is None:
         return redirect("workouts:recap", session.pk)
@@ -237,6 +240,8 @@ def start(request, pk):
 def attempt_view(request, pk):
     attempt = get_object_or_404(SessionExercise.objects.select_related("session", "exercise"), pk=pk, session__user=request.user)
     session = attempt.session
+    if request.user.profile.paused_at and session.finished_at is None:
+        return redirect("workouts:recap", session.pk)  # paused: results can be viewed and finished, not continued
     attempts = list(session.attempts.select_related("exercise").prefetch_related("sets"))
     sets = list(attempt.sets.all())
     current = next((s for s in sets if s.status == "pending"), None)
@@ -263,6 +268,8 @@ def attempt_view(request, pk):
         "current_set": {"pk": current.pk, "number": current.number, "target": current.target,
                         "unit": "seconds" if attempt.unit == "seconds" else "reps"} if current else None,
         "next_set": {"number": current.number} if current else None,
+        # Offline: after a set is queued on the phone, the form moves to the next pending set (never re-targets one).
+        "pending_after": [{"pk": s.pk, "number": s.number} for s in sets if s.status == "pending" and current and s.pk != current.pk],
         "phase": phase,
         "save_state": "saved",
         "finished": session.finished_at is not None,
@@ -299,9 +306,16 @@ def log_set(request, pk):
         if as_json:
             return JsonResponse({"saved": False, "error": "forbidden"}, status=403)
         raise Http404
+    except workouts.Conflict as e:
+        if as_json:
+            return JsonResponse({"saved": False, "conflict": True, "error": str(e), "client_id": client_id,
+                                 "recorded": e.recorded}, status=409)
+        messages.info(request, f"{e} Nothing was changed.")
+        return redirect("workouts:attempt", SetResult.objects.get(pk=pk).attempt_id)
     except workouts.Refused as e:
         if as_json:
-            return JsonResponse({"saved": False, "error": str(e)}, status=409)
+            return JsonResponse({"saved": False, "conflict": True, "error": str(e), "client_id": client_id}, status=409)
+        messages.info(request, str(e))
         return redirect("workouts:recap", SetResult.objects.get(pk=pk).attempt.session_id)
     except ValueError as e:
         if as_json:
@@ -310,7 +324,7 @@ def log_set(request, pk):
     # Only reached after the transaction committed.
     if as_json:
         return JsonResponse({"saved": True, "client_id": client_id})
-    return redirect("workouts:attempt", result.attempt_id)
+    return redirect("workouts:attempt", SetResult.objects.get(pk=pk).attempt_id)
 
 
 @require_POST
@@ -320,7 +334,8 @@ def start_hold(request, pk):
         s = workouts.start_hold(request.user, pk)
     except SetResult.DoesNotExist:
         raise Http404
-    except workouts.Refused:
+    except workouts.Refused as e:
+        messages.info(request, str(e))
         return redirect("today")
     return redirect("workouts:attempt", s.attempt_id)
 
@@ -332,6 +347,9 @@ def next_set(request, pk):
         a = workouts.next_set(request.user, pk)
     except SessionExercise.DoesNotExist:
         raise Http404
+    except workouts.Refused as e:
+        messages.info(request, str(e))
+        return redirect("today")
     return redirect("workouts:attempt", a.pk)
 
 
@@ -354,6 +372,8 @@ SWAP_REASONS = SessionExercise.REASONS
 def swap(request, pk):
     attempt = get_object_or_404(SessionExercise.objects.select_related("exercise", "session"), pk=pk, session__user=request.user)
     profile = request.user.profile
+    if profile.paused_at:
+        return redirect("workouts:recap", attempt.session_id)
     alts = [link for link in attempt.exercise.alternative_links.select_related("alternative")
             if link.alternative.usable_with(profile.has) and not (profile.gentle_start and link.alternative.overhead)]
     if request.method == "POST":
@@ -385,9 +405,6 @@ def stop(request, pk):
         return redirect("workouts:recap", session.pk)
     except ValueError:
         return HttpResponseBadRequest("Unknown reason.")
-    if outcome == "next":
-        nxt = workouts.next_open_attempt(session)
-        return redirect("workouts:attempt", nxt.pk) if nxt else redirect("workouts:recap", session.pk)
     if outcome == "today":
         return redirect("today")
     return redirect("workouts:recap", session.pk)
@@ -412,12 +429,15 @@ def recap(request, pk):
             show_support = True
             profile.support_seen_at = timezone.now()
             profile.save(update_fields=["support_seen_at"])
-    nxt = workouts.next_open_attempt(session) if session.finished_at is None and session.status != "skipped" else None
+    paused = bool(profile.paused_at)
+    nxt = (workouts.next_open_attempt(session)
+           if session.finished_at is None and session.status != "skipped" and not paused else None)
     ctx = {
         "session": {"pk": session.pk, "is_complete": complete, "done_count": sum(a.status not in ("pending",) for a in attempts),
                     "exercise_count": len(attempts), "duration_display": duration or "Not started", "week": session.week,
                     "day": session.day_number, "difficulty": session.difficulty, "discomfort": session.discomfort,
-                    "note": session.note, "finished": session.finished_at is not None, "status": session.status},
+                    "note": session.note, "finished": session.finished_at is not None, "status": session.status,
+                    "plan_paused": paused, "can_finish": session.finished_at is None and session.started_at is not None},
         "attempts": attempts, "save_state": "saved", "show_support": show_support,
         "difficulty_choices": ScheduledSession.DIFFICULTY, "discomfort_choices": ScheduledSession.DISCOMFORT,
         "next_attempt": {"pk": nxt.pk, "exercise": {"name": nxt.exercise.name}} if nxt else None,
@@ -429,8 +449,11 @@ def recap(request, pk):
 @app_view()
 def finish(request, pk):
     get_object_or_404(ScheduledSession, pk=pk, user=request.user)
-    workouts.finish(request.user, pk, request.POST.get("difficulty", ""), request.POST.get("discomfort", ""),
-                    request.POST.get("note", ""))
+    try:
+        workouts.finish(request.user, pk, request.POST.get("difficulty", ""), request.POST.get("discomfort", ""),
+                        request.POST.get("note", ""))
+    except workouts.Refused as e:
+        messages.info(request, str(e))
     return redirect("today")
 
 

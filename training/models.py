@@ -228,6 +228,9 @@ class ClientReceipt(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     client_id = models.CharField(max_length=64)
     set_result = models.ForeignKey(SetResult, on_delete=models.SET_NULL, null=True, blank=True)
+    # What this id was first used for: the exact set and value. A replay must match both.
+    set_pk = models.PositiveIntegerField(null=True)
+    payload = models.CharField(max_length=40, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
