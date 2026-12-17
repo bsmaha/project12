@@ -1,0 +1,7 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}Stand-alone state page (coach:answer while pending or failed). Same context as _state.html.
+While state == "loading" the page refreshes itself every 3 s, no JS needed; the view stops after the 30 s deadline.{% endcomment %}
+{% block title %}Coach · Project12{% endblock %}
+{% block refresh %}{% if state == "loading" %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block back %}{% url 'coach:home' as u %}{% include "project12/includes/_back.html" with href=u label="Coach" %}{% endblock %}
+{% block main %}{% include "project12/app/coach/_state.html" %}{% endblock %}

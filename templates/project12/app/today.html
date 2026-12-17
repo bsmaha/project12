@@ -51,6 +51,7 @@
     </ol>
     {% endif %}
     {% if day.state == "planned" or day.state == "overdue" or day.state == "resumed" %}<a class="p12-btn" href="{% url 'schedule:cant_train' day.pk %}">Can't train today</a>{% endif %}
+    {% include "project12/includes/_ai_links.html" with links=ai_links compact=True %}
   </main>
   {% include "project12/includes/_tabbar.html" with active="today" %}
 </div>

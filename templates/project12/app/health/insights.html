@@ -1,0 +1,58 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+Recovery: sleep, resting heart rate and training on one 14-day axis (Phase 2 view, reused by the coach).
+Three small charts, each with its own scale (never a dual axis). Geometry is computed in the view; the table holds
+the same rows and is always in the page (charts are aria-hidden=false with a summary label; the table is the source).
+Reads the same single-source-per-kind nights as health:overview. Missing = "–", never 0. No correlation claims.
+Context:
+  connected (bool)             a phone is paired; else the empty state
+  range_label                  "Mon 29 Mar – Sun 11 Apr"
+  sources: {sleep, resting_hr} source app labels or None
+  last_sync_at
+  charts: [{title, unit, height, aria, grid:[{y, ty, v}], bars:[{x, y, h, partial}], line:[points str per gap-free run],
+            dots:[{x, y}], marks:[{x, y, text}]}]                         sleep, resting HR, training
+  days: [{x, label, sleep_text, hr_text, training_text}]               14 rows, x for hover columns
+  xlabels: [{x, text, anchor}]
+  coach_url: coach:home with a prefilled question, or None when the coach isn't set up
+{% endcomment %}
+{% block title %}Recovery · Project12{% endblock %}
+{% block back %}{% url 'progress' as u %}{% include "project12/includes/_back.html" with href=u label="Progress" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head"><h1 class="p12-h1">Recovery</h1>
+  <p class="p12-lede">Sleep and resting heart rate from your phone, next to your training. Shown side by side only: one doesn't explain the other.</p></div>
+{% if not connected %}
+<section class="p12-panel"><h2>No phone connected</h2>
+  <p>The Project12 Android companion can copy sleep and resting heart rate from Health Connect, only after you allow it on the phone. It never changes your plan.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'health:overview' %}">Connect a phone</a>
+  <p class="p12-ai-meta">Training charts stay in Progress either way.</p></section>
+{% else %}
+<p class="p12-eyebrow" style="font-size:.875rem">{{ range_label }}</p>
+<section class="p12-panel p12-multi">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><pattern id="p12-hatch-r" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--p12-blue)" stroke-width="2"/></pattern></defs></svg>
+  {% for c in charts %}
+  <h2>{{ c.title }} <small>{{ c.unit }}</small></h2>
+  <svg viewBox="0 0 340 {{ c.height }}" role="img" aria-label="{{ c.aria }}">
+    {% for g in c.grid %}<line x1="34" x2="334" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--p12-line-soft)"/><text x="28" y="{{ g.ty }}" text-anchor="end" font-size="12" fill="var(--p12-muted)" class="p12-mono">{{ g.v }}</text>{% endfor %}
+    {% for d in days %}<g class="day"><title>{{ d.label }} · sleep {{ d.sleep_text }} · resting HR {{ d.hr_text }} · {{ d.training_text }}</title><rect class="hl" x="{{ d.x }}" y="0" width="22" height="{{ c.height }}" rx="4" fill="transparent"/></g>{% endfor %}
+    {% for b in c.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="12" height="{{ b.h }}" rx="3" {% if b.partial %}fill="url(#p12-hatch-r)" stroke="var(--p12-blue)" stroke-width="2"{% else %}fill="var(--p12-blue)"{% endif %} pointer-events="none"/>{% endfor %}
+    {% for pts in c.line %}<polyline points="{{ pts }}" fill="none" stroke="var(--p12-blue)" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>{% endfor %}
+    {% for d in c.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.5" fill="var(--p12-blue)" stroke="#fff" stroke-width="2" pointer-events="none"/>{% endfor %}
+    {% for m in c.marks %}<text x="{{ m.x }}" y="{{ m.y }}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--p12-muted)" pointer-events="none">{{ m.text }}</text>{% endfor %}
+  </svg>
+  {% endfor %}
+  <svg viewBox="0 0 340 22" aria-hidden="true">{% for x in xlabels %}<text x="{{ x.x }}" y="15" text-anchor="{{ x.anchor }}" font-size="12" fill="var(--p12-muted)">{{ x.text }}</text>{% endfor %}</svg>
+</section>
+<div class="p12-legend-row"><span><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#fff" stroke="var(--p12-blue)" stroke-width="2"/><path d="M2 12L12 2M2 7L7 2M7 12L12 7" stroke="var(--p12-blue)" stroke-width="1.5"/></svg>Partial session</span><span><b class="p12-mono" style="color:var(--p12-muted)">–</b>Nothing recorded (not zero)</span></div>
+
+<details class="p12-panel"><summary style="min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--p12-blue);cursor:pointer"><span class="p12-showhide"></span>&nbsp;as a table</summary>
+  <table class="p12-table"><thead><tr><th scope="col">Day</th><th scope="col">Sleep</th><th scope="col">Rest. HR</th><th scope="col">Training</th></tr></thead>
+  <tbody>{% for d in days %}<tr><td>{{ d.label }}</td><td>{{ d.sleep_text }}</td><td>{{ d.hr_text }}</td><td style="font-variant-numeric:normal">{{ d.training_text }}</td></tr>{% endfor %}</tbody></table>
+</details>
+
+<section class="p12-panel" style="gap:6px"><h2 style="font-size:1.0625rem">Where this comes from</h2>
+  <p class="p12-ai-meta">Sleep: {{ sources.sleep|default:"no source" }} · Resting heart rate: {{ sources.resting_hr|default:"no source" }}. One app per measure, so nights are never counted twice.{% if last_sync_at %} Last sync {{ last_sync_at|timesince }} ago.{% endif %}</p>
+  <a href="{% url 'health:overview' %}" style="min-height:48px;display:flex;align-items:center;font-weight:700">Phones and imported data</a></section>
+{% if coach_url %}<a class="p12-panel p12-rowlink" href="{{ coach_url }}" style="display:flex;grid-template:none;padding:14px 18px"><span><strong>Ask the coach to compare</strong><small>Uses sleep data only if you've allowed it</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% endif %}
+<p class="p12-ai-meta">For your own reflection, not medical advice. Project12 never uses this to change your plan.</p>
+{% endif %}
+{% endblock %}

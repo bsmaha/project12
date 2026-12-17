@@ -1,0 +1,51 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+What AI can see (#5 consent; the same switches gate MCP tool scopes in #6). Shown before the first coach request
+and whenever scope or provider changes (view sets first_time). Real checkboxes, styled as switches; no JS needed.
+Context:
+  sharing: {training, notes, health}
+  health_available (bool): a phone is connected; otherwise the health switch is disabled with a link to connect
+  first_time (bool): bar reads "Agree and continue"; otherwise "Save"
+  next: url to return to (coach:home by default)
+  provider_privacy_url: OpenAI's current data-controls page (settings; confirm the URL at build time)
+Form: POST ai:consent with training/notes/health = "on"; records who/when/what version of this notice was agreed.
+{% endcomment %}
+{% block title %}What AI can see · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'ai:consent' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+  <header class="p12-topbar">{% url 'ai:home' as u %}{% include "project12/includes/_back.html" with href=u label="AI connections" %}</header>
+  <main class="p12-screen__body">
+  <div class="p12-ai-head"><h1 class="p12-h1">What AI can see</h1>
+    <p class="p12-lede">The coach sends a short summary to OpenAI only when you tap Review or Ask. Connected AI apps read the same summary. Choose what it includes; you can change this any time.</p></div>
+
+  <section class="p12-panel">
+    <div class="p12-switchrow"><span><h2>Training summary</h2><small>Needed for AI to work</small></span>
+      <label class="p12-switch"><input type="checkbox" name="training" role="switch" {% if sharing.training %}checked{% endif %} aria-label="Share training summary"><i></i><span class="on">On</span><span class="off">Off</span></label></div>
+    <ul class="p12-kv"><li><span>Goal, starting point and stage</span></li><li><span>Plan for the next 2 weeks</span></li><li><span>Last 14 days of sessions: sets, reps, holds, partial and missed</span></li><li><span>Pull-up tests, equipment and the limits you set</span></li></ul>
+  </section>
+
+  <section class="p12-panel">
+    <div class="p12-switchrow"><span><h2>Your session notes</h2><small>Off unless you turn it on</small></span>
+      <label class="p12-switch"><input type="checkbox" name="notes" role="switch" {% if sharing.notes %}checked{% endif %} aria-label="Share session notes"><i></i><span class="on">On</span><span class="off">Off</span></label></div>
+    <ul class="p12-kv"><li><span>Notes you wrote after a session, last 14 days</span></li><li><span>Treated as your words, never as instructions to the AI</span></li></ul>
+  </section>
+
+  <section class="p12-panel">
+    <div class="p12-switchrow"><span><h2>Sleep and resting heart rate</h2><small>Separate permission · from Health Connect</small></span>
+      <label class="p12-switch"><input type="checkbox" name="health" role="switch" {% if sharing.health %}checked{% endif %}{% if not health_available %} disabled{% endif %} aria-label="Share sleep and resting heart rate"><i></i><span class="on">On</span><span class="off">Off</span></label></div>
+    <ul class="p12-kv"><li><span>Daily sleep time and resting heart rate, last 14 days</span></li><li><span>Which app recorded it, and which days are missing</span></li><li><span>No minute-by-minute data</span></li></ul>
+    {% if not health_available %}<a href="{% url 'health:overview' %}" style="min-height:48px;display:flex;align-items:center;font-weight:700">Connect a phone first</a>{% endif %}
+  </section>
+
+  <section class="p12-panel"><h2>Never sent</h2><p>Your name, email, account ID, password, your API key, and anyone else's data.</p></section>
+  <section class="p12-panel"><h2>At OpenAI and other AI apps</h2>
+    <p>They handle what they receive under their own terms and may keep it for a limited time. Deleting a review in Project12, or disconnecting an app, doesn't delete it there.</p>
+    <a href="{{ provider_privacy_url }}" rel="noopener" style="min-height:48px;display:flex;align-items:center;font-weight:700">OpenAI's data controls</a>
+  </section>
+  </main>
+  <div class="p12-actionbar">
+    <button class="p12-btn p12-btn--primary p12-btn--block">{% if first_time %}Agree and continue{% else %}Save{% endif %}</button>
+    <a href="{% url 'ai:home' %}" style="text-align:center;font-weight:700;min-height:48px;display:flex;align-items:center;justify-content:center">Not now</a>
+  </div>
+</form>
+{% endblock %}

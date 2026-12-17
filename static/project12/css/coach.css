@@ -1,0 +1,106 @@
+/* Project12 · optional AI coaching and recovery screens (issues #5, #6).
+   Loaded only by those templates. Uses tokens.css; adds no new colours. */
+
+.p12-ai-head { display: grid; gap: 6px; }
+.p12-ai-head .p12-h1 { font-size: 2rem; }
+.p12-ai-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.p12-ai-meta { margin: 0; font-size: .9375rem; color: var(--p12-muted); }
+
+.p12-panel h2 { margin: 0; font-size: 1.25rem; line-height: 1.2; }
+.p12-panel p { margin: 0; }
+
+/* Rows: label left, value right, or icon + text */
+.p12-kv { list-style: none; margin: 0; padding: 0; }
+.p12-kv li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--p12-line-soft); line-height: 1.4; }
+.p12-kv li:first-child { border-top: 0; padding-top: 2px; }
+.p12-kv li > span:first-child { flex: 1; }
+.p12-kv .is-off { color: var(--p12-muted); font-weight: 700; }
+.p12-kv svg { flex: none; margin-top: 2px; }
+
+/* Row links (Profile-style) inside a panel */
+.p12-rowlink { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 0; color: var(--p12-ink); text-decoration: none; border-top: 1px solid var(--p12-line-soft); }
+.p12-rowlink:first-child { border-top: 0; }
+.p12-rowlink span { flex: 1; min-width: 0; display: grid; }
+.p12-rowlink small { font-size: .9375rem; color: var(--p12-muted); }
+
+/* Highlighted link to a pending suggestion */
+.p12-pending { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--p12-blue); background: var(--p12-blue-tint); color: var(--p12-ink); text-decoration: none; }
+.p12-pending span { flex: 1; display: grid; }
+.p12-pending b { color: var(--p12-blue); }
+
+/* Info note and error box */
+.p12-note { margin: 0; background: var(--p12-blue-tint); border-radius: 12px; padding: 12px 14px; line-height: 1.45; }
+.p12-errbox { background: #FBE4E2; border-left: 4px solid var(--p12-stop); border-radius: 12px; padding: 14px; display: grid; gap: 4px; }
+.p12-errbox strong { font-size: 1.125rem; }
+
+/* Example prompts: tap fills the question field (coach.js); plain buttons without JS do nothing harmful */
+.p12-prompts { display: grid; gap: 8px; }
+.p12-prompts button { font: inherit; min-height: 52px; padding: 8px 14px; border-radius: 12px; border: 2px solid var(--p12-line); background: var(--p12-ground); text-align: left; color: var(--p12-ink); cursor: pointer; }
+.p12-prompts button[aria-pressed="true"] { border-color: var(--p12-blue); background: var(--p12-blue-tint); }
+.p12-field textarea { padding: 12px 14px; min-height: 96px; resize: vertical; line-height: 1.4; }
+
+/* Before/after week strip */
+.p12-week7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.p12-week7 li { list-style: none; min-height: 64px; border-radius: 10px; border: 2px solid var(--p12-line); background: var(--p12-ground); display: grid; place-content: center; text-align: center; gap: 2px; padding: 4px 0; }
+.p12-week7 li small { font-size: .8125rem; font-weight: 700; color: var(--p12-muted); }
+.p12-week7 li b { font-size: .875rem; }
+.p12-week7 li.is-rest { background: var(--p12-calm); border-color: var(--p12-calm); color: var(--p12-muted); }
+.p12-week7 li.is-changed { background: var(--p12-yellow-tint); border-color: var(--p12-yellow-edge); color: var(--p12-ink); }
+.p12-week7 { margin: 0; padding: 0; }
+.p12-key { display: flex; align-items: center; gap: 8px; font-size: .9375rem; }
+.p12-key i { width: 18px; height: 18px; border-radius: 5px; background: var(--p12-yellow-tint); border: 2px solid var(--p12-yellow-edge); }
+
+/* Switches: a real checkbox, drawn as a switch, with the word On/Off beside it */
+.p12-switchrow { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.p12-switchrow > span:first-child { flex: 1; display: grid; gap: 2px; }
+.p12-switchrow small { font-size: .9375rem; color: var(--p12-muted); font-weight: 500; }
+.p12-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 800; }
+.p12-switch input { position: absolute; opacity: 0; width: 64px; height: 36px; right: 0; margin: 0; cursor: pointer; }
+.p12-switch i { width: 64px; height: 36px; border-radius: 999px; background: #8C9199; position: relative; flex: none; }
+.p12-switch i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: left .15s; }
+.p12-switch input:checked + i { background: var(--p12-blue); }
+.p12-switch input:checked + i::after { left: 32px; }
+.p12-switch input:focus-visible + i { box-shadow: var(--p12-focus); }
+.p12-switch .on, .p12-switch input:checked ~ .off { display: none; }
+.p12-switch input:checked ~ .on { display: inline; color: var(--p12-blue); }
+.p12-switch .off { color: var(--p12-muted); }
+.p12-switch { flex-direction: row-reverse; }
+.p12-switch--fixed { color: var(--p12-muted); font-weight: 700; }
+
+/* Indeterminate progress (loading and key test) */
+.p12-progress { height: 8px; border-radius: 99px; background: var(--p12-line-soft); overflow: hidden; }
+.p12-progress::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 99px; background: var(--p12-blue); animation: p12-slide 1.4s ease-in-out infinite; }
+@keyframes p12-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .p12-progress::after { animation: none; width: 60%; } }
+
+/* Recovery small multiples: one SVG per measure, shared 14-day axis */
+.p12-multi { padding: 14px 12px 8px; gap: 0; }
+.p12-multi h2 { font-size: 1.0625rem; display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
+.p12-multi h2 small { font-size: .875rem; font-weight: 500; color: var(--p12-muted); }
+.p12-multi h2 + svg { margin-bottom: 14px; }
+.p12-multi svg { display: block; width: 100%; height: auto; }
+.p12-multi .day:hover rect.hl, .p12-multi .day:focus rect.hl { fill: var(--p12-blue-tint); }
+.p12-legend-row { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .9375rem; color: var(--p12-ink-2); }
+.p12-legend-row span { display: inline-flex; align-items: center; gap: 6px; }
+.p12-table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+.p12-table th { font-size: .875rem; color: var(--p12-muted); text-align: right; padding: 6px 0; }
+.p12-table th:first-child, .p12-table td:first-child { text-align: left; }
+.p12-table td { border-top: 1px solid var(--p12-line-soft); padding: 8px 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Connector address: wraps instead of overflowing */
+.p12-copy { display: flex; gap: 8px; margin-top: 8px; }
+.p12-copy code { flex: 1; min-height: 52px; display: flex; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--p12-calm); font-size: .9375rem; word-break: break-all; }
+
+/* Authorization page header */
+.p12-authbar { display: flex; align-items: center; gap: 10px; padding: 16px; background: var(--p12-ground); border-bottom: 1px solid var(--p12-line); }
+.p12-authbar span:last-child { margin-left: auto; font-size: .9375rem; color: var(--p12-muted); }
+
+/* Links that are whole rows or cards keep ink text; only the action word is blue */
+.p12 a.p12-rowlink, .p12 a.p12-pending { color: var(--p12-ink); }
+.p12 a.p12-rowlink small, .p12 a.p12-pending small { color: var(--p12-ink-2); }
+.p12-panel .p12-tag, .p12-ai-title .p12-tag { white-space: nowrap; }
+/* details summary label follows open state */
+.p12-showhide::before { content: "Show"; }
+details[open] .p12-showhide::before { content: "Hide"; }
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }

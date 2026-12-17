@@ -1,0 +1,59 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+One coach answer (weekly review or question). Provider output is untrusted: the view parses it into the typed
+fields below and renders them as plain text (autoescaped). No HTML, links or numbers from the model are shown raw;
+evidence rows and their links come from Project12's own records, matched by id.
+Context:
+  answer: {pk, kind ("weekly"|"question"), title, question (question kind only), created_at, provider_label,
+           evidence: [{when, text, url, link_label}],   built server-side from records the model cited by id
+           went_well: [str], cant_tell: [str], suggestions: [str],
+           safety_note: str|None (shown when the model flagged pain/injury; fixed copy from Project12, not the model)
+           saved (bool)}
+  proposal: {pk, title, summary} | None   a validated draft (see proposal.html); invalid drafts are never linked
+  used: see _data_used.html
+Forms: POST coach:save / coach:discard. Unsaved answers expire when the user leaves (view decides how long).
+{% endcomment %}
+{% block title %}{{ answer.title }} · Coach · Project12{% endblock %}
+{% block back %}{% url 'coach:home' as u %}{% include "project12/includes/_back.html" with href=u label="Coach" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head">
+  <p class="p12-eyebrow" style="font-size:.875rem">{% if answer.kind == "weekly" %}Weekly review · {{ used.date_from|date:"j M" }} – {{ used.date_to|date:"j M" }}{% else %}Your question{% endif %}</p>
+  <h1 class="p12-h1">{{ answer.title }}</h1>
+  {% if answer.question %}<p class="p12-lede">“{{ answer.question }}”</p>{% endif %}
+  <p class="p12-ai-meta">{{ answer.created_at|date:"D j M, H:i" }} · {{ answer.provider_label }} · from your training summary</p>
+</div>
+
+{% if answer.evidence %}<section class="p12-panel" aria-labelledby="p12-ev"><h2 id="p12-ev">What your log shows</h2>
+  <ul class="p12-kv">{% for e in answer.evidence %}<li><span><strong>{{ e.when }}</strong> · {{ e.text }}</span>{% if e.url %}<a href="{{ e.url }}" style="min-height:44px;display:inline-flex;align-items:center;font-size:1rem">{{ e.link_label|default:"Session" }}</a>{% endif %}</li>{% endfor %}</ul>
+</section>{% endif %}
+
+{% if answer.went_well %}<section class="p12-panel" aria-labelledby="p12-well"><h2 id="p12-well">What went well</h2>
+  <ul class="p12-kv">{% for t in answer.went_well %}<li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>{{ t }}</span></li>{% endfor %}</ul>
+</section>{% endif %}
+
+{% if answer.cant_tell %}<section class="p12-panel" aria-labelledby="p12-miss"><h2 id="p12-miss">What I can't tell</h2>
+  <ul class="p12-kv">{% for t in answer.cant_tell %}<li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--p12-muted)" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>{{ t }}</span></li>{% endfor %}</ul>
+</section>{% endif %}
+
+{% if answer.suggestions or proposal %}<section class="p12-panel" aria-labelledby="p12-sg"><h2 id="p12-sg">Suggestions</h2>
+  {% if answer.suggestions %}<ol style="margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.45">{% for t in answer.suggestions %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}
+  {% if proposal %}<a class="p12-pending" href="{% url 'coach:proposal' proposal.pk %}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--p12-blue)" stroke-width="2.2" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span><strong>Suggested plan change</strong><small style="font-size:1rem">{{ proposal.summary }}</small></span><b>Review</b></a>
+  <p class="p12-ai-meta">Nothing changes until you approve it.</p>{% endif %}
+</section>{% endif %}
+
+<p class="p12-note">{% if answer.safety_note %}{{ answer.safety_note }} {% endif %}Not medical advice. If something hurts, use <strong>Can't train → Pain</strong>. Your plan pauses, and no suggestion can undo that.</p>
+
+{% include "project12/app/coach/_data_used.html" %}
+{% endblock %}
+{% block actionbar %}
+<div class="p12-actionbar">
+  {% if answer.saved %}
+  <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag p12-tag--ok">Saved</span>In Coach → Saved reviews</p>
+  <form method="post" action="{% url 'coach:saved_delete' answer.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Delete this review</button></form>
+  {% else %}
+  <form method="post" action="{% url 'coach:save' answer.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Save this review</button></form>
+  <form method="post" action="{% url 'coach:discard' answer.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Don't save</button></form>
+  <p class="p12-ai-meta" style="text-align:center">Saved: the answer, date, provider and summary version. Not the request itself.</p>
+  {% endif %}
+</div>
+{% endblock %}

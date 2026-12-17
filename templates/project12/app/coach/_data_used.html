@@ -1,0 +1,18 @@
+{% comment %}
+"What the coach will see" / "Data used". Built from the same coaching-context summary that is sent (never a second guess).
+  used: {date_from, date_to, sessions, tests, plan_label, notes_shared, health_shared, context_version}
+  open: True to render expanded (before a request); collapsed with the answer.
+{% endcomment %}
+<details class="p12-panel"{% if open %} open{% endif %}>
+  <summary style="min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer"><h2 style="font-size:1.125rem">{{ title|default:"Data used" }}</h2><span class="p12-showhide" style="color:var(--p12-blue);font-weight:700"></span></summary>
+  <ul class="p12-kv">
+    <li><span>Dates</span><strong>{{ used.date_from|date:"j M" }} – {{ used.date_to|date:"j M" }}</strong></li>
+    <li><span>Sessions · tests</span><strong>{{ used.sessions }} · {{ used.tests }}</strong></li>
+    <li><span>Goal, stage and next 2 weeks of plan</span><strong>{{ used.plan_label }}</strong></li>
+    <li><span>Your session notes</span>{% if used.notes_shared %}<strong>Shared</strong>{% else %}<span class="is-off">Not shared</span>{% endif %}</li>
+    <li><span>Sleep and resting heart rate</span>{% if used.health_shared %}<strong>Shared</strong>{% else %}<span class="is-off">Not shared</span>{% endif %}</li>
+    <li><span>Never sent</span><strong>Name, email, account ID</strong></li>
+    {% if used.context_version %}<li><span>Summary format</span><strong class="p12-mono">v{{ used.context_version }}</strong></li>{% endif %}
+  </ul>
+  {% url 'ai:consent' as cu %}<a href="{{ cu }}" style="min-height:48px;display:flex;align-items:center;font-weight:700">Change what's shared</a>
+</details>

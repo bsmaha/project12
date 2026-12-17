@@ -1,0 +1,3 @@
+{% if daily_left is not None %}<p class="p12-ai-meta">Project12 coach requests left today: {{ daily_left }} of {{ daily_max }}.</p>{% endif %}
+{% if retry_url %}<form method="post" action="{{ retry_url }}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Try again</button></form>{% endif %}
+<a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>

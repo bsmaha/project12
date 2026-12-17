@@ -1,0 +1,13 @@
+{% comment %}
+Optional AI / recovery entry points. Renders nothing unless the view passes links.
+  links: [{label, note, url}]   built only for features the user has set up (coach key connected, phone connected).
+  compact: True -> one centred text link (Today, under "Can't train today"); otherwise Profile-style rows (Progress).
+Never include this on workout, hold, swap or recap screens.
+{% endcomment %}
+{% if links %}{% if compact %}{% with l=links.0 %}
+<a class="p12-btn p12-btn--text" href="{{ l.url }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{ l.label }}</a>
+{% endwith %}{% else %}
+<section class="p12-settings" aria-label="Recovery and coach"><ul>
+  {% for l in links %}<li><a href="{{ l.url }}"><span style="flex:1;min-width:0"><strong>{{ l.label }}</strong>{% if l.note %}<small>{{ l.note }}</small>{% endif %}</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>{% endfor %}
+</ul></section>
+{% endif %}{% endif %}
