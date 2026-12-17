@@ -87,7 +87,10 @@ def exercise(request, slug):
                      ("Rest", f"{e.default_rest_seconds} s or longer"), ("Equipment", e.equipment_label)],
            "alternatives": [{"name": a.alternative.name, "note": a.note} for a in e.alternative_links.select_related("alternative")],
            "videos": video_queue(e, request.user)}
-    return render(request, "project12/public/exercise.html", {"exercise": ctx})
+    summary = " ".join((e.summary or "").split())
+    return render(request, "project12/public/exercise.html", {
+        "exercise": ctx, "og_title": f"{e.name} · Project12",
+        "meta_description": (summary[:155].rsplit(" ", 1)[0] + "…") if len(summary) > 160 else summary})
 
 
 def equipment(request):

@@ -24,6 +24,15 @@ here is written fresh.
 | 14 | Training domain: planner, set logging, offline queue replay, import/export | — | **New** | No existing project has this domain. |
 | 15 | Tests: pytest + pytest-django, behaviour-oriented | dogear @258c3c4 testing policy | **Reuse (policy)** | Tests cover isolation, idempotency, safety pauses, import rules, video review gate, reminders, webhook signature. |
 
+## Launch readiness (issue #7)
+
+| # | Area | Source | Decision | What was taken / why |
+|---|---|---|---|---|
+| L1 | Rate limits on the contact form | `core/ratelimit.py` (HashCP pattern, row 3) | **Reuse** | 5/h per IP, 3/h per email. |
+| L2 | Email delivery | Resend through django-anymail (row 6) | **Reuse** | Contact messages use the same backend; console backend until configured. |
+| L3 | CSP with no inline script | `core/middleware.SecurityHeadersMiddleware` | **Extend** | Google origins added per response only when the consented tag loads; still no `unsafe-inline` for scripts. |
+| L4 | Analytics behind first-party wrappers | Dogear rule "Sentry + PostHog behind first-party wrappers" | **Adapt (rule)** | One loader `static/project12/js/analytics.js`; page and event names decided here, not by the tag. |
+
 ## Not reused, and why
 
 - **Dogear nginx config** (`deploy/nginx`): Deddi serves sites through cPanel Apache; a standalone nginx would disturb sibling sites.
