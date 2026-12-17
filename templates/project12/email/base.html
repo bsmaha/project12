@@ -1,0 +1,37 @@
+{% comment %}One layout for every Project12 email. Tables and inline styles because email clients drop flexbox, grid and
+CSS variables; that's why brand hex values appear here instead of tokens.css. No webfonts, scripts or tracking pixels.
+The only remote image is the logo, and the "Project12" name beside it is text, so the email reads the same with images
+blocked. Pattern reused from Dogear's notification email shell.{% endcomment %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F4F3EF;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{% block preheader %}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F4F3EF;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#FFFFFF;border-radius:12px;border-top:6px solid #FFD500;">
+<tr><td style="padding:28px 32px 4px 32px;">
+<a href="{{ site_url }}" style="text-decoration:none;color:#111418;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="padding-right:10px;vertical-align:middle;"><img src="{{ logo_url }}" width="36" height="36" alt="" style="display:block;border:0;outline:none;border-radius:8px;"></td>
+<td style="vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:800;color:#111418;">Project12</td>
+</tr></table>
+</a>
+</td></tr>
+<tr><td style="padding:20px 32px 28px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:17px;line-height:1.55;color:#111418;">
+{% block content %}{% endblock %}
+</td></tr>
+<tr><td style="padding:18px 32px 26px 32px;border-top:1px solid #DDD9D0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#4A4F57;">
+{% block footer %}{% endblock %}
+<p style="margin:0;">Project12 &middot; <a href="{{ site_url }}" style="color:#0057B7;">{{ site_host }}</a></p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

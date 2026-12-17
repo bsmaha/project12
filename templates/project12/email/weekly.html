@@ -1,0 +1,15 @@
+{% extends "project12/email/base.html" %}
+{% block preheader %}{{ done }} of {{ planned }} sessions logged this week.{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0;background-color:#F4F3EF;border-radius:10px;">
+<tr><td style="padding:16px 20px;">
+<p style="margin:0;font-size:14px;color:#4A4F57;">Your week</p>
+<p style="margin:2px 0 0 0;font-size:28px;line-height:1.2;font-weight:800;">{{ done }} of {{ planned }}</p>
+<p style="margin:2px 0 0 0;">session{{ planned|pluralize }} logged{% if partial %} &middot; {{ partial }} partial{% endif %}</p>
+</td></tr>
+</table>
+<p style="margin:0 0 4px 0;">Next week has {{ next_planned }} session{{ next_planned|pluralize }}. Rest days stay rest days.</p>
+{% include "project12/email/_button.html" with url=link label="See your progress" %}
+{% endblock %}
+{% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

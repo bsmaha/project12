@@ -1,0 +1,8 @@
+{% extends "project12/email/base.html" %}
+{% block preheader %}Confirm your email. The link works for 3 days.{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
+<p style="margin:0 0 4px 0;">Confirm your email for Project12. The link works for 3 days.</p>
+{% include "project12/email/_button.html" with url=link label="Confirm email" %}
+<p style="margin:0;color:#4A4F57;">If you didn't create an account, ignore this email.</p>
+{% endblock %}
