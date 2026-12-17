@@ -24,7 +24,7 @@ This is a template and UX contract only. Nothing here calls a provider, stores a
 | `app/coach/_data_used.html`, `_retry.html` | Includes | – |
 | `app/coach/proposal.html` | Review an AI-drafted change (BYOK or MCP) | `coach:proposal <pk>`, POST `coach:decide <pk>` |
 | `app/settings/ai/home.html` | Profile → AI connections hub; Turn off all AI | `ai:home`, POST `ai:off` |
-| `app/settings/ai/key.html` | OpenAI key: empty, rejected, testing, connected | `ai:key`, POST `ai:key_test`, `ai:key_remove`, `ai:key_cancel` |
+| `app/settings/ai/key.html` | OpenAI key: empty, rejected, testing, connected; optional daily limit set by the user | `ai:key`, POST `ai:key_test`, `ai:key_remove`, `ai:key_cancel`, `ai:key_limit` |
 | `app/settings/ai/consent.html` | What AI can see: training, notes, health (separate switch) | `ai:consent` |
 | `app/settings/ai/external.html` | ChatGPT / MCP apps: connected apps, drafts waiting, connector address, example prompts, Disconnect | `ai:external`, POST `ai:revoke <pk>` |
 | `account/authorize.html` | OAuth (Authorization Code + PKCE) consent page for MCP clients | your OAuth view |
@@ -56,7 +56,7 @@ Each template starts with a `{% comment %}` that lists its exact context. `desig
 | Request in flight | `loading` | `pending={pk, kind}` | Page refreshes every 3 s; Cancel → `coach:cancel` |
 | 401 / invalid key | `key_rejected` | – | Says nothing was sent only when that's true |
 | Provider 429 quota / billing | `provider_quota` | `daily_left`, `daily_max`, `retry_url` | |
-| Project12 per-user daily cap | `daily_limit` | `daily_max` | No retry button |
+| User's own optional daily limit reached | `daily_limit` | `daily_limit` | Links to the key page to change it |
 | Provider 5xx / connection | `provider_down` | `retry_url` | |
 | Deadline hit (30 s) | `timeout` | `retry_url` | Copy warns it may still be billed |
 | User cancelled | `cancelled` | – | |
@@ -94,8 +94,13 @@ Every state shows the line "Your training isn't affected…". Logging never wait
 ## Needs owner or implementation check before release
 
 - Provider retention copy on the consent page: check it against current OpenAI API data docs, and pass the real `provider_privacy_url`.
-- Connector address: the domain isn't chosen yet (`connector_url` comes from settings). The ChatGPT steps say "custom connector" generically on purpose; confirm the plan and availability wording at build time (#6 says to document it, not promise it).
-- The daily cap shown in the designs is 10 requests a day. That number is a placeholder for the real rate limit.
+- The ChatGPT steps say "custom connector" generically on purpose; confirm the plan and availability wording at build time (#6 says to document it, not promise it).
+
+## Owner decisions (16 Dec)
+
+- **No Project12 daily cap on BYOK.** It's the member's key and bill. The key page has an optional "Daily limit" the member sets; blank means no limit. Keep only invisible technical protection: one request in flight per user, the deadline, and no duplicate retries. Those don't show as a quota.
+- **Connector address: Claudia C.** Pick the MCP endpoint when the domain and deploy are set, and pass it as `connector_url` from settings. The canvas shows an example address.
+- **Buy Me a Coffee: Claudia C.** It's already `P12_SUPPORT_URL` → `support_url` in the RC; the card stays hidden until it's set.
 - Example prompts are copied verbatim from the issues.
 
 ## Checks run on this branch

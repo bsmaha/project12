@@ -2,7 +2,7 @@
 One coach state, used on coach:home (before asking) and coach:answer (after a failed or pending request).
   state: off | consent | no_data | loading | key_rejected | provider_quota | daily_limit | provider_down | timeout | cancelled | unavailable
   pending: the pending request (loading only) -> Cancel posts to coach:cancel
-  sessions_needed, sessions_logged (no_data) · daily_left, daily_max (provider_quota / daily_limit) · retry_url (POST target for Try again)
+  sessions_needed, sessions_logged (no_data) · daily_limit (daily_limit: the limit the user set on the key page) · retry_url (POST target for Try again)
 Copy is final unless noted; never says "error" alone and never blames the user.
 {% endcomment %}
 <div class="p12-ai-head"><div class="p12-ai-title"><h1 class="p12-h1">Coach</h1>
@@ -45,8 +45,9 @@ Copy is final unless noted; never says "error" alone and never blames the user.
   <p>Your OpenAI account is out of credit or has hit its usage limit. Check billing in your OpenAI account, then try again.</p>
   {% include "project12/app/coach/_retry.html" %}
 {% elif state == "daily_limit" %}
-  <h2 style="font-size:1.5rem">That's today's coach limit</h2>
-  <p>Project12 allows {{ daily_max }} coach requests a day, to protect your OpenAI bill. You can ask again tomorrow.</p>
+  <h2 style="font-size:1.5rem">You've reached your daily limit</h2>
+  <p>You set the coach to {{ daily_limit }} requests a day. You can ask again tomorrow, or change the limit.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'ai:key' %}">Change my limit</a>
   <a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>
 {% elif state == "provider_down" %}
   <h2 style="font-size:1.5rem">OpenAI isn't responding</h2>

@@ -186,7 +186,7 @@ def contexts():
         "project12/app/settings/ai/key.html#rejected": dict(state="rejected"),
         "project12/app/settings/ai/key.html#testing": dict(state="testing"),
         "project12/app/settings/ai/key.html#connected": dict(state="connected", key={"hint": "…3fA9", "added_at": NOW - dt.timedelta(days=20),
-                                                                                     "last_success_at": NOW, "used_today": 3, "daily_max": 10}),
+                                                                                     "last_success_at": NOW, "used_today": 3, "daily_limit": None}),
         "project12/app/settings/ai/consent.html": dict(sharing={"training": True, "notes": False, "health": False}, health_available=True,
                                                        first_time=True, next="/app/coach/", provider_privacy_url="https://example.invalid/openai-data-controls"),
         "project12/app/settings/ai/consent.html#no-phone": dict(sharing={"training": True, "notes": False, "health": False}, health_available=False,
@@ -209,10 +209,12 @@ def contexts():
     }
     states = {"off": {}, "consent": {}, "no_data": dict(sessions_needed=2, sessions_logged=1),
               "loading": dict(pending={"pk": 9, "kind": "weekly"}),
-              "key_rejected": {}, "provider_quota": dict(daily_left=7, daily_max=10, retry_url="/app/coach/review/"),
-              "daily_limit": dict(daily_max=10), "provider_down": dict(retry_url="/app/coach/review/"),
+              "key_rejected": {}, "provider_quota": dict(retry_url="/app/coach/review/"),
+              "daily_limit": dict(daily_limit=10), "provider_down": dict(retry_url="/app/coach/review/"),
               "timeout": dict(retry_url="/app/coach/review/"), "cancelled": {}, "unavailable": {}}
     for s, extra in states.items():
         c[f"project12/app/coach/state.html#{s}"] = dict(state=s, **extra)
     c["project12/app/coach/home.html#off"] = dict(state="off")
+    c["project12/app/settings/ai/key.html#connected-limit"] = dict(c["project12/app/settings/ai/key.html#connected"])
+    c["project12/app/settings/ai/key.html#connected-limit"]["key"] = dict(c["project12/app/settings/ai/key.html#connected"]["key"], daily_limit=10)
     return c
