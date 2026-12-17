@@ -1,11 +1,10 @@
 # Public launch readiness (issue #7)
 
-Nothing here is live until the owner sets the values below on the server. No Google account, tag, property or DNS record
-is created by code.
+Configure these services for your own installation. No Google account, tag, property or DNS record is created by code.
 
 ## Owner checklist
 
-1. **Contact.** Set `P12_CONTACT_TO` in `/home/hashcp/project12.env` to the private destination address. Check that
+1. **Contact.** Set `P12_CONTACT_TO` in your private environment file to the private destination address. Check that
    `P12_RESEND_API_KEY` and `P12_FROM_EMAIL` are set and the sending domain is verified in Resend. Then send one test
    message from `/contact/`. Until it is set, the page says the form isn't open yet.
 2. **Analytics.** Pick **one** option:
@@ -13,11 +12,11 @@ is created by code.
    - GA4 directly: set `P12_GA4_ID=G-…`.
 
    If both are set, Tag Manager wins, so page views are never counted twice. Check the privacy page, then turn it on.
-3. **Search Console.** Add a Domain property for `project12.hashcp.com`. Prefer verifying with a DNS TXT record; no
-   verification file is needed in the repo. Submit `https://project12.hashcp.com/sitemap.xml`, then use URL Inspection
+3. **Search Console.** Add a Domain property for `project12.example.com`. Prefer verifying with a DNS TXT record; no
+   verification file is needed in the repo. Submit `https://project12.example.com/sitemap.xml`, then use URL Inspection
    on `/`, `/program/` and `/exercises/`.
-4. **Base URL.** Set `P12_PUBLIC_BASE_URL=https://project12.hashcp.com`. Canonical links, the sitemap and social
-   cards use it. Send any `www.` or alternate host to that one origin in the Apache vhost; the app does not redirect
+4. **Base URL.** Set `P12_PUBLIC_BASE_URL=https://project12.example.com`. Canonical links, the sitemap and social
+   cards use it. Send any `www.` or alternate host to that one origin in your reverse proxy; the app does not redirect
    hosts itself.
 5. **Private beta smoke test:**
    - On a phone, signed out: home shows the analytics question. "No thanks" loads nothing; "Allow" loads the tag.
@@ -64,7 +63,7 @@ personalization are off.
 
 - Container name: "Project12 web".
 - Data Layer Variables `p12_page_location` and `p12_page_referrer`.
-- A **Google tag** with your `G-…` ID:
+- A **Google Analytics / Google tag** with your `G-…` measurement ID:
   - fields `page_location = {{p12_page_location}}` and `page_referrer = {{p12_page_referrer}}`;
   - `allow_google_signals = false` and `allow_ad_personalization_signals = false`;
   - trigger: Initialization – All Pages.
@@ -98,7 +97,8 @@ organization and website.
 - `static/project12/img/og-card.png`: 1200×630, made from the brand mark and the existing Today screenshot.
 - Home carries a `WebSite` JSON-LD block. No ratings, testimonials or claims.
 
-## Launch copy (draft, for owner edit)
+
+## Example launch copy
 
 - **Home description:** "A free, gradual pull-up program for adults 45 and over: short sessions at home, a clear
   ladder from supported rows to your first strict pull-ups, and a plan that slows down when your body says so."

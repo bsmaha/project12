@@ -1,40 +1,14 @@
-# Release signing (owner side)
+# Android release signing
 
-Member builds are signed with one permanent Project12 release key. Only the owner holds it, outside this repository,
-the build machine and the web server. Phones accept an update only if it is signed with the same key as the
-installed app, so the key and its password must never be lost or replaced.
+Android release updates must be signed by the same signing key as the installed build. Keep your release keystore and password outside source control, shared build hosts, web servers, chat and logs. Maintain secure backups. Never replace or recreate an existing release key for an application you are updating.
 
-**Needs:** a Java JDK (17+) for `keytool`, and Android build-tools for `apksigner`
-(on Debian/Ubuntu: `apt install apksigner`; elsewhere: Android command-line tools, then `sdkmanager "build-tools;36.0.0"`).
+## Build and sign your own distribution
 
-## Once: create the key
+- Install a Java JDK (17+) and Android SDK build-tools (including `apksigner`).
+- Build the unsigned, non-debug release from the Android project with `gradle :app:assembleRelease`. Increase the versionCode for each release.
+- For a new, independent distribution only, choose your own package/application identity and create your own permanent signing key, for example using the included `new-key.sh` with a private keystore path. The included script uses a password prompt. The Project12 hosted application's original signing key is not distributed.
+- The checked-in `release-cert.sha256` identifies the official Project12 release certificate. It is public and contains no private key. If maintaining an independent distribution with a different signing key, set your own certificate pin in your own checkout, not in the official repository.
+- Sign the unsigned APK using `sign.sh <unsigned-apk> <version> <keystore>`. Use the appropriate SDK's apksigner (the `APKSIGNER` environment variable can specify its path). Verify the APK's signature and fingerprint before publishing. The helper refuses already-signed APKs and refuses a certificate that does not match its pin.
+- Publish the signed APK for your own installation using the [self-hosting guide](../../deploy/DEPLOY.md).
 
-```bash
-android/release/new-key.sh
-```
-
-It asks for a password and creates `~/project12-release/project12-release.jks` (mode 600). It prints the
-certificate fingerprint. Back up the keystore and the password separately, in two places that aren't the computer.
-Send only the fingerprint (it is public) so it can be pinned in `android/release/release-cert.sha256`; from then on,
-`sign.sh` refuses any other key.
-
-## Each release
-
-1. Build the unsigned release (done on the build machine): `gradle :app:assembleRelease` gives
-   `app/build/outputs/apk/release/app-release-unsigned.apk`. Each release has a higher `versionCode` in
-   `app/build.gradle.kts`.
-2. Sign and check it on your computer:
-   ```bash
-   android/release/sign.sh app-release-unsigned.apk 0.2.2
-   ```
-   This writes `project12-companion-0.2.2.apk` and prints its size, SHA-256 and certificate. It refuses an
-   already-signed (debug) APK.
-3. Publish it on the server with `deploy/publish_companion.sh` (see `deploy/DEPLOY.md`, *Android companion download*).
-
-## Moving from the debug test builds (once)
-
-Debug builds (0.1.0–0.2.1) were signed with a development key, so Android won't update them to a release build.
-Uninstall the old app first. This forgets the pairing on the phone, but data already in Project12 and workouts
-already in Health Connect stay. Install the release APK, then connect again with a new code from
-*Your data → Health Connect*, and allow access again. Later release updates install over each other and stay
-connected.
+The official hosted service's release and signing operations are maintained privately. Earlier debug builds (0.1.0–0.2.1) use a different key, so uninstall them before installing a release build; pair again afterward. Later updates signed by the same key and with a higher versionCode install over the older version.
