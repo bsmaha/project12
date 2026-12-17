@@ -290,3 +290,14 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-option input[type="checkbox"] + .p12-option__card::before { content: ""; position: absolute; left: 14px; top: 50%; width: 22px; height: 22px; margin-top: -13px; border: 2px solid var(--p12-ink); border-radius: 6px; background: #fff; }
 .p12-option input[type="checkbox"]:checked + .p12-option__card::before { background: var(--p12-blue); border-color: var(--p12-blue); }
 .p12-option input[type="checkbox"]:checked + .p12-option__card::after { content: ""; position: absolute; left: 22px; top: 50%; width: 6px; height: 12px; margin-top: -10px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+/* Home · What you get */
+.p12-feats-wrap { display: grid; gap: 24px; padding-top: 0; }
+.p12-feats-wrap > h2 { border-top: 1px solid var(--p12-line); padding-top: 64px; }
+.p12-feats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.p12-feats li { background: var(--p12-ground); border: 1px solid var(--p12-line); border-radius: 16px; padding: 22px; display: grid; gap: 8px; align-content: start; }
+.p12-feats h3 { margin: 0; font-size: 1.25rem; line-height: 1.25; display: flex; align-items: flex-start; gap: 10px; }
+.p12-feats h3 > span:not(.p12-tag) { flex: 1; min-width: 0; }
+.p12-feats h3 svg { color: var(--p12-blue); flex: none; margin-top: -1px; }
+.p12-feats h3 .p12-tag { white-space: nowrap; font-size: .8125rem; }
+.p12-feats p { margin: 0; color: var(--p12-ink-2); line-height: 1.5; }
+@media (max-width: 820px) { .p12-feats { grid-template-columns: minmax(0, 1fr); } .p12-feats li { padding: 18px; } .p12-feats-wrap > h2 { padding-top: 48px; } }

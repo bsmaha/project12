@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from accounts import views as acc
-from core import views as core
+from core import launch, views as core
 from donations import views as donate
 from training import api, exchange, settings_views as sv, views as tv
 
@@ -63,6 +63,11 @@ urlpatterns = [
     path("privacy/", core.privacy, name="privacy"),
     path("safety/", core.safety, name="safety"),
     path("health", core.health, name="health"),
+    path("contact/", launch.contact, name="contact"),
+    path("analytics/", launch.analytics_preferences, name="analytics_preferences"),
+    path("analytics/choice/", launch.analytics_choice, name="analytics_choice"),
+    path("robots.txt", launch.robots, name="robots"),
+    path("sitemap.xml", launch.sitemap, name="sitemap"),
 
     path("account/signup/", acc.signup, name="signup"),
     path("account/verify/sent/", acc.verify_sent, name="verify_sent"),

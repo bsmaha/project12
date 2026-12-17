@@ -17,7 +17,7 @@
   <p style="margin:0;color:var(--p12-muted)">{{ exercises|length }} exercise{{ exercises|length|pluralize }}</p>
   <ul class="p12-cards">
     {% for x in exercises %}
-    <li><a href="{% url 'exercise' x.slug %}">
+    <li><a href="{% url 'exercise' x.slug %}" data-p12-event="library_exercise">
       <span class="p12-kicker"><span>{{ x.pattern }}</span><span>{{ x.stage_label }}</span></span>
       <strong style="font-size:1.4375rem;line-height:1.15">{{ x.name }}</strong>
       <span class="p12-lede">{{ x.blurb }}</span>
