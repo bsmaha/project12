@@ -4,6 +4,7 @@ from django.urls import include, path
 from accounts import views as acc
 from core import views as core
 from donations import views as donate
+from health import api as health_api, views as hv
 from training import api, exchange, settings_views as sv, views as tv
 
 workouts = ([
@@ -27,6 +28,9 @@ schedule = ([
 
 videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
            path("exercise/<int:pk>/report/", tv.video_report, name="report")], "videos")
+health = ([path("", hv.overview, name="overview"), path("code/", hv.new_code, name="new_code"),
+           path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
+           path("delete/", hv.delete_data, name="delete")], "health")
 support = ([path("dismiss/", tv.support_dismiss, name="dismiss")], "support")
 donations = ([path("", donate.give, name="give")], "donations")
 data = ([
@@ -50,6 +54,10 @@ api_v1 = ([
     path("imports", api.imports, name="imports"),
     path("imports/<str:token>", api.import_detail, name="import"),
     path("imports/<str:token>/apply", api.import_apply, name="import_apply"),
+    path("devices/pair", health_api.pair, name="device_pair"),
+    path("devices/disconnect", health_api.disconnect, name="device_disconnect"),
+    path("health/samples", health_api.samples, name="health_samples"),
+    path("health/status", health_api.status, name="health_status"),
 ], "api")
 
 urlpatterns = [
@@ -93,6 +101,7 @@ urlpatterns = [
     path("api/v1/", include(api_v1)),
     path("app/support/", include(support)),
     path("app/data/", include(data)),
+    path("app/data/health/", include(health)),
     path("app/support-project12/", include(donations)),
     path("stripe/webhook/", donate.webhook, name="stripe_webhook"),
 
