@@ -17,7 +17,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from training import adjust, planner
+from training import adjust, planner, safety
 from training.models import ScheduledSession
 
 from .models import CoachProposal
@@ -107,6 +107,9 @@ def _check(user, profile, op, today, suggestions):
     if link is None:
         return None, "Not an approved alternative for that exercise."
     alt = link.alternative
+    why = safety.swap_error(attempt, alt)
+    if why:
+        return None, why
     if not alt.usable_with(profile.has):
         return None, "You don't have the equipment for that alternative."
     if profile.gentle_start and alt.overhead:
@@ -175,7 +178,7 @@ def create(user, source, idempotency_key, payload):
 def _swap(session, slug, alt_slug):
     a = session.attempts.select_related("exercise").get(exercise__slug=slug)
     alt = a.exercise.approved_alternatives().get(alternative__slug=alt_slug).alternative
-    if alt.unit != a.unit:
+    if safety.swap_error(a, alt):
         raise _NoLongerFits
     a.substituted_from = a.substituted_from or a.exercise
     a.exercise = alt

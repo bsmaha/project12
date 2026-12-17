@@ -306,6 +306,10 @@ def _swap(user, attempt_pk, alternative, reason=""):
     _check_trainable(a.session)
     if a.unit != alternative.unit or not a.exercise.approved_alternatives().filter(alternative=alternative).exists():
         raise Refused("Not an approved alternative.")
+    from . import safety
+    why = safety.swap_error(a, alternative)
+    if why:
+        raise Refused(why)
     original = a.substituted_from or a.exercise
     pending = list(a.sets.filter(status="pending").order_by("number"))
     if not pending:

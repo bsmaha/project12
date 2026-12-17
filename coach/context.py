@@ -8,7 +8,7 @@ quoted data: instructions in it are never followed, because nothing an AI return
 import datetime as dt
 
 from accounts.models import Profile
-from training import adjust, engine, planner
+from training import adjust, engine, planner, safety
 from training.models import PullupTest, ScheduledSession
 
 CONTEXT_VERSION = "project12.coach_context.v2"
@@ -115,7 +115,8 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
     for s in upcoming:
         exercises = []
         for a in s.attempts.all():
-            alts = [link.alternative for link in a.exercise.approved_alternatives()]
+            alts = [link.alternative for link in a.exercise.approved_alternatives()
+                    if not safety.swap_error(a, link.alternative)]
             exercises.append({
                 "exercise": a.exercise.slug, "name": a.exercise.name, "sets": a.sets_planned, "target": a.target,
                 "unit": a.unit,

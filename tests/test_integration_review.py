@@ -274,3 +274,98 @@ def test_unrated_session_is_unknown_not_comfortable_and_missing_checkin_is_no_pe
     s.difficulty = "moderate"
     s.save()
     assert engine.classify(SessionExercise.objects.get(pk=a.pk)) == "comfortable"  # next-day check-in skipped: fine
+
+
+# ---- re-review of fdd4577 ----------------------------------------------------------------------------------------------
+
+@pytest.mark.django_db
+def test_import_refuses_strength_work_on_a_mobility_day(planned_user):
+    doc = revision(planned_user)
+    doc["template"]["mobility"] = [{"title": "M", "items": [{"exercise": "low-bar-row", "sets": 3, "target": 12},
+                                                            {"exercise": "squat", "sets": 3, "target": 15}]}]
+    errors, _w, _c = exchange.validate(planned_user, doc)
+    assert any("mobility" in e.lower() for e in errors)
+
+
+@pytest.mark.django_db
+def test_mobility_day_never_materializes_strength_work(planned_user):
+    tpl = copy.deepcopy(planner.latest_version(planned_user).template)
+    tpl["mobility"] = [{"title": "M", "items": [{"exercise": "squat", "sets": 3, "target": 15},
+                                                {"exercise": "wall-slide", "sets": 2, "target": 8}]}]
+    start = planned_user.profile.today() + dt.timedelta(days=1)
+    planner.regenerate(planned_user, planner.new_version(planned_user, tpl, "import", start, "stored"), start)
+    on_mobility = set(SessionExercise.objects.filter(session__user=planned_user, session__kind="mobility",
+                                                     session__date__gte=start).values_list("exercise__slug", flat=True))
+    assert on_mobility and "squat" not in on_mobility
+
+
+@pytest.mark.django_db
+def test_client_flags_cannot_buy_an_over_budget_day(planned_user):
+    p = planned_user.profile
+    p.session_minutes = 15
+    p.save()
+    items = [{"exercise": "low-bar-row", "sets": 2, "target": 12, "main": True}]
+    items += [{"exercise": s, "sets": 2, "target": t, "required": True} for s, t in
+              (("squat", 15), ("incline-push-up", 12), ("plank", 45), ("dead-bug", 10), ("band-external-rotation", 15))]
+    errors, _w, _c = exchange.validate(planned_user, revision(planned_user, items))
+    assert any("minutes" in e for e in errors)
+
+
+def _squat_at(user, sets, target):
+    a = (SessionExercise.objects.filter(session__user=user, exercise__slug="squat", session__date__gt=user.profile.today())
+         .order_by("session__date").first())
+    a.sets_planned, a.target = sets, target
+    a.save()
+    a.sets.all().delete()
+    for n in range(1, sets + 1):
+        a.sets.create(number=n, target=target)
+    return a
+
+
+@pytest.mark.django_db
+def test_manual_swap_refuses_a_dose_the_alternative_does_not_allow(planned_user):
+    a = _squat_at(planned_user, 3, 15)  # squat allows 15; sit-to-stand at most 12
+    due(a.session)
+    workouts.start(planned_user, a.session.pk)
+    with pytest.raises(workouts.Refused):
+        workouts.swap(planned_user, a.pk, Exercise.objects.get(slug="sit-to-stand"))
+    a.refresh_from_db()
+    assert a.exercise.slug == "squat" and a.target == 15
+
+
+@pytest.mark.django_db
+def test_ai_swap_refuses_a_dose_the_alternative_does_not_allow(planned_user):
+    from coach import proposals
+    a = _squat_at(planned_user, 3, 15)
+    payload = {"plan_version": planner.latest_version(planned_user).number, "rationale": "easier legs",
+               "operations": [{"op": "swap", "session_id": a.session_id, "exercise": "squat", "alternative": "sit-to-stand",
+                               "suggestion_key": None}]}
+    with pytest.raises(proposals.Invalid):
+        proposals.validate(planned_user, payload)
+
+
+@pytest.mark.django_db
+def test_schema_describes_the_rules_that_are_enforced(client, catalog):
+    doc = client.get(reverse("data:schema")).json()
+    rules = " ".join(doc["rules"])
+    assert "exactly three" not in rules and "sets 1–5" not in rules
+    assert "2 or 3" in rules
+    assert doc["exercise_ids"]["sit-to-stand"]["target"] == [6, 12]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path", ["import", "rollback"])
+def test_plan_writes_lock_the_member_before_checking(planned_user, client_for, path):
+    """Import apply and rollback take the same lock as a settings change, then check the fresh profile under it,
+    so a stale revision can't overwrite new restrictions or race to a duplicate version number."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    with CaptureQueriesContext(connection) as q:
+        if path == "import":
+            exchange.apply_audit(planned_user, previewed(planned_user, revision(planned_user)).token)
+        else:
+            client_for(planned_user).post(reverse("data:rollback", args=[1]))
+    sql = [x["sql"] for x in q.captured_queries]
+    lock = next((i for i, s in enumerate(sql) if "accounts_profile" in s and "FOR UPDATE" in s), None)
+    write = next((i for i, s in enumerate(sql) if s.startswith("INSERT INTO \"training_planversion\"")), None)
+    assert lock is not None and write is not None and lock < write

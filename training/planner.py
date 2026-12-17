@@ -103,6 +103,8 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
     resolved = []
     for it in items:
         ex = resolve_exercise(it["exercise"], profile, exercises, stage)
+        if ex is not None and kind == "mobility" and not safety.is_mobility(ex.slug):
+            continue  # recovery days carry mobility work only, whatever a stored template says
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
             lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
             lo_s = lim["min_sets"] if kind == "strength" else 1
@@ -111,6 +113,19 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
             resolved.append((ex, it))
     if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
         resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
+    elif version.template.get("meta"):
+        # a stored day that no longer fits (settings changed, or written before this check): drop items from the end,
+        # never the stage's key or required ones, rather than overrun the member's time
+        budget = (profile.session_minutes * 60) if kind == "strength" else safety.MOBILITY_BUDGET_S
+        trusted = safety.trusted_flags(stage) if kind == "strength" else {}
+
+        def secs(rows):
+            return engine.day_seconds([{**it, "exercise": ex.slug} for ex, it in rows])
+        while len(resolved) > 1 and secs(resolved) > budget:
+            drop = next((i for i in range(len(resolved) - 1, -1, -1) if resolved[i][0].slug not in trusted), None)
+            if drop is None:
+                break
+            resolved.pop(drop)
     if not resolved:
         return None
     minutes = spec.get("minutes") or (profile.session_minutes if kind == "strength" else 10)  # engine estimate when known

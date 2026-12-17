@@ -224,7 +224,15 @@ A path may be stricter, never looser. The rules:
 - **Units:** an alternative is measured like the exercise it replaces, so a swap keeps the target. The catalog has no
   cross-unit pairs, and `load_catalog` removes links it no longer lists.
 - **Session length:** a strength day fits the member's minutes. The one exception is a day of only key or required
-  items at their minimum sets: the engine never cuts those.
+  items at their minimum sets: the engine never cuts those. Which items are key or required comes from the stage
+  definitions; flags in an uploaded file are ignored.
+- **Mobility days** hold only mobility exercises and take at most 15 minutes, so strength work never lands on a
+  recovery day. Session building drops anything else from a stored mobility day, and trims a stored strength day
+  that no longer fits from the end (never a key or required item).
+- **Swaps** carry the target over unchanged, so the remaining sets and target must fit the alternative's own limits
+  (a squat at 15 can't become sit-to-stand at 15, whose limit is 12).
+- **One writer at a time:** import apply, rollback, settings changes and AI proposals all lock the member's profile
+  row first, then re-check against the fresh profile and plan before writing.
 - **Days:** 2–3 strength days with a rest day between them.
 
 Import apply and rollback re-check all of this against the member's settings at that moment. A preview that no longer

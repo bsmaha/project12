@@ -239,12 +239,15 @@ def validate(user, data):
                 clean = {"exercise": ex.slug, "sets": it["sets"], "target": it["target"], "rest_seconds": rest}
                 if "from_week" in it:
                     clean["from_week"] = it["from_week"]
-                for flag in ("main", "required"):
-                    if it.get(flag) is True:
-                        clean[flag] = True
+                # key/required flags come from the stage definitions (below), never from the file
                 items.append(clean)
             clean_tpl[kind].append({"title": title, "items": items})
     if not errors:
+        trusted = safety.trusted_flags(safety.member_stage(latest))
+        for day in clean_tpl["strength"]:
+            for it in day["items"]:
+                for flag in sorted(trusted.get(it["exercise"], ())):
+                    it[flag] = True
         # the same stage gate, limits and session length as every other path, under the member's settings now
         check_profile = profile
         if days:
@@ -351,11 +354,14 @@ def create_audit(user, data, filename):
 
 def apply_audit(user, token):
     """Apply a previewed import atomically. Returns (version or None, errors). Applying twice changes nothing."""
+    from accounts.models import Profile
     with transaction.atomic():
+        # the member's row is the lock every plan change takes (settings, coach, rollback), so revisions are serial
+        user.profile = Profile.objects.select_for_update().get(user=user)
         audit = ImportAudit.objects.select_for_update().get(token=token, user=user)
         if audit.status != "previewed":
             return audit.created_version, []
-        errors, _warnings, cleaned = validate(user, audit.payload)  # the plan may have changed since the preview
+        errors, _warnings, cleaned = validate(user, audit.payload)  # re-checked under the lock, with fresh settings
         if errors:
             audit.status = "rejected"
             audit.save(update_fields=["status"])
@@ -389,24 +395,42 @@ def import_apply(request, token):
     return redirect("plan" if version else "data:home")
 
 
+def _rollback_errors(user, target):
+    """An older plan is checked against today's settings, stage gate and session length before it can come back."""
+    return safety.check_template(target.template, user.profile,
+                                 min(safety.member_stage(target), safety.member_stage(planner.latest_version(user))))
+
+
 @app_view()
 def rollback(request, number):
-    target = get_object_or_404(PlanVersion, user=request.user, number=number)
-    # an older plan is checked against today's settings, stage gate and session length before it can come back
-    errors = safety.check_template(target.template, request.user.profile,
-                                   min(safety.member_stage(target), safety.member_stage(planner.latest_version(request.user))))
-    if errors:
-        return render(request, "project12/app/rollback.html", {
-            "target": target, "next_number": planner.latest_version(request.user).number + 1, "errors": errors},
-            status=400 if request.method == "POST" else 200)
+    from accounts.models import Profile
+    user = request.user
+    target = get_object_or_404(PlanVersion, user=user, number=number)
+    errors = []
     if request.method == "POST":
         with transaction.atomic():
-            today = request.user.profile.today()
-            v = planner.new_version(request.user, copy.deepcopy(target.template), "rollback", today,
-                                    f"Rolled back to the prescriptions of plan v{target.number}", stage=target.stage)
-            planner.regenerate(request.user, v, today)
-        return redirect("plan")
-    return render(request, "project12/app/rollback.html", {"target": target, "next_number": planner.latest_version(request.user).number + 1})
+            user.profile = Profile.objects.select_for_update().get(user=user)  # serial with every other plan change
+            errors = _rollback_errors(user, target)  # checked under the lock, with the fresh profile
+            if not errors:
+                today = user.profile.today()
+                v = planner.new_version(user, copy.deepcopy(target.template), "rollback", today,
+                                        f"Rolled back to the prescriptions of plan v{target.number}", stage=target.stage)
+                planner.regenerate(user, v, today)
+                return redirect("plan")
+    else:
+        errors = _rollback_errors(user, target)
+    return render(request, "project12/app/rollback.html", {
+        "target": target, "next_number": planner.latest_version(user).number + 1, "errors": errors},
+        status=400 if errors and request.method == "POST" else 200)
+
+
+def _schema_entry(e):
+    from . import stages
+    lim = stages.limits(e.slug, e.unit)
+    return {"name": e.name, "unit": e.unit, "stage": e.stage, "available": e.stage in stages.active_stages(),
+            "mobility": safety.is_mobility(e.slug),
+            "sets": [1, max(2, lim["max_sets"])] if safety.is_mobility(e.slug) else [lim["min_sets"], lim["max_sets"]],
+            "target": [lim["lo"], lim["hi"]]}
 
 
 def schema(request):
@@ -431,11 +455,17 @@ def schema(request):
         "rules": ["Top-level fields: " + ", ".join(sorted(TOP_KEYS)) + ".",
                   "base_plan_version must equal your current plan version (see Plan).",
                   "effective_date: ISO date, today or later, at most 90 days ahead.",
-                  "strength_days (optional): exactly three, never two in a row (Sun→Mon counts).",
+                  "strength_days (optional): 2 or 3 days, never two in a row (Sun→Mon counts).",
                   "template.strength: 1–4 days; template.mobility: 0–2 days; 1–8 items each.",
-                  "item: exercise (ID below), sets 1–5, target 1–30 reps or 1–120 seconds, rest_seconds 15–300, optional from_week 1–52.",
+                  "item: exercise (ID below), sets and target within that exercise's own limits (exercise_ids → sets, "
+                  "target), rest_seconds 15–300, optional from_week 1–52.",
+                  "Only exercises available at your plan's stage (exercise_ids → stage, available). Later stages are "
+                  "prescribed only once reviewed and unlocked.",
+                  "Each strength day fits your session length (Profile); mobility days take only mobility exercises "
+                  f"and at most {safety.MOBILITY_BUDGET_S // 60} minutes.",
+                  "Key and required items are set by the stage, not by the file; main/required in a file are ignored.",
                   "Plain text only. HTML or script content is rejected. Maximum file size 64 KB."],
-        "exercise_ids": {e.slug: {"name": e.name, "unit": e.unit, "stage": e.stage} for e in Exercise.objects.filter(published=True)},
+        "exercise_ids": {e.slug: _schema_entry(e) for e in Exercise.objects.filter(published=True)},
         "example": example,
     }
     return JsonResponse(doc, json_dumps_params={"indent": 2})
