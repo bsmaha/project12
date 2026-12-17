@@ -48,9 +48,10 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
   - A failed write is not remembered, so the next sync retries it. The read half of that sync still counts.
 - **Deleted on the phone.** A workout the member deletes in Samsung Health or Health Connect is **not re-created**, because its version hasn't changed. It comes back only if the workout is edited in Project12 afterwards, which is a new version.
 - **Changed or deleted in Project12.** For example the session is re-titled, or it no longer qualifies. That gives a new version: the record is updated, or deleted by `clientRecordId`. Only records this app wrote can match.
-- **Removing them.** *Remove Project12 workouts from Health Connect* deletes this app's exercise records and forgets the written versions:
-  - It deletes by record id after reading with a `dataOrigin` filter for this package, where reading is allowed, and by every known `clientRecordId`.
-  - It never deletes by time range, so other apps' workouts are never touched.
+- **Removing them.** *Remove Project12 workouts from Health Connect* deletes the **current account's** Project12 workouts and forgets that account's written versions:
+  - It deletes by `clientRecordId` only: the ids this phone wrote for the account plus every id the website ever issued to it (`ids` in the outbox, sent even when writing is off), so a reinstall loses nothing.
+  - Workouts written for another account the phone was paired to before have other ids and are left alone, and it never deletes by time range, so other apps' workouts are never touched.
+- **Copies by other apps.** If another app (for example Samsung Health) saves its own copy of a workout Project12 wrote, that copy is not counted again as an "other workout": it overlaps a Project12 session that was written.
   - It also turns writing off on the website.
 - **Disconnecting or deleting the account** cuts the server off at once: the token stops working. It cannot reach records already in Health Connect, because those live on the phone. They stay until the member removes them in the app or in Health Connect. Uninstalling may or may not remove them, depending on the Health Connect version. The privacy notice and the in-app rationale say this.
 - **Never read back.** Records written by this package are excluded when reading other workouts. They are also refused by the server.

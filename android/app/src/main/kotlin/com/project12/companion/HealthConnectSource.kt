@@ -101,10 +101,10 @@ class HealthConnectSource(private val client: HealthConnectClient, private val z
         return out
     }
 
-    /** Ids of exercise records this app wrote (if reading them is allowed); used only to remove our own records. */
-    suspend fun ownWorkoutIds(from: Instant, to: Instant): List<String> =
+    /** clientRecordIds of the exercise records this app wrote in a time range; used only to count what removal finds. */
+    suspend fun ownWorkoutClientIds(from: Instant, to: Instant): Set<String> =
         all(ExerciseSessionRecord::class, TimeRangeFilter.between(from, to), setOf(DataOrigin(OWN_PACKAGE)))
-            .filter { it.metadata.dataOrigin.packageName == OWN_PACKAGE }.map { it.metadata.id }
+            .filter { it.metadata.dataOrigin.packageName == OWN_PACKAGE }.mapNotNull { it.metadata.clientRecordId }.toSet()
 }
 
 /** Writes Project12 workouts as Health Connect exercise sessions: real start and end, type and title only. */
@@ -129,11 +129,14 @@ class HealthConnectSink(private val client: HealthConnectClient, private val sou
         client.deleteRecords(ExerciseSessionRecord::class, emptyList(), clientRecordIds)
     }
 
-    override fun removeAllOwn(knownClientRecordIds: Collection<String>): Int = runBlocking {
+    override fun removeOwn(clientRecordIds: Collection<String>): Int = runBlocking {
+        if (clientRecordIds.isEmpty()) return@runBlocking 0
+        // Delete by clientRecordId only: Health Connect deletes just this app's records with those ids, so another
+        // account's workouts (other ids) and other apps' records are never touched. Never by time range.
         val now = Instant.now()
-        val found = runCatching { source.ownWorkoutIds(now.minusSeconds(3L * 366 * 86400), now.plusSeconds(86400)) }.getOrDefault(emptyList())
-        if (found.isNotEmpty()) client.deleteRecords(ExerciseSessionRecord::class, found, emptyList())
-        if (knownClientRecordIds.isNotEmpty()) client.deleteRecords(ExerciseSessionRecord::class, emptyList(), knownClientRecordIds.toList())
-        maxOf(found.size, knownClientRecordIds.size)
+        val present = runCatching { source.ownWorkoutClientIds(now.minusSeconds(3L * 366 * 86400), now.plusSeconds(86400)) }.getOrNull()
+        val ids = clientRecordIds.toSet().let { all -> present?.let { p -> all.filter(p::contains) } ?: all.toList() }
+        ids.chunked(100).forEach { client.deleteRecords(ExerciseSessionRecord::class, emptyList(), it) }
+        ids.size
     }
 }

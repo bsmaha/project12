@@ -248,15 +248,33 @@ def ingest(device, payload):
 SINGLE_SOURCE = ("sleep", "resting_hr", "hrv", "weight")
 
 
-def _kept_workouts(rows, preferred_source):
+def _overlaps(a, b):
+    """More than half of the shorter of two spans (anything with .start and .end) is shared."""
+    return min(a.end, b.end) - max(a.start, b.start) > min(a.end - a.start, b.end - b.start) / 2
+
+
+def _kept_workouts(rows, preferred_source, own=()):
     """Other workouts, one per real activity: when two apps recorded the same workout (overlapping by more than half
-    of the shorter one), only the copy from the app with the most workouts is kept. Different workouts all count."""
+    of the shorter one), only the copy from the app with the most workouts is kept. Different workouts all count.
+    A copy of a workout Project12 itself wrote to Health Connect (`own` spans; another app such as Samsung Health
+    may re-save it under its own name) is dropped: it is already in Project12 as training."""
     kept = []
     for s in sorted(rows, key=lambda r: (r.source != preferred_source, r.start)):
-        overlap = any(min(s.end, k.end) - max(s.start, k.start) > min(s.end - s.start, k.end - k.start) / 2 for k in kept)
-        if not overlap:
+        if not any(_overlaps(s, k) for k in kept) and not any(_overlaps(s, o) for o in own):
             kept.append(s)
     return sorted(kept, key=lambda r: r.start)
+
+
+def _own_workout_spans(user, since):
+    """Real spans of the workouts Project12 wrote to Health Connect (exports not deleted), from `since` on."""
+    from types import SimpleNamespace
+    spans = []
+    for e in WorkoutExport.objects.filter(user=user, deleted=False, session__date__gte=since - dt.timedelta(days=1)
+                                          ).select_related("session"):
+        span = _actual_span(e.session)
+        if span:
+            spans.append(SimpleNamespace(start=span[0], end=span[1]))
+    return spans
 
 
 def exercise_label(code):
@@ -271,6 +289,7 @@ def nightly(user, days=14):
     today = user.profile.today()
     since = today - dt.timedelta(days=days - 1)
     rows = list(HealthSample.objects.filter(user=user, local_date__gte=since).order_by("start"))
+    own = _own_workout_spans(user, since)
     preferred = {}
     for kind in SINGLE_SOURCE + ("exercise",):
         c = Counter(s.source for s in rows if s.kind == kind)
@@ -289,7 +308,7 @@ def nightly(user, days=14):
         m = sum(x.value for x in sleep) if sleep else None
         rhr, hrv, weight = r.get("resting_hr"), r.get("hrv"), r.get("weight")
         steps, hr = r.get("steps"), r.get("heart_rate")
-        workouts = _kept_workouts(r.get("exercise", []), preferred["exercise"])
+        workouts = _kept_workouts(r.get("exercise", []), preferred["exercise"], own)
         out.append({
             "date": d, "sleep_minutes": m, "sleep_text": f"{m // 60} h {m % 60:02d} min" if m is not None else "",
             "resting_hr": rhr[-1].value if rhr else None,  # the latest reading of the day
@@ -386,8 +405,8 @@ def workouts(device):
     difficulty, discomfort and sets stay private. Returns {"enabled": False} when the member turned writing off."""
     from training.models import ScheduledSession
     user = device.user
-    if not HealthPreferences.of(user).write_workouts:
-        return {"enabled": False, "workouts": []}
+    if not HealthPreferences.of(user).write_workouts:  # ids only, so the phone can remove this account's records
+        return {"enabled": False, "workouts": [], "ids": list(_issued_ids(user))}
     tz = user.profile.tz
     since = user.profile.today() - dt.timedelta(days=WRITE_WINDOW_DAYS)
     all_exports = list(WorkoutExport.objects.select_for_update().filter(user=user))
@@ -417,7 +436,13 @@ def workouts(device):
         if not e.deleted:
             item.update(_payload(sessions[e.session_id], tz))
         out.append(item)
-    return {"enabled": True, "workouts": out}
+    return {"enabled": True, "workouts": out, "ids": [w["client_record_id"] for w in out]}
+
+
+def _issued_ids(user):
+    """Every clientRecordId Project12 ever gave this account's phones to write. Removal on a phone uses exactly these,
+    so it never touches what the same app wrote for another account."""
+    return WorkoutExport.objects.filter(user=user).order_by("pk").values_list("client_record_id", flat=True)
 
 
 @transaction.atomic

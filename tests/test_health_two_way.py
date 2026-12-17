@@ -173,7 +173,7 @@ def test_export_keeps_type_unit_and_detail(planned_user, client_for):
 @pytest.mark.django_db
 def test_workouts_out_are_actual_sessions_only_with_real_times(planned_user):
     token = paired(planned_user)
-    assert outbox(token) == {"schema": "project12.workouts.v1", "enabled": False, "workouts": []}
+    assert outbox(token) == {"schema": "project12.workouts.v1", "enabled": False, "workouts": [], "ids": []}
     set_prefs(token, write_workouts=True)
     assert outbox(token)["workouts"] == []  # planned sessions are never written
     s, start, last = do_workout(planned_user)
@@ -234,6 +234,7 @@ def test_workouts_and_ids_are_per_account(planned_user, catalog):
     ids1 = {w["client_record_id"] for w in outbox(t1)["workouts"]}
     ids2 = {w["client_record_id"] for w in outbox(t2)["workouts"]}
     assert len(ids2) == 1 and not ids1 & ids2
+    assert set(outbox(t1)["ids"]) == ids1 and set(outbox(t2)["ids"]) == ids2
     a1 = Client().get(reverse("api:health_status"), **auth(t1)).json()["account"]["id"]
     a2 = Client().get(reverse("api:health_status"), **auth(t2)).json()["account"]["id"]
     assert a1 != a2 and str(planned_user.pk) != a1
@@ -248,3 +249,29 @@ def test_health_data_never_changes_training(planned_user):
     outbox(token)
     after = list(ScheduledSession.objects.filter(user=planned_user).values_list("pk", "status", "minutes", "plan_version"))
     assert before == after
+
+
+@pytest.mark.django_db
+def test_removal_ids_are_listed_even_when_writing_is_off(planned_user):
+    token = paired(planned_user)
+    set_prefs(token, write_workouts=True)
+    do_workout(planned_user)
+    ids = outbox(token)["ids"]
+    set_prefs(token, write_workouts=False)
+    off = outbox(token)
+    assert off["enabled"] is False and off["workouts"] == [] and off["ids"] == ids and len(ids) == 1
+
+
+@pytest.mark.django_db
+def test_another_apps_copy_of_a_project12_workout_is_not_counted_again(planned_user):
+    token = paired(planned_user)
+    set_prefs(token, read=["exercise"], write_workouts=True)
+    s, start, last = do_workout(planned_user)
+    outbox(token)  # issued: the phone writes it to Health Connect
+    copy = {"type": "exercise_session", "id": "sh-copy", "source": "com.sec.android.app.shealth", "exercise_type": 13,
+            "start": (start + dt.timedelta(minutes=1)).isoformat(), "end": last.isoformat()}
+    walk = workout(rid="walk", kind=79, minutes=20, days=1, shift=-600)
+    assert send(token, [copy, walk]).json()["created"] == 2
+    rows = {r["date"]: r for r in services.nightly(planned_user)[0]}
+    shown = [w["type"] for r in rows.values() for w in r["workouts"]]
+    assert shown == ["Walking"]  # the Samsung Health copy of the Project12 session is not another workout

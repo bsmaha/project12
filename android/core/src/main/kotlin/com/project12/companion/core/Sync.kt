@@ -17,8 +17,9 @@ interface WorkoutSink {
     fun upsert(workouts: List<OutgoingWorkout>)
     fun delete(clientRecordIds: List<String>)
 
-    /** Remove every workout this app wrote, on this phone. Returns how many were removed. */
-    fun removeAllOwn(knownClientRecordIds: Collection<String>): Int
+    /** Remove the workouts this app wrote with exactly these clientRecordIds (one account's), on this phone; never
+     * anything else this app or another app wrote. Returns how many were removed. */
+    fun removeOwn(clientRecordIds: Collection<String>): Int
 }
 
 /** Where the companion keeps its settings (app-private storage on the phone). */
@@ -31,8 +32,7 @@ interface Store {
     /** clientRecordId -> version this phone has written, per account, so two accounts are never mixed. */
     fun written(account: String): Map<String, Long>
     fun saveWritten(account: String, versions: Map<String, Long>)
-    fun allWrittenIds(): Set<String>
-    fun forgetAllWritten()
+    fun forgetWritten(account: String)
 }
 
 /** What this phone may do right now: Health Connect permissions granted, per category. */
@@ -147,15 +147,19 @@ class SyncEngine(
     }
 
     /**
-     * Remove every Project12 workout from Health Connect on this phone and stop writing new ones. Turns writing off
-     * on the website too when it can be reached; returns how many records were removed and whether the website
-     * was told. Never touches records written by other apps.
+     * Remove this account's Project12 workouts from Health Connect on this phone and stop writing new ones: the ids
+     * this phone wrote for the account, plus every id the website ever issued to it (so a reinstall loses nothing).
+     * Workouts written for another account, and records of other apps, are never touched. Turns writing off on the
+     * website too when it can be reached; returns how many records were removed and whether the website was told.
      */
     fun removeProject12Workouts(): Pair<Int, Boolean> {
         val s = sink ?: return 0 to false
-        val n = s.removeAllOwn(store.allWrittenIds())
-        store.forgetAllWritten()
-        val told = store.token?.let { t -> runCatching { api(store.serverUrl).setPreferences(t, writeWorkouts = false) }.isSuccess } ?: false
+        val account = store.accountId ?: return 0 to false
+        val token = store.token
+        val issued = token?.let { t -> runCatching { api(store.serverUrl).workouts(t).ids }.getOrNull() } ?: emptyList()
+        val n = s.removeOwn(store.written(account).keys + issued)
+        store.forgetWritten(account)
+        val told = token?.let { t -> runCatching { api(store.serverUrl).setPreferences(t, writeWorkouts = false) }.isSuccess } ?: false
         return n to told
     }
 

@@ -55,8 +55,7 @@ class CoreTest {
         val versions = mutableMapOf<String, Map<String, Long>>()
         override fun written(account: String) = versions[account] ?: emptyMap()
         override fun saveWritten(account: String, versions: Map<String, Long>) { this.versions[account] = versions.toMap() }
-        override fun allWrittenIds() = versions.values.flatMap { it.keys }.toSet()
-        override fun forgetAllWritten() = versions.clear()
+        override fun forgetWritten(account: String) { versions.remove(account) }
     }
 
     /** An in-memory Health Connect: clientRecordId -> version, with Health Connect's keep-the-higher-version rule. */
@@ -71,11 +70,8 @@ class CoreTest {
             workouts.forEach { w -> if (w.version > (records[w.clientRecordId] ?: 0)) records[w.clientRecordId] = w.version }
         }
         override fun delete(clientRecordIds: List<String>) { clientRecordIds.forEach(records::remove) }
-        override fun removeAllOwn(knownClientRecordIds: Collection<String>): Int {
-            val n = records.size
-            records.clear() // own records only: otherApps is never touched
-            return n
-        }
+        override fun removeOwn(clientRecordIds: Collection<String>): Int =
+            clientRecordIds.toSet().count { records.remove(it) != null } // otherApps is never touched
     }
 
     private val all = Access(Kinds.READ.toSet(), write = true)
@@ -274,10 +270,10 @@ class CoreTest {
         prefs = """{"read":[],"write_workouts":true}"""
         val hc = FakeHealthConnect()
         val engine = SyncEngine({ _, _, _ -> emptyList() }, store, hc, clock = clock)
-        outbox = """{"enabled":true,"workouts":[${w("p12w-a", 1)},${w("p12w-b", 1)}]}"""
+        outbox = """{"enabled":true,"workouts":[${w("p12w-a", 1)},${w("p12w-b", 1)}],"ids":["p12w-a","p12w-b"]}"""
         engine.sync(all)
         assertEquals(2 to true, engine.removeProject12Workouts())
-        assertTrue(hc.records.isEmpty() && store.allWrittenIds().isEmpty())
+        assertTrue(hc.records.isEmpty() && store.written("acct-a").isEmpty())
         assertEquals(setOf("samsung-run-1"), hc.otherApps)
         val told = requests.last { it.first == "/api/v1/health/preferences" }.third
         assertEquals(false, told.getBoolean("write_workouts"))
@@ -289,5 +285,19 @@ class CoreTest {
         assertEquals(OffsetDateTime.parse("2026-12-16T07:25:00-05:00"), o.workouts[0].end)
         assertEquals("calisthenics", o.workouts[0].exerciseType)
         assertTrue(o.workouts[1].deleted && o.workouts[1].start == null)
+    }
+
+    @Test fun `removing only touches this account's workouts, even after a reinstall`() {
+        store.token = "p12d_test"; store.accountId = "acct-b"
+        val hc = FakeHealthConnect()
+        hc.records += mapOf("p12w-a" to 1L, "p12w-old" to 2L, "p12w-z" to 1L) // a: account A; old, z: account B
+        store.saveWritten("acct-a", mapOf("p12w-a" to 1L))
+        store.saveWritten("acct-b", mapOf("p12w-z" to 1L)) // p12w-old was written before a reinstall: only the website knows it
+        outbox = """{"enabled":false,"workouts":[],"ids":["p12w-old","p12w-z"]}"""
+        val engine = SyncEngine({ _, _, _ -> emptyList() }, store, hc, clock = clock)
+        assertEquals(2 to true, engine.removeProject12Workouts())
+        assertEquals(setOf("p12w-a"), hc.records.keys)
+        assertEquals(mapOf("p12w-a" to 1L), store.written("acct-a"))
+        assertEquals(setOf("samsung-run-1"), hc.otherApps)
     }
 }

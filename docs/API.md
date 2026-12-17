@@ -26,7 +26,7 @@ A phone gets its token by pairing. On the website, **Your data → Health Connec
 | GET | `health/preferences` | `{read: [kinds], write_workouts, ai: [kinds]}`: what the member chose. |
 | POST | `health/preferences` | `{read?, write_workouts?}` from the phone's own switches. Unknown kinds answer 422. `ai` answers 422 too: AI sharing is changed on the website only. |
 | POST | `health/samples` | `{"schema": "project12.health.v1", "samples": [...]}`, at most 500 samples. Answers `{received, created, updated, unchanged, rejected: [{index, reason}]}`. A sample of a kind the member switched off is rejected, not stored. |
-| GET | `health/workouts` | `{"schema": "project12.workouts.v1", enabled, workouts: [...]}`: the member's Project12 workouts for the phone to write to Health Connect (below). `enabled` is false, with no workouts, when writing is off. |
+| GET | `health/workouts` | `{"schema": "project12.workouts.v1", enabled, workouts: [...], ids: [...]}`: the member's Project12 workouts for the phone to write to Health Connect (below). `enabled` is false, with no workouts, when writing is off. `ids` lists every clientRecordId ever issued to this account, also when writing is off; *Remove Project12 workouts* on the phone deletes exactly these, so it never touches another account's records. |
 | GET | `health/status` | Account id, last sync time, preferences and the number of stored records of each kind. |
 | POST | `devices/disconnect` | Revokes this device's token. Data already sent stays until the user deletes it. |
 

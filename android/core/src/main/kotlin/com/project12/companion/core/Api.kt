@@ -15,7 +15,8 @@ data class UploadResult(val created: Int, val updated: Int, val unchanged: Int, 
 
 data class Pairing(val token: String, val accountId: String)
 
-data class Outbox(val enabled: Boolean, val workouts: List<OutgoingWorkout>)
+/** What to write, plus every clientRecordId issued to this account ([ids]; also sent when writing is off). */
+data class Outbox(val enabled: Boolean, val workouts: List<OutgoingWorkout>, val ids: List<String> = emptyList())
 
 /** Talks to Project12's /api/v1/ companion endpoints. HTTPS only, except a loopback address used by tests. */
 open class Project12Api(baseUrl: String, private val timeoutMs: Int = 20_000) {
@@ -59,7 +60,7 @@ open class Project12Api(baseUrl: String, private val timeoutMs: Int = 20_000) {
                 if (deleted) null else w.getString("exercise_type"),
                 if (deleted) null else w.getString("title"),
             )
-        })
+        }, r.optJSONArray("ids")?.let { a -> (0 until a.length()).map(a::getString) } ?: emptyList())
     }
 
     private fun prefs(o: JSONObject): Preferences {

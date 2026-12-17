@@ -31,13 +31,8 @@ class PrefsStore(context: Context) : Store {
         p.edit().putString("written_$account", JSONObject(versions).toString()).commit()
     }
 
-    override fun allWrittenIds(): Set<String> =
-        p.all.keys.filter { it.startsWith("written_") }.flatMap { written(it.removePrefix("written_")).keys }.toSet()
-
-    override fun forgetAllWritten() {
-        val e = p.edit()
-        p.all.keys.filter { it.startsWith("written_") }.forEach(e::remove)
-        e.commit()
+    override fun forgetWritten(account: String) {
+        p.edit().remove("written_$account").commit()
     }
 
     var syncOnOpen: Boolean
