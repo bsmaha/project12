@@ -2,6 +2,8 @@
 
 Nothing here has been run on Deddi yet. Commands are for the owner, run over SSH.
 Secrets go into `/home/hashcp/project12.env` on the server and nowhere else.
+**Every install step below refuses to overwrite an existing file**; if one says "exists", compare it by hand
+(`diff`) and decide. Public signup stays closed throughout; donations stay off.
 
 ## Layout (nothing private inside the docroot)
 
@@ -37,9 +39,22 @@ sudo -u postgres psql -p 5432 -c 'select version()'; sudo -u postgres psql -p 54
 ls -la /home/hashcp/project12
 ```
 
-From that: how account.hashcp.com reaches its app (userdata include or .htaccess [P]) decides
-Option A or B below; confirm port 8412 is free (else choose another and use it everywhere);
-pick the PostgreSQL instance (5432 unless only 5433 is meant for apps).
+```bash
+apachectl -M 2>/dev/null | grep -E 'proxy_module|proxy_http|headers_module|rewrite_module'
+```
+
+Record before changing anything:
+
+| Question | Decides |
+|---|---|
+| How account.hashcp.com reaches its app (userdata include or `.htaccess` `[P]`) | Option A or B in step 6 |
+| Is 127.0.0.1:8412 free? | else pick another port and use it in the env file, `.htaccess`/userdata and `curl` checks |
+| Which PostgreSQL instance and port | `P12_DB_PORT` |
+| Is `/home/hashcp/project12` empty apart from cPanel's defaults? | nothing private ever goes in it |
+| Does the proxy **set** (not append) `X-Forwarded-Proto`? | `P12_BEHIND_TLS_PROXY=1` is safe only then; both options below use `RequestHeader set` |
+
+Host spoofing: Django trusts `X-Forwarded-Host` only because gunicorn listens on loopback, and
+`P12_ALLOWED_HOSTS` rejects every other host (a spoofed value answers 400; tested).
 
 ## 1. Database (as root)
 
@@ -66,7 +81,7 @@ git clone https://github.com/bsmaha/project12.git /home/hashcp/project12-app
 ## 3. Secrets (as hashcp)
 
 ```bash
-install -m 600 /home/hashcp/project12-app/deploy/project12.env.example /home/hashcp/project12.env
+[ -e /home/hashcp/project12.env ] && echo "exists: not touched" || install -m 600 /home/hashcp/project12-app/deploy/project12.env.example /home/hashcp/project12.env
 ```
 
 Edit it. Generate the secret key with:
@@ -84,14 +99,16 @@ is verified there; create a separate API key for Project12.
 cd /home/hashcp/project12-app && deploy/manage.sh check --deploy && deploy/manage.sh migrate && deploy/manage.sh createcachetable && deploy/manage.sh load_catalog && deploy/manage.sh collectstatic --noinput
 ```
 
+Create your own account (confirmed, staff so you can review videos in /admin/). Signup stays closed:
+
 ```bash
-/home/hashcp/project12-app/deploy/manage.sh createsuperuser
+/home/hashcp/project12-app/deploy/manage.sh create_owner --email you@example.com --name "Your name" --staff
 ```
 
 ## 5. Service (as root)
 
 ```bash
-cp /home/hashcp/project12-app/deploy/project12.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now project12
+[ -e /etc/systemd/system/project12.service ] && echo "exists: not touched" || { install -m 644 /home/hashcp/project12-app/deploy/project12.service /etc/systemd/system/project12.service && systemctl daemon-reload && systemctl enable --now project12; }
 ```
 
 ```bash
@@ -102,8 +119,13 @@ Expect `{"ok": true}`.
 
 ## 6. Apache proxy — pick the one account.hashcp.com uses
 
-- **Option A** (.htaccess, as hashcp): `install -m 644 /home/hashcp/project12-app/deploy/htaccess-proxy /home/hashcp/project12/.htaccess`
-- **Option B** (userdata include, as root): see the header of `deploy/apache-userdata-proxy.conf`.
+- **Option A** (.htaccess, as hashcp):
+
+```bash
+[ -e /home/hashcp/project12/.htaccess ] && echo "exists: not touched" || install -m 644 /home/hashcp/project12-app/deploy/htaccess-proxy /home/hashcp/project12/.htaccess
+```
+
+- **Option B** (userdata include, as root): see the header of `deploy/apache-userdata-proxy.conf`; same rule, never overwrite an existing include.
 
 Then confirm the certificate and redirect:
 
@@ -116,20 +138,27 @@ Check the sibling sites still answer (account.hashcp.com, hashcp.com).
 ## 7. Scheduled work (as hashcp)
 
 ```bash
-mkdir -p /home/hashcp/logs && install -d -m 700 /home/hashcp/project12-backups && crontab -l > /tmp/ct; cat /home/hashcp/project12-app/deploy/crontab.txt >> /tmp/ct; crontab /tmp/ct; rm /tmp/ct
+install -d -m 700 /home/hashcp/project12-backups && /home/hashcp/project12-app/deploy/install_cron.sh --dry-run
 ```
+
+```bash
+/home/hashcp/project12-app/deploy/install_cron.sh
+```
+
+It only adds lines that are missing and leaves the rest of the crontab as it is; running it twice changes nothing.
 
 Run a backup and a restore drill once by hand (`deploy/backup.sh`, then `deploy/restore_drill.sh`
 as a role that can create databases).
 
 ## 8. First use
 
-1. Sign up at https://project12.hashcp.com/account/signup/ with your own address, click the email link.
-2. Set `P12_SIGNUP_OPEN=0` in the env file and `systemctl restart project12`.
-3. In /admin/, review the video candidates and approve the ones you want. Nothing is shown until approved.
-4. Optional donations: create a Stripe webhook to `https://project12.hashcp.com/stripe/webhook/`
-   for `checkout.session.completed` and `checkout.session.expired`, put both keys in the env file, restart.
-5. After a week of clean HTTPS, raise `P12_HSTS_SECONDS`.
+1. Sign in at https://project12.hashcp.com/account/login/ with the account from step 4 and finish setup.
+2. In /admin/, review the video candidates and approve the ones you want. Nothing is shown until approved.
+3. Donations stay **off** for personal testing (both Stripe keys empty). When you decide to enable them later:
+   webhook to `https://project12.hashcp.com/stripe/webhook/` for `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`.
+   A donation is marked paid only when Stripe reports `payment_status=paid` and the amount, currency and mode match.
+4. After a week of clean HTTPS, raise `P12_HSTS_SECONDS`.
 
 ## Updating
 

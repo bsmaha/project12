@@ -151,7 +151,8 @@ STRIPE_SECRET_KEY = env("P12_STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
-PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", True)
+# Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
+PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 LOGGING = {
