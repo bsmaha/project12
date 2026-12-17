@@ -9,8 +9,7 @@ template's documented context.
 
 ## Where it appears
 
-- **Profile → "AI and health data (optional)".** The "AI connections" row shows only when the flag is on. The "Sleep and
-  heart rate" row always shows.
+- **Profile → "AI and health data (optional)".** The "AI connections" row shows only when the flag is on. The "Health Connect" row always shows.
 - **Today:** one quiet link to the coach, only when the coach is set up.
 - **Progress:** a Recovery row when a phone is connected, and a Coach row when the coach is set up.
 - **Plan:** a "Suggested by AI" panel with open proposals.

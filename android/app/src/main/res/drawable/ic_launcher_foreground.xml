@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Project12 brand: yellow crossbar and two white uprights, within the adaptive icon safe zone. -->
+    <path android:fillColor="#FFD500"
+        android:pathData="M33,36 H75 A4.5,4.5 0,0 1,75 45 H33 A4.5,4.5 0,0 1,33 36 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M37.5,45 H43 V74 H37.5 Z M65,45 H70.5 V74 H65 Z" />
+</vector>

@@ -62,6 +62,6 @@ def profile_group(user):
         on = bool(cs and cs.has_key)
         rows.append({"label": "AI connections", "value": "Coach on" if on else "Off", "url": reverse("ai:home")})
     n = user.devices.filter(revoked_at__isnull=True).count() if hasattr(user, "devices") else 0
-    rows.append({"label": "Sleep and heart rate", "value": f"{n} phone{'s' if n != 1 else ''}" if n else "No phone connected",
+    rows.append({"label": "Health Connect", "value": f"{n} phone{'s' if n != 1 else ''}" if n else "No phone connected",
                  "url": reverse("health:overview")})
     return {"title": "AI and health data (optional)", "rows": rows}
