@@ -1,0 +1,345 @@
+"""Plan generation and rescheduling. Every write here is transactional and touches only future, unstarted sessions.
+
+Rules (docs/WORKOUTS.md):
+- Rest days never move. Postponing moves a session to the next slot of the SAME kind, and every later unstarted
+  session of that kind moves one slot along, so recovery spacing between strength days is kept and nothing doubles up.
+- Started, finished or skipped sessions are history and are never changed by plan revisions.
+- Pain or illness pauses the plan: no make-up sessions, no increases, review before restarting.
+"""
+import datetime as dt
+
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import WEEKDAY_CODES
+
+from .models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
+
+HORIZON_DAYS = 28
+MIN_AHEAD_DAYS = 14
+
+
+# ---- weekly slots -------------------------------------------------------------------------------------------------
+
+def rest_day(strength):
+    if "sun" not in strength:
+        return "sun"
+    free = [d for d in WEEKDAY_CODES if d not in strength]
+    return free[-1] if free else None
+
+
+def slot_kind(profile, day):
+    code = WEEKDAY_CODES[day.weekday()]
+    strength = profile.strength_day_list
+    if code in strength:
+        return "strength"
+    if code == rest_day(strength):
+        return "rest"
+    return "mobility"
+
+
+def back_to_back(codes):
+    idx = sorted(WEEKDAY_CODES.index(c) for c in codes if c in WEEKDAY_CODES)
+    if len(idx) < 2:
+        return False
+    pairs = list(zip(idx, idx[1:], strict=False)) + [(idx[-1], idx[0] + 7)]  # includes Sun -> Mon
+    return any(b - a == 1 for a, b in pairs)
+
+
+def next_slot(profile, kind, after, taken):
+    d = after + dt.timedelta(days=1)
+    for _ in range(60):
+        if slot_kind(profile, d) == kind and d not in taken:
+            return d
+        d += dt.timedelta(days=1)
+    raise ValueError("no slot found")
+
+
+# ---- plan versions and materialisation ----------------------------------------------------------------------------
+
+def latest_version(user):
+    return PlanVersion.objects.filter(user=user).order_by("-number").first()
+
+
+def plan_anchor(user):
+    first = PlanVersion.objects.filter(user=user).order_by("number").first()
+    start = first.effective_date if first else timezone.now().date()
+    return start - dt.timedelta(days=start.weekday())
+
+
+def new_version(user, template, source, effective_date, rationale="", stage=None):
+    prev = latest_version(user)
+    return PlanVersion.objects.create(
+        user=user, number=(prev.number + 1) if prev else 1, stage=stage or (prev.stage if prev else 1),
+        source=source, template=template, rationale=rationale, effective_date=effective_date)
+
+
+def resolve_exercise(slug, profile, exercises, stage=1):
+    """The prescribed exercise, or its first approved alternative the person can do safely, at an allowed stage and
+    measured in the same unit (so the dose carries over unchanged); None = omit, never improvise."""
+    from . import safety
+    ex = exercises.get(slug)
+    if ex is None:
+        return None
+    candidates = [ex] + [link.alternative for link in ex.alternative_links.all() if link.alternative.unit == ex.unit]
+    for c in candidates:
+        if not safety.stage_allowed(c.stage, stage):
+            continue
+        if profile.gentle_start and c.overhead:
+            continue
+        if c.usable_with(profile.has):
+            return c
+    return None
+
+
+def build_session(user, version, profile, day, kind, seq, week, day_number, exercises):
+    days = version.template.get(kind) or []
+    if not days:
+        return None
+    spec = days[seq % len(days)]
+    items = [i for i in spec.get("items", []) if week >= int(i.get("from_week", 1))]
+    from . import engine, safety
+    stage = safety.member_stage(version)
+    resolved = []
+    for it in items:
+        ex = resolve_exercise(it["exercise"], profile, exercises, stage)
+        if ex is not None and kind == "mobility" and not safety.is_mobility(ex.slug):
+            continue  # recovery days carry mobility work only, whatever a stored template says
+        if ex is not None and all(r[0].pk != ex.pk for r in resolved):
+            lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
+            lo_s = lim["min_sets"] if kind == "strength" else 1
+            it = {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
+                  "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}  # stored data never exceeds the limits
+            resolved.append((ex, it))
+    if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
+        resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
+    elif version.template.get("meta"):
+        # a stored day that no longer fits (settings changed, or written before this check): drop items from the end,
+        # never the stage's key or required ones, rather than overrun the member's time
+        budget = (profile.session_minutes * 60) if kind == "strength" else safety.MOBILITY_BUDGET_S
+        trusted = safety.trusted_flags(stage) if kind == "strength" else {}
+
+        def secs(rows):
+            return engine.day_seconds([{**it, "exercise": ex.slug} for ex, it in rows])
+        while len(resolved) > 1 and secs(resolved) > budget:
+            drop = next((i for i in range(len(resolved) - 1, -1, -1) if resolved[i][0].slug not in trusted), None)
+            if drop is None:
+                break
+            resolved.pop(drop)
+    if not resolved:
+        return None
+    minutes = spec.get("minutes") or (profile.session_minutes if kind == "strength" else 10)  # engine estimate when known
+    s = ScheduledSession.objects.create(
+        user=user, plan_version=version, date=day, kind=kind, title=spec.get("title", kind.title()), week=week,
+        day_number=day_number, seq=seq, minutes=minutes)
+    for order, (ex, it) in enumerate(resolved, start=1):
+        a = SessionExercise.objects.create(
+            session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
+            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds))
+        SetResult.objects.bulk_create([SetResult(attempt=a, number=n, target=a.target) for n in range(1, a.sets_planned + 1)])
+    return s
+
+
+@transaction.atomic
+def extend(user, until=None, start=None):
+    """Create sessions after the last existing one, up to `until`. Never fills gaps (postponed origins stay empty)."""
+    profile = user.profile
+    version = latest_version(user)
+    if version is None or profile.paused_at:
+        return 0
+    today = profile.today()
+    until = until or today + dt.timedelta(days=HORIZON_DAYS)
+    existing = ScheduledSession.objects.filter(user=user)
+    last = existing.order_by("-date").values_list("date", flat=True).first()
+    day = max(start or version.effective_date, (last + dt.timedelta(days=1)) if last else version.effective_date)
+    seqs = {k: existing.filter(kind=k).count() for k in ("strength", "mobility")}
+    anchor = plan_anchor(user)
+    exercises = {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
+    made = 0
+    while day <= until:
+        kind = slot_kind(profile, day)
+        if kind != "rest":
+            week = (day - anchor).days // 7 + 1
+            week_start = day - dt.timedelta(days=day.weekday())
+            day_number = ScheduledSession.objects.filter(user=user, date__gte=week_start, date__lt=day).count() + 1
+            if build_session(user, version, profile, day, kind, seqs[kind], week, day_number, exercises):
+                seqs[kind] += 1
+                made += 1
+        day += dt.timedelta(days=1)
+    return made
+
+
+def ensure_horizon(user):
+    profile = user.profile
+    if profile.paused_at or not profile.onboarded_at:
+        return
+    last = ScheduledSession.objects.filter(user=user).order_by("-date").values_list("date", flat=True).first()
+    if last is None or last < profile.today() + dt.timedelta(days=MIN_AHEAD_DAYS):
+        extend(user)
+
+
+def future_unstarted(user, from_date):
+    return ScheduledSession.objects.filter(user=user, date__gte=from_date, status="planned", started_at__isnull=True)
+
+
+@transaction.atomic
+def start_plan(user, start_date):
+    from . import engine
+    profile = user.profile
+    template = engine.build(engine.inputs(profile))
+    version = new_version(user, template, "starter", start_date, stage=template["meta"]["stage"],
+                          rationale=" ".join(engine.rationale(template)))
+    profile.onboarded_at = timezone.now()
+    profile.save(update_fields=["onboarded_at"])
+    extend(user, start=start_date)
+    return version
+
+
+@transaction.atomic
+def regenerate(user, version, from_date):
+    """Replace future unstarted sessions (plan revision, settings change). History is untouched."""
+    future_unstarted(user, from_date).delete()
+    extend(user, start=from_date)
+
+
+def rebuilt_template(user, profile=None):
+    """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
+    from . import engine
+    prev = latest_version(user)
+    profile = profile or user.profile
+    m = engine.meta_of(prev.template, prev.stage)
+    inp = engine.inputs(profile)
+    n, mode, reasons = m["stage"], m["mode"], []
+    # a change can remove what the current stage needs (equipment, overhead): drop to the highest stage still safe
+    while n > 1 and (n not in engine.S.active_stages() or any(st == "blocked" for _, st, _ in engine.stage_gates(n, inp))):
+        n -= 1
+    if n < m["stage"]:
+        reasons.append(f"Stage {m['stage']} isn't available with your new answers, so the plan continues at Stage {n}.")
+    if mode == "maintain":
+        test = engine.latest_test(user, profile.today(), days=365)
+        if test is None or test.count < inp["goal"]:
+            mode = "build"  # a new, higher goal: building again, from the progress already earned
+            reasons.append(f"Your new goal of {inp['goal']} is above your last recorded check, so the plan builds again.")
+    t = engine.build(inp, n=n, mode=mode, carry=prev.template)
+    t["meta"]["reasons"] = reasons + t["meta"].get("reasons", [])
+    return t
+
+
+@transaction.atomic
+def revise_from_settings(user, rationale="Settings changed"):
+    prev = latest_version(user)
+    if prev is None:
+        return None
+    today = user.profile.today()
+    template = rebuilt_template(user)
+    v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
+    regenerate(user, v, today)
+    return v
+
+
+# ---- can't train today ---------------------------------------------------------------------------------------------
+
+def postpone_plan(session):
+    """[(session, new_date)] for this session and every later unstarted one of the same kind."""
+    profile = session.user.profile
+    chain = list(future_unstarted(session.user, session.date).filter(kind=session.kind).order_by("date"))
+    if not chain or chain[0].pk != session.pk:
+        return []
+    taken = set(ScheduledSession.objects.filter(user=session.user).exclude(pk__in=[c.pk for c in chain]).values_list("date", flat=True))
+    dates = [c.date for c in chain]
+    new = dates[1:] + [next_slot(profile, session.kind, dates[-1], taken | set(dates))]
+    return list(zip(chain, new, strict=False))
+
+
+def preview(session, action):
+    """The next 7 days as they would look. Each: {date, label, changed}."""
+    profile = session.user.profile
+    start = session.date
+    moves = {s.pk: d for s, d in postpone_plan(session)} if action == "postpone" else {}
+    sessions = list(ScheduledSession.objects.filter(user=session.user, date__gte=start, date__lt=start + dt.timedelta(days=14)))
+    by_date = {}
+    for s in sessions:
+        d = moves.get(s.pk, s.date)
+        by_date[d] = s
+    out = []
+    for i in range(7):
+        d = start + dt.timedelta(days=i)
+        s = by_date.get(d)
+        if s is None:
+            label = "Postponed from here" if (action == "postpone" and d == start) else ("Rest" if slot_kind(profile, d) == "rest" else "Free")
+            out.append({"date": d, "label": label, "changed": action == "postpone" and d == start})
+        else:
+            label = f"{s.get_kind_display()} · Week {s.week} Day {s.day_number}"
+            if action == "skip" and s.pk == session.pk:
+                label = "Skipped"
+            if action == "shorter" and s.pk == session.pk:
+                label += " · shorter"
+            out.append({"date": d, "label": label, "changed": s.pk in moves and moves[s.pk] != s.date or (action != "postpone" and s.pk == session.pk)})
+    return out
+
+
+@transaction.atomic
+def postpone(session):
+    moves = postpone_plan(session)
+    for s, new_date in reversed(moves):  # last first, so the (user, date) constraint never collides
+        if s.original_date is None:
+            s.original_date = s.date
+        s.date = new_date
+        s.save(update_fields=["date", "original_date"])
+    return len(moves)
+
+
+@transaction.atomic
+def skip(session, reason=""):
+    session.status = "skipped"
+    session.status_reason = reason[:20]
+    session.save(update_fields=["status", "status_reason"])
+
+
+@transaction.atomic
+def shorten(session):
+    """Approved shorter variant: one set of each exercise. Only before the session starts."""
+    if session.started_at:
+        return
+    for a in session.attempts.all():
+        a.sets.filter(number__gt=1, status="pending").delete()
+        a.sets_planned = 1
+        a.save(update_fields=["sets_planned"])
+    session.short = True
+    session.minutes = max(5, session.minutes // 2)
+    session.save(update_fields=["short", "minutes"])
+
+
+@transaction.atomic
+def pause(user, reason, session=None):
+    profile = user.profile
+    profile.paused_at = timezone.now()
+    profile.pause_reason = reason
+    profile.save(update_fields=["paused_at", "pause_reason"])
+    if session is not None and session.status == "planned" and not session.started_at:
+        skip(session, reason)
+
+
+@transaction.atomic
+def restart(user, reduced=False, reason="paused"):
+    """Missed days stay as skipped records; the plan continues from today at the same level, optionally reduced.
+    Never makes up missed sessions and never increases anything."""
+    profile = user.profile
+    today = profile.today()
+    ScheduledSession.objects.filter(user=user, date__lt=today, status="planned", started_at__isnull=True).update(
+        status="skipped", status_reason=reason)
+    future_unstarted(user, today).delete()
+    extend(user, start=today)
+    if reduced:
+        for s in future_unstarted(user, today).filter(kind="strength").order_by("date")[:3]:
+            shorten(s)
+
+
+@transaction.atomic
+def resume(user, reduced=False):
+    """Restart after a pain or illness pause, explicitly chosen by the user."""
+    profile = user.profile
+    profile.paused_at = None
+    profile.pause_reason = ""
+    profile.save(update_fields=["paused_at", "pause_reason"])
+    restart(user, reduced=reduced, reason="paused")

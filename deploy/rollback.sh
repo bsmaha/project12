@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Return to the release before the last update (from releases.log), under the Project12 release lock.
+#   deploy/rollback.sh             code only; refused if the update changed migrations
+#   deploy/rollback.sh --with-db   also restore the pre-deploy dump: anything written since the update is LOST from the
+#                                  live database (a fresh backup of it is taken first)
+set -euo pipefail
+umask 077
+source "$(dirname "${BASH_SOURCE[0]}")/_env.sh"
+WITH_DB=0; [[ "${1:-}" == "--with-db" ]] && WITH_DB=1
+release_lock rollback
+[[ -s "$P12_RELEASES" ]] || die "rollback: no releases.log; nothing to roll back to"
+read -r _when PREV NEW DUMP < <(tail -n 1 "$P12_RELEASES")
+[[ "$DUMP" != "rollback" ]] || die "rollback: the last entry is already a rollback; deploy forward with update.sh"
+cd "$P12_APP"
+[[ "$(git rev-parse HEAD)" == "$NEW" ]] || die "rollback: running $(git rev-parse --short HEAD), last update was to ${NEW:0:12}; refusing"
+CHANGED="$(git diff --name-only "$PREV" "$NEW" -- '*/migrations/*.py')"
+if [[ -n "$CHANGED" && $WITH_DB -eq 0 ]]; then
+  echo "rollback: the update changed migrations:" >&2; echo "$CHANGED" >&2
+  echo "rollback: old code may not run on the new schema. Re-run with --with-db to restore $DUMP" >&2
+  echo "          (sessions logged since the update are lost; take a fresh backup first if they matter)." >&2
+  exit 2
+fi
+if [[ $WITH_DB -eq 1 ]]; then
+  [[ -s "$DUMP" ]] || die "rollback: dump $DUMP missing"
+  pg_restore --list "$DUMP" | grep -q ' TABLE public training_scheduledsession ' || die "rollback: $DUMP is not a Project12 dump"
+  verify_db rollback
+fi
+
+PHASE=unchanged
+on_exit() {
+  local rc=$?
+  [[ $rc -eq 0 || "$PHASE" == done ]] && return
+  if [[ "$PHASE" == unchanged ]]; then
+    echo "rollback: failed before anything changed; starting $NEW again" >&2
+    svc_start && healthy && echo "rollback: $NEW is serving again" >&2
+  else
+    echo "rollback: failed part-way; the service is left STOPPED. See the messages above." >&2
+  fi
+}
+trap on_exit EXIT
+
+svc_stop  # no web worker writes while the snapshot is taken and the database is replaced
+if [[ $WITH_DB -eq 1 ]]; then
+  "$(dirname "$0")/backup.sh" "$P12_ENV_FILE" >/dev/null && echo "rollback: took a backup of the current state first"
+  # pg_restore --clean cannot drop tables the dump does not know about (ones the update added), so drop the app
+  # role's objects in THIS database and load the dump in ONE transaction: any error leaves it exactly as it was.
+  { echo "DROP OWNED BY CURRENT_USER;"
+    pg_restore --no-owner --no-privileges --file=- "$DUMP"
+  } | psql --quiet --set ON_ERROR_STOP=1 --single-transaction "${PG_ARGS[@]}" --dbname="$P12_DB_NAME" >/dev/null
+  echo "rollback: database restored from $DUMP"
+fi
+PHASE=changed
+git checkout --quiet --detach "$PREV"
+"$P12_VENV/bin/pip" install --quiet -r requirements.txt
+manage collectstatic --noinput --verbosity 0
+svc_start
+printf '%s %s %s %s\n' "$(date -u +%FT%TZ)" "$NEW" "$PREV" "rollback" >> "$P12_RELEASES"
+PHASE=done
+healthy || die "rollback: started, but /health did not answer ok"
+echo "rollback: healthy at $PREV"

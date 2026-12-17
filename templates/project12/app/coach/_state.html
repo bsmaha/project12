@@ -1,0 +1,72 @@
+{% comment %}
+One coach state, used on coach:home (before asking) and coach:answer (after a failed or pending request).
+  state: off | consent | no_data | loading | key_rejected | provider_quota | daily_limit | provider_down | timeout | cancelled | unavailable
+  pending: the pending request (loading only) -> Cancel posts to coach:cancel
+  sessions_needed, sessions_logged (no_data: weekly review only; questions are never blocked by missing data) · daily_limit (daily_limit: the limit the user set on the key page) · retry_url (POST target for Try again)
+nothing_sent (bool): True only when we know no data left Project12 (local validation, consent refusal); never assumed.
+Copy is final unless noted; never says "error" alone and never blames the user.
+{% endcomment %}
+<div class="p12-ai-head"><div class="p12-ai-title"><h1 class="p12-h1">Coach</h1>
+{% if state == "off" or state == "unavailable" %}<span class="p12-tag">{% if state == "off" %}Off{% else %}Unavailable{% endif %}</span>
+{% elif state == "key_rejected" %}<span class="p12-tag p12-tag--error">Needs attention</span>
+{% elif state in "provider_quota daily_limit provider_down timeout" %}<span class="p12-tag p12-tag--warning">Paused</span>
+{% elif state == "consent" %}<span class="p12-tag p12-tag--review">Setup</span>
+{% elif state == "loading" %}<span class="p12-tag">Working</span>{% endif %}
+</div></div>
+
+<section class="p12-panel" {% if state == "key_rejected" or state == "provider_quota" or state == "daily_limit" or state == "provider_down" or state == "timeout" %}role="alert"{% else %}role="status"{% endif %} style="gap:14px">
+{% if state == "off" %}
+  <h2 style="font-size:1.5rem">The coach is off</h2>
+  <p>It's optional. Connect your own OpenAI key to ask about your training, or connect ChatGPT instead. Everything else in Project12 works without it.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'ai:home' %}">Set up the coach</a>
+  <a class="p12-btn" href="{% url 'today' %}">Not now</a>
+{% elif state == "consent" %}
+  <h2 style="font-size:1.5rem">Choose what to share first</h2>
+  <p>Before the first review, pick what the coach can see. Nothing has been sent yet.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'ai:consent' %}">Choose what to share</a>
+  <a class="p12-btn" href="{% url 'today' %}">Not now</a>
+{% elif state == "no_data" %}
+  <h2 style="font-size:1.5rem">Not enough training for a weekly review</h2>
+  <p>A weekly review needs at least {{ sessions_needed }} logged sessions in the last 14 days. You have {{ sessions_logged }} so far. Partial sessions count.</p>
+  <p class="p12-ai-meta">Nothing was sent to OpenAI. You can still ask a question.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'coach:home' %}">Ask a question</a>
+  <a class="p12-btn" href="{% url 'today' %}">Go to Today</a>
+{% elif state == "loading" %}
+  <div class="p12-progress" aria-hidden="true"></div>
+  <h2 style="font-size:1.5rem">{% if pending.kind == "question" %}Thinking about your question{% else %}Reviewing your week{% endif %}</h2>
+  <p>Sending a short summary to OpenAI and waiting for the answer. This can take up to 30 seconds.</p>
+  <p class="p12-ai-meta">You can leave this screen; the answer waits in Coach.</p>
+  <form method="post" action="{% url 'coach:cancel' pending.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Cancel</button></form>
+{% elif state == "key_rejected" %}
+  <h2 style="font-size:1.5rem">OpenAI didn't accept your key</h2>
+  <p>It may have been deleted, changed or restricted at OpenAI.{% if nothing_sent %} Nothing was sent.{% else %} OpenAI may have received the request before rejecting it.{% endif %}</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'ai:key' %}">Replace key</a>
+  <a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>
+{% elif state == "provider_quota" %}
+  <h2 style="font-size:1.5rem">OpenAI limit reached</h2>
+  <p>Your OpenAI account is out of credit or has hit its usage limit. Check billing in your OpenAI account, then try again.</p>
+  {% include "project12/app/coach/_retry.html" %}
+{% elif state == "daily_limit" %}
+  <h2 style="font-size:1.5rem">You've reached your daily limit</h2>
+  <p>You set the coach to {{ daily_limit }} requests a day. You can ask again tomorrow, or change the limit.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'ai:key' %}">Change my limit</a>
+  <a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>
+{% elif state == "provider_down" %}
+  <h2 style="font-size:1.5rem">OpenAI isn't responding</h2>
+  <p>Their service seems to be down or busy. Try again in a few minutes.</p>
+  {% include "project12/app/coach/_retry.html" %}
+{% elif state == "timeout" %}
+  <h2 style="font-size:1.5rem">That took too long</h2>
+  <p>No answer within 30 seconds, so Project12 stopped waiting. The request may still count toward your OpenAI usage.</p>
+  {% include "project12/app/coach/_retry.html" %}
+{% elif state == "cancelled" %}
+  <h2 style="font-size:1.5rem">Cancelled</h2>
+  <p>Nothing was saved. If the request had already reached OpenAI, it may still count toward your usage.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'coach:home' %}">Back to coach</a>
+{% else %}
+  <h2 style="font-size:1.5rem">The coach isn't available right now</h2>
+  <p>Project12 has switched the coach off for a while. Your key and settings are kept. Try again later.</p>
+  <a class="p12-btn" href="{% url 'today' %}">Back to Today</a>
+{% endif %}
+</section>
+<p class="p12-note">Your training isn't affected. Today's workout, logging and your plan work the same with or without the coach.</p>

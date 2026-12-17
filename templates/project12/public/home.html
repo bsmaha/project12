@@ -1,0 +1,104 @@
+{% extends "project12/base.html" %}{% load static %}
+{# Public home. No user data. Copy here is draft; founder story needs owner approval before launch. #}
+{% block title %}Project12 · From zero to twelve{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block head %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Project12","url":"{{ canonical_url }}","description":"{{ meta_description }}"}</script>{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" %}
+
+<main>
+<section class="p12-band"><div class="p12-wrap p12-hero">
+  <div style="display:grid;gap:28px">
+    <p class="p12-eyebrow">Free strength program · built for 45+</p>
+    <h1>From zero to twelve.</h1>
+    <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Rebuild your strength, one day at a time. Short sessions, honest logging, and a pull-up goal you set yourself.</p>
+    <ul class="p12-facts"><li>10–20 minutes a session</li><li>Free to use, public source code</li><li>Works with the gear you have</li><li>Rest days built in</li></ul>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
+      <a href="{% url 'login' %}" style="color:var(--p12-ink);padding:12px 8px">I have an account — Sign in</a>
+    </div>
+  </div>
+  <figure class="p12-ladder" aria-label="A ladder of pull-up counts from 0 to 12">
+    <ol reversed>
+      <li class="is-goal"><span class="p12-ladder__n">12</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label">My goal for 2027</span></li>
+      <li><span class="p12-ladder__n">11</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label"></span></li>
+      <li><span class="p12-ladder__n">10</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label">What I did at 40</span></li>
+      {% for n in ladder_middle %}<li><span class="p12-ladder__n">{{ n }}</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label"></span></li>{% endfor %}
+      <li><span class="p12-ladder__n">1</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label">First strict rep</span></li>
+      <li class="is-start"><span class="p12-ladder__n">0</span><span class="p12-ladder__bar"></span><span class="p12-ladder__label">Where I am at 46</span></li>
+    </ol>
+    <figcaption style="margin-top:16px;font-size:.9375rem;color:var(--p12-muted)">Twelve is my number. Yours might be three, or twenty. You set the goal and the pace.</figcaption>
+  </figure>
+</div></section>
+
+<section><div class="p12-wrap p12-section">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">How it works</h2><span style="color:var(--p12-muted)">Screens from the app, with sample data</span></div>
+  <ol class="p12-shots">
+    <li><img src="{% static 'project12/img/app-today.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Today screen: four exercises, about 15 minutes, a Start workout button and Can't train today">
+      <div><h3><span class="p12-mono">01</span>Today's workout</h3><p class="p12-lede">Know exactly what to do: a short list, about 15 minutes. Can't train today? Move it in two taps.</p></div></li>
+    <li><img src="{% static 'project12/img/app-workout.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Workout screen during rest: demo video button, set 1 done 8, set 2 partial 6 of 8, a 0:51 rest timer and Start set 3">
+      <div><h3><span class="p12-mono">02</span>Active exercise</h3><p class="p12-lede">Demo video, reps and rest timer on one screen. One tap logs a set; got 6 of 8? Log 6.</p></div></li>
+    <li><img src="{% static 'project12/img/app-progress.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Progress screen: 3 of 12 strict pull-ups, 41 sessions, and a test chart rising from 0 to 3">
+      <div><h3><span class="p12-mono">03</span>Progress</h3><p class="p12-lede">See your improvements over time. Partial days count too.</p></div></li>
+  </ol>
+</div></section>
+
+<section class="p12-band" id="program"><div class="p12-wrap p12-section">
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">The path, in stages</h2><a href="{% url 'program' %}" style="font-weight:700">See the full program →</a></div>
+  <ol class="p12-phases">
+    <li class="is-current"><span class="p12-meta">Stage 1 · about 4 weeks</span><h3 style="margin:0">Foundations</h3><p class="p12-lede">Easy rows, incline push-ups, planks, shoulder care.</p></li>
+    <li><span class="p12-meta">Stage 2</span><h3 style="margin:0">Assisted pull-ups</h3><p class="p12-lede">Feet-supported reps, if comfortable. Rows progress.</p></li>
+    <li><span class="p12-meta">Stage 3</span><h3 style="margin:0">First strict reps</h3><p class="p12-lede">Small sets, well short of failure.</p></li>
+    <li><span class="p12-meta">Stage 4</span><h3 style="margin:0">Clean sets</h3><p class="p12-lede">Accumulate quality reps. Test max rarely.</p></li>
+    <li><span class="p12-meta">Stage 5</span><h3 style="margin:0">Toward your number</h3><p class="p12-lede">Consolidate, with regular lighter weeks.</p></li>
+  </ol>
+  <p style="margin:0;color:var(--p12-muted)">You move to the next stage when sessions feel comfortable, not when a date arrives. Pain or a failed set never triggers a harder day.</p>
+</div></section>
+
+<section id="equipment"><div class="p12-wrap p12-section p12-cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:64px">
+  <div style="display:grid;gap:20px;align-content:start"><h2 style="margin:0;font-size:2.5rem">Use what you have</h2>
+    <p class="p12-lede">The founding setup is a backyard: high and low bars, parallel bars, a ladder and rings. You don't need all of it. Every exercise lists a safe alternative, and if there isn't one, we replace the movement instead of improvising.</p>
+    <a href="{% url 'equipment' %}" style="font-weight:700">Equipment guide →</a></div>
+  <table style="width:100%;border-collapse:collapse;background:var(--p12-ground);border-radius:16px;overflow:hidden">
+    <thead><tr style="text-align:left;color:var(--p12-muted);font-size:.9375rem"><th style="padding:18px 24px">If the program says</th><th style="padding:18px 24px">You can use</th></tr></thead>
+    <tbody>{% for row in equipment_rows %}<tr style="border-top:1px solid var(--p12-line-soft)"><td style="padding:18px 24px;font-weight:700">{{ row.0 }}</td><td style="padding:18px 24px">{{ row.1 }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div></section>
+
+{% comment %}
+What you get: six features, all live at launch (owner, 16 Dec). Copy approved 16 Dec; edit here only.
+{% endcomment %}
+<section id="features"><div class="p12-wrap p12-section p12-feats-wrap">
+  <h2 style="margin:0;font-size:2.5rem">What you get</h2>
+  <ul class="p12-feats">
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg><span>Your own plan</span></h3><p>Built from your goal, the equipment you have and 10–20 minutes a session.</p></li>
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg><span>Workouts you can follow outside</span></h3><p>Big buttons, rest and hold timers, demo videos and safe alternatives for every exercise.</p></li>
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 7v12h16V7M8 3v4M16 3v4M9 14h6M13 12l2 2-2 2"/></svg><span>A plan that moves with you</span></h3><p>Busy, tired or sore? Postpone, shorten or skip a day. Rest days stay where they are.</p></li>
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V7M17 17v-8"/></svg><span>Progress you can see</span></h3><p>Pull-up tests, sessions per week and your best sets. Partial days count too.</p></li>
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15a8 8 0 1 1-9-11 6 6 0 0 0 9 11z"/></svg><span>Recovery next to training</span></h3><p>Sleep and resting heart rate from your Android phone, shown beside your workouts. Your choice, off by default.</p></li>
+    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Optional AI coaching</span></h3><p>Use your own OpenAI key or connect ChatGPT. It only suggests; you approve every change.</p></li>
+  </ul>
+  <p style="margin:0;font-size:1.1875rem;font-weight:700">Free to use. Public source code. Your data is yours: export it any time, or delete your account and everything goes with it.</p>
+</div></section>
+
+<section class="p12-band"><div class="p12-wrap p12-section p12-story">
+  <div class="p12-story__text">
+    <p class="p12-eyebrow" style="font-size:.9375rem">Why this exists</p>
+    <h2 style="margin:0;font-size:2.125rem;line-height:1.15">I have a gym in my backyard. I hadn't used it in years.</h2>
+    <p class="p12-lede">Every January people sign up for gyms and make plans to get better. I already had the gym: bars, rings and a ladder out back. After two rotator cuff injuries and two long recoveries, it mostly sat there.</p>
+    <p class="p12-lede">On my 40th birthday I did ten pull-ups, and it felt great. I'm 46 now and I can't do one. So I set a goal: twelve pull-ups in 2027. To feel better, look better, and finish something I set out to do.</p>
+    <p class="p12-lede">I needed a plan and a way to track it. I've tried plenty of fitness apps, and most are paid. I'm a software developer, so I built my own. It starts slow, looks after shoulders, and never asks you to push through pain. I built it for me, and I'm sharing it with anyone who wants it. It's free, at least for now.</p>
+  </div>
+  <img class="p12-portrait" src="{% static 'project12/img/founder-portrait.webp' %}" width="240" height="240" loading="lazy" decoding="async" alt="Ink illustration of the founder: long hair, striped headband, moustache and beard, smiling">
+  <aside class="p12-story__aside" style="border:2px solid var(--p12-ink);border-radius:16px;padding:32px;display:grid;gap:14px;align-self:start"><h2 style="margin:0;font-size:1.5rem">Before you start</h2>
+    <p class="p12-lede">Project12 is general fitness, not medical treatment. If you have pain, weakness or limited overhead movement, get assessed first. Check bars and straps before each session. Stop on pain: the app will never push you to finish.</p></aside>
+</div></section>
+
+<section class="p12-cta"><div class="p12-wrap" style="padding-block:72px;display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap">
+  <h2 style="margin:0;font-size:2.5rem;line-height:1.1">Your first session is<br>about ten minutes.</h2>
+  <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
+</div></section>
+</main>
+
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}

@@ -1,0 +1,12 @@
+<dialog id="p12-stop" class="p12-sheet" aria-labelledby="p12-stop-title">
+  <form class="p12-sheet__body" method="post" action="{% url 'workouts:stop' session.pk %}">
+    {% csrf_token %}{% if attempt.pk %}<input type="hidden" name="attempt" value="{{ attempt.pk }}">{% endif %}
+    <h2 id="p12-stop-title" style="margin:0;font-size:1.5rem">Stop or pause?</h2>
+    <p class="p12-lede">Everything you've logged is saved. No pressure to finish.</p>
+    <button class="p12-btn p12-btn--stop" name="reason" value="pain">Pain or discomfort · stop this exercise</button>
+    <button class="p12-btn" name="reason" value="unwell">Feeling unwell · end session</button>
+    <button class="p12-btn" name="reason" value="time">Out of time · finish as partial</button>
+    <button class="p12-btn" name="reason" value="pause">Pause · I'll come back today</button>
+    <button type="button" class="p12-btn p12-btn--text" data-p12-close>Keep training</button>
+  </form>
+</dialog>

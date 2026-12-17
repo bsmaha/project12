@@ -1,0 +1,63 @@
+{% extends "project12/base.html" %}{% load static %}
+{# Active workout. phase: "set" | "rest" | "hold" | "done". One screen, swapped by HTMX or full reload. #}
+{% block title %}{{ attempt.exercise.name }} · Project12{% endblock %}
+{% block body %}
+{% include "project12/includes/_offline.html" %}
+<div class="p12-screen" id="p12-workout">
+  <header class="p12-topbar">
+    {% url 'today' as today_url %}{% include "project12/includes/_back.html" with href=today_url label="Today" %}
+    <div style="display:grid;justify-items:center">
+      <span class="p12-mono" style="font-size:1.25rem;font-weight:700" data-p12-timer data-started-at="{{ session.started_at|date:'c' }}"><span data-p12-time>0:00</span></span>
+      {% include "project12/includes/_save_status.html" %}
+    </div>
+    <button type="button" class="p12-btn p12-btn--stop" data-p12-open="p12-stop">Stop</button>
+  </header>
+
+  <main class="p12-screen__body">
+    <div style="display:grid;gap:6px">
+      <div class="p12-meta"><span>Exercise {{ attempt.index }} of {{ attempt.total }}</span><span>Week {{ session.week }} · Day {{ session.day }}</span></div>
+      <div class="p12-steps" aria-hidden="true">{% for step in attempt.steps %}<span class="is-{{ step }}"></span>{% endfor %}</div>
+    </div>
+    <div>
+      <h1 class="p12-h1">{{ attempt.exercise.name }}</h1>
+      <p class="p12-lede">{{ attempt.exercise.cue }}</p>
+    </div>
+    {% include "project12/includes/_video_demo.html" with exercise=attempt.exercise %}
+    {% include "project12/includes/_set_rows.html" %}
+
+    <form id="p12-log" method="post" data-p12-queue data-p12-label="{{ attempt.exercise.name }}" data-p12-set="{{ current_set.number }}" data-p12-next="{% for n in pending_after %}{% url 'workouts:log_set' n.pk %}#{{ n.number }}{% if not forloop.last %} {% endif %}{% endfor %}"{% if phase == "hold" and hold.started_at %} data-p12-hold-started="{{ hold.started_at.isoformat }}"{% endif %} style="flex:1;display:grid;align-content:center"
+          action="{% if phase == 'rest' %}{% url 'workouts:next_set' attempt.pk %}{% elif phase == 'hold' and not hold.started_at %}{% url 'workouts:start_hold' current_set.pk %}{% elif current_set %}{% url 'workouts:log_set' current_set.pk %}{% endif %}"
+          hx-boost="true" hx-target="#p12-workout" hx-select="#p12-workout" hx-swap="outerHTML" hx-disabled-elt="[data-p12-primary]">
+      {% csrf_token %}
+      {% if phase == "set" %}{% include "project12/includes/_rep_counter.html" %}
+      {% elif phase == "rest" %}{% include "project12/includes/_rest_timer.html" %}
+      {% elif phase == "hold" %}{% include "project12/includes/_hold_timer.html" %}
+      {% else %}
+      <div style="text-align:center;display:grid;gap:8px"><strong style="font-size:1.625rem">Exercise logged</strong>{% if next_attempt %}<span class="p12-lede">Next: {{ next_attempt.exercise.name }} · {{ next_attempt.summary }}</span>{% endif %}</div>
+      {% endif %}
+    </form>
+  </main>
+
+  <div class="p12-actionbar">
+    {% if phase == "set" %}
+      <button form="p12-log" class="p12-btn p12-btn--primary" data-p12-primary>Done · {{ current_set.target }} reps</button>
+    {% elif phase == "rest" %}
+      <button form="p12-log" class="p12-btn p12-btn--primary" data-p12-primary>Start set {{ next_set.number }}</button>
+    {% elif phase == "hold" %}
+      <button form="p12-log" class="p12-btn p12-btn--primary" data-p12-primary>{% if hold.started_at %}Stop · log time{% else %}Start hold{% endif %}</button>
+    {% else %}
+      <a class="p12-btn p12-btn--primary" href="{% if next_attempt %}{% url 'workouts:attempt' next_attempt.pk %}{% else %}{% url 'workouts:recap' session.pk %}{% endif %}">{% if next_attempt %}Next exercise{% else %}Finish session{% endif %}</a>
+    {% endif %}
+    <div class="p12-actionbar__row">
+      {% if phase == "set" or phase == "hold" %}
+      <button form="p12-log" class="p12-btn" name="status" value="skipped" formaction="{% url 'workouts:log_set' current_set.pk %}">Skip set</button>
+      {% else %}
+      <button form="p12-log" class="p12-btn" formaction="{% url 'workouts:undo_set' attempt.pk %}">Undo last set</button>
+      {% endif %}
+      <a class="p12-btn" href="{% url 'workouts:swap' attempt.pk %}">Swap exercise</a>
+    </div>
+  </div>
+</div>
+{% include "project12/includes/_stop_sheet.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

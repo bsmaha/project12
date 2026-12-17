@@ -1,0 +1,10 @@
+# Option A: /home/hashcp/project12/.htaccess (the docroot holds ONLY this file).
+# Needs mod_proxy + mod_proxy_http enabled in Apache (EasyApache). If [P] gives a 500,
+# use Option B (deploy/apache-userdata-proxy.conf) instead.
+# Replace 8412 if you chose a different P12_PORT.
+Options -Indexes
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RequestHeader set X-Forwarded-Proto "https"
+RewriteRule ^(.*)$ http://127.0.0.1:8412/$1 [P,L]

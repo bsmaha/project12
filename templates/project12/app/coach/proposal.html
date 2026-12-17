@@ -1,0 +1,66 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+Review one AI-drafted plan change, from the in-app coach (BYOK, #5) or a connected AI app via MCP (#6).
+The proposal has already passed the deterministic validator; this page only shows its result. On Approve the
+view rechecks plan version and every rule atomically, then writes a new plan version (source "adjust").
+Context:
+  proposal: {pk, title, source ("byok"|"mcp"), source_label ("Coach"|"ChatGPT"…), created_at, plan_version,
+             rationale (str, model text, shown escaped), affects_label ("affects 1 session"),
+             week_label, rows: [{label ("Now"|"After"), days: [{dow, kind, changed, rest}] x7}]
+             checks: [str],                       fixed copy from the validator
+             refused: [{what, why}],              parts the validator removed, with Project12's reason
+             status: "open"|"approved"|"rejected"|"stale",
+             current_version (stale only)}
+Forms: POST coach:decide with decision=approve|reject (+ idempotency key = proposal pk).
+{% endcomment %}
+{% block title %}Suggested change · Project12{% endblock %}
+{% block back %}{% url 'plan' as u %}{% include "project12/includes/_back.html" with href=u label="Plan" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head">
+  <p class="p12-eyebrow" style="font-size:.875rem">Suggested change · from {{ proposal.source_label }}</p>
+  <h1 class="p12-h1">{{ proposal.title }}</h1>
+  <p class="p12-ai-meta">Suggested {{ proposal.created_at|date:"D j M, H:i" }} · for plan version {{ proposal.plan_version }} · {{ proposal.affects_label }}</p>
+</div>
+
+{% if proposal.status == "stale" %}<div class="p12-errbox" role="alert"><strong>This suggestion is out of date</strong><span>Your plan changed since it was made (now version {{ proposal.current_version }}). Nothing was changed. Ask again for a fresh suggestion if you still want one.</span></div>{% endif %}
+
+<section class="p12-panel" aria-labelledby="p12-why"><h2 id="p12-why">Why</h2>
+  <p>{{ proposal.rationale }}</p>
+  <p class="p12-ai-meta">Written by {{ proposal.source_label }}. Checked by Project12's plan rules below.</p>
+</section>
+
+<section class="p12-panel" aria-labelledby="p12-ba"><h2 id="p12-ba">{{ proposal.week_label }}</h2>
+  {% for row in proposal.rows %}
+  <p class="p12-legend" style="margin:0">{{ row.label }}</p>
+  <ul class="p12-week7" aria-label="{{ row.label }}">{% for d in row.days %}<li class="{% if d.changed %}is-changed{% elif d.rest %}is-rest{% endif %}"><small>{{ d.dow }}</small><b>{{ d.kind }}</b>{% if d.changed %}<span class="p12-sr">changed</span>{% endif %}</li>{% endfor %}</ul>
+  {% endfor %}
+  <p class="p12-key"><i aria-hidden="true"></i>Changed · everything else stays the same</p>
+</section>
+
+<section class="p12-panel" aria-labelledby="p12-chk"><h2 id="p12-chk">Checked</h2>
+  <ul class="p12-kv">{% for c in proposal.checks %}<li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>{{ c }}</span></li>{% endfor %}</ul>
+</section>
+
+{% if proposal.refused %}<section class="p12-panel" aria-labelledby="p12-ref"><h2 id="p12-ref">Left out</h2>
+  <p class="p12-ai-meta">Part of the suggestion that Project12 can't accept.</p>
+  <ul class="p12-kv">{% for x in proposal.refused %}<li style="flex-direction:column;gap:2px"><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="p12-tag p12-tag--error">Not allowed</span><strong>{{ x.what }}</strong></span><span>{{ x.why }}</span></li>{% endfor %}</ul>
+</section>{% endif %}
+{% endblock %}
+{% block actionbar %}
+<div class="p12-actionbar">
+  {% if proposal.status == "open" %}
+  <form method="post" action="{% url 'coach:decide' proposal.pk %}" style="display:grid;gap:8px">{% csrf_token %}
+    <button class="p12-btn p12-btn--primary p12-btn--block" name="decision" value="approve">Approve change</button>
+    <button class="p12-btn p12-btn--block" name="decision" value="reject">Keep my plan</button>
+  </form>
+  {% elif proposal.status == "approved" %}
+  <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag p12-tag--ok">Approved</span>Now plan version {{ proposal.current_version }}</p>
+  <a class="p12-btn p12-btn--block" href="{% url 'plan' %}">See plan</a>
+  {% elif proposal.status == "rejected" %}
+  <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag">Kept</span>Your plan didn't change</p>
+  <a class="p12-btn p12-btn--block" href="{% url 'plan' %}">Back to plan</a>
+  {% else %}
+  <a class="p12-btn p12-btn--primary p12-btn--block" href="{% url 'plan' %}">Back to plan</a>
+  {% endif %}
+</div>
+{% endblock %}

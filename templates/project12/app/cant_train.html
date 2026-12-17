@@ -1,0 +1,38 @@
+{% extends "project12/base.html" %}
+{# Two-step without JS: choose reason + option, Preview shows preview_days, Confirm applies. #}
+{% block title %}Can't train today · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'schedule:cant_train' day.pk %}">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Can't train today?</h1>
+    {% if locked %}<p class="p12-lede">This session has already started, so it can't be moved. You can pause the plan for pain or illness, or finish it as partial from Today.</p>{% endif %}
+    <fieldset class="p12-chips"><legend class="p12-sr">Reason</legend>
+      {% for value, label in reasons %}<label class="p12-chip"><input type="radio" name="reason" value="{{ value }}" {% if value == form.reason.value %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </fieldset>
+    {% if form.reason.value == "pain" or form.reason.value == "unwell" %}
+      <section style="border:2px solid var(--p12-ink);border-radius:16px;padding:18px;display:grid;gap:10px">
+        <h2 style="margin:0;font-size:1.375rem">Pause the plan</h2>
+        <p class="p12-lede">No make-up sessions and no increases. You'll review before restarting. If symptoms are new or severe, talk to a clinician.</p>
+      </section>
+    {% else %}
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-sr">What to do</legend>
+        {% for value, title, note in options %}<label class="p12-option"><input type="radio" name="action" value="{{ value }}" {% if value == form.action.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ title }}</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
+      </fieldset>
+      {% if preview_days %}
+      <section><h2 class="p12-legend">Your next days</h2>
+        {% for d in preview_days %}<div style="display:flex;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--p12-line-soft)"><strong style="width:72px">{{ d.date|date:"D j" }}</strong><span style="flex:1">{{ d.label }}</span><span class="p12-tag {% if d.changed %}p12-tag--postponed{% endif %}">{% if d.changed %}Moved{% else %}Same{% endif %}</span></div>{% endfor %}
+      </section>
+      {% endif %}
+    {% endif %}
+  </main>
+  <div class="p12-actionbar">
+    {% if preview_days or form.reason.value == "pain" or form.reason.value == "unwell" %}
+    <button class="p12-btn p12-btn--primary" name="confirm" value="1">{{ confirm_label }}</button>
+    {% else %}
+    <button class="p12-btn p12-btn--primary" name="preview" value="1">Preview changes</button>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,234 @@
+"""Member-approved plan changes (docs/WORKOUTS.md, Adaptation; issue #12). `suggestions()` only reads, from
+`training.engine`; `decide()` applies exactly one suggestion the member accepted, after re-checking it under a
+lock. Accepted changes create a new plan version and replace only future, unstarted sessions.
+
+Suggestion kinds:
+- progress / reduce: one variable of one prescription (target OR sets), from comparable evidence.
+- variant: a harder or easier version of the same movement, at its starting numbers.
+- stage_up / stage_down: the next stage when every entry check is met, or the previous one after repeated
+  genuine misses at the floor of the key lift. Never automatic.
+- maintain: the goal is reached; switch to a maintenance plan (or set a new goal in Profile).
+- frequency: many missed strength days lately; offer two days a week instead of three.
+- restart: two weeks or more without training; reduced restart.
+Paused for pain or illness: no suggestions at all. Resuming is the member's own choice (planner.resume).
+"""
+import datetime as dt
+
+from django.db import IntegrityError, transaction
+
+from accounts.models import WEEKDAY_CODES, Profile
+
+from . import engine, planner
+from . import stages as S
+from .models import AdjustmentDecision, PlanVersion, ScheduledSession
+
+ABSENCE_DAYS = engine.ABSENCE_DAYS
+MISSED_LOOKBACK_DAYS = 28
+MISSED_MIN = 4
+
+# Kept for code that read the old global limits; the engine uses per-exercise limits from training/stages.py.
+MAX_REPS, MAX_SECONDS, MAX_SETS = 15, 60, 3
+MIN_REPS, MIN_SECONDS = 1, 10
+
+
+class Stale(Exception):
+    """The suggestion no longer matches the plan or the evidence; nothing was changed."""
+
+
+def _unit_suffix(slug):
+    return "s" if engine.EXERCISES.get(slug, {}).get("unit") == "seconds" else ""
+
+
+def _name(slug):
+    return engine.EXERCISES.get(slug, {"name": slug})["name"]
+
+
+def _item_suggestions(user, versions, meta, today):
+    out, floors = [], []
+    template = versions[0].template
+    for slug, sets, target, main in engine.prescriptions(template):
+        if slug not in engine.EXERCISES:
+            continue
+        unit = engine.EXERCISES[slug].get("unit", "reps")
+        since = engine.prescription_since(versions, slug, sets, target)
+        attempts = engine.comparable(user, slug, sets, target, since, today)
+        kinds = [engine.classify(a) for a in attempts]
+        kind, change, _ = engine.decide_item(slug, unit, sets, target, kinds, meta)
+        if kind in ("hold", "ceiling"):
+            continue
+        if kind == "floor":
+            if main:
+                floors.append((slug, attempts))
+            continue
+        need = 2 if kind in ("reduce", "variant_down") else engine.item_limits(slug, unit, meta).get("evidence", 2)
+        evidence = ",".join(str(a.session_id) for a in attempts[:need])
+        name, sfx = _name(slug), _unit_suffix(slug)
+        now = f"{sets} × {target}{sfx}"
+        if kind == "progress":
+            new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
+            what = "Add a set" if "sets" in change else "One more step"
+            text = (f"Your last {need} {name.lower()} sessions at {now} felt comfortable, with every set at target. "
+                    f"{what}: {new}.")
+        elif kind == "reduce":
+            new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
+            text = f"The last two {name.lower()} sessions at {now} came in under target. Next: {new}."
+        else:
+            other = _name(change["exercise"])
+            new = f"{other} {change['sets']} × {change['target']}{_unit_suffix(change['exercise'])}"
+            text = (f"{name} at {now} has felt comfortable at the top of its range. Move to the harder version: {new}."
+                    if kind == "variant_up" else
+                    f"{name} came in under target twice at its easiest numbers. Switch to the easier version: {new}.")
+            direction = "up" if kind == "variant_up" else "down"
+            kind = "variant"
+        out.append({"key": f"{kind}:{slug}:{sets}x{target}:{evidence}", "kind": kind, "title": name, "text": text,
+                    "direction": direction if kind == "variant" else ("up" if kind == "progress" else "down"),
+                    "slug": slug, "sets": sets, "target": target, "change": change, "base": versions[0].number})
+    return out, floors
+
+
+# Suggestions an AI (in-site coach #5 or a connected assistant #6) may propose accepting on the member's behalf: only
+# ones that make the plan easier or gentler. A step up, a harder variant or a next stage follows the engine's own
+# evidence and the member's own tap, never an AI's proposal.
+AI_ACCEPTABLE = {"reduce", "restart", "stage_down", "frequency", "maintain"}
+
+
+def ai_may_accept(s):
+    return s["kind"] in AI_ACCEPTABLE or (s["kind"] == "variant" and s.get("direction") == "down")
+
+
+def suggestions(user):
+    profile = Profile.objects.get(user=user)
+    if profile.paused_at or not profile.onboarded_at:
+        return []
+    versions = list(PlanVersion.objects.filter(user=user).order_by("-number"))
+    if not versions:
+        return []
+    version = versions[0]
+    meta = engine.meta_of(version.template, version.stage)
+    meta.setdefault("inputs", engine.inputs(profile))
+    today = profile.today()
+    answered = set(AdjustmentDecision.objects.filter(user=user).values_list("key", flat=True))
+    out = []
+    last_trained = (ScheduledSession.objects.filter(user=user, started_at__isnull=False)
+                    .order_by("-date").values_list("date", flat=True).first())
+    last_trained = last_trained or versions[-1].effective_date  # never trained yet: count from the plan's start
+    if (today - last_trained).days >= ABSENCE_DAYS:
+        out.append({"key": f"restart:{last_trained.isoformat()}", "kind": "restart", "title": "Restart gently",
+                    "text": f"It's been {(today - last_trained).days} days since your last session or the start of your plan. Missed days stay "
+                            "in your history as skipped; your next three strength sessions are one set of each exercise.",
+                    "base": version.number})
+        return [s for s in out if s["key"] not in answered]  # nothing else until they're back
+    items, floors = _item_suggestions(user, versions, meta, today)
+    out += items
+    status = engine.stage_status(user, today)
+    n = meta["stage"]
+    if status and status["decision"] == "goal_reached":
+        t = status["test"]
+        out.append({"key": f"maintain:{t['date'].isoformat()}:{t['count']}", "kind": "maintain", "title": "Goal reached",
+                    "text": f"Your recorded check of {t['count']} meets your goal of {profile.goal_pullups}. Switch to a "
+                            "maintenance plan (less volume, no more step-ups), or set a new goal in Profile.",
+                    "base": version.number})
+    elif status and status["decision"] == "ready":
+        nxt = n + 1
+        out.append({"key": f"stage_up:{nxt}:v{version.number}", "kind": "stage_up", "title": f"Stage {nxt} · {S.stage(nxt)['name']}",
+                    "text": "Every check for the next stage is met: " + "; ".join(c["label"] for c in status["checks"]) +
+                            ". Preview below; nothing changes until you accept.",
+                    "stage": nxt, "base": version.number})
+    if floors and n > 1 and not engine.pain_recent(user, today):
+        slug, attempts = floors[0]
+        evidence = ",".join(str(a.session_id) for a in attempts[:2])
+        prev = n - 1
+        out.append({"key": f"stage_down:{prev}:{slug}:{evidence}", "kind": "stage_down",
+                    "title": f"Back to Stage {prev} · {S.stage(prev)['name']}",
+                    "text": f"{_name(slug)} came in under target twice at its easiest numbers. Going back a stage for a "
+                            "while is a normal part of training, not a setback.", "stage": prev, "base": version.number})
+    freq = _frequency_suggestion(user, profile, today, version)
+    if freq:
+        out.append(freq)
+    return [s for s in out if s["key"] not in answered]
+
+
+def _spread_pair(days):
+    """From three non-adjacent training days, the two furthest apart (keeps recovery spacing)."""
+    idx = sorted(WEEKDAY_CODES.index(d) for d in days)
+    best = max(((a, b) for i, a in enumerate(idx) for b in idx[i + 1:]), key=lambda p: min(p[1] - p[0], 7 - (p[1] - p[0])))
+    return [WEEKDAY_CODES[i] for i in best]
+
+
+def _frequency_suggestion(user, profile, today, version):
+    days = profile.strength_day_list
+    if len(days) <= S.MIN_DAYS:
+        return None
+    since = today - dt.timedelta(days=MISSED_LOOKBACK_DAYS)
+    past = ScheduledSession.objects.filter(user=user, kind="strength", date__gte=since, date__lt=today)
+    total = past.count()
+    missed = past.filter(started_at__isnull=True).exclude(status_reason__in=["pain", "unwell", "paused"]).count()
+    if missed < MISSED_MIN or missed * 2 < total:
+        return None
+    pair = _spread_pair(days)
+    # one question per plan version: "keep my days" is not asked again tomorrow
+    return {"key": f"frequency:v{version.number}:{",".join(days)}", "kind": "frequency", "title": "Two training days a week?",
+            "text": f"{missed} of your last {total} strength days didn't happen. That's real life, not a failure. "
+                    f"Training {pair[0].capitalize()} and {pair[1].capitalize()} instead keeps the same rest between "
+                    "sessions; nothing missed is made up.", "change": {"strength_days": pair}, "base": version.number}
+
+
+def preview(user, suggestion):
+    """(before, after) day descriptions for a suggestion that changes the template, else (None, None)."""
+    version = planner.latest_version(user)
+    after = _new_template(user, version, suggestion)
+    if after is None:
+        return None, None
+    return engine.describe(version.template), engine.describe(after)
+
+
+def _new_template(user, version, s):
+    if s["kind"] in ("progress", "reduce", "variant"):
+        return engine.apply_change(version.template, s["slug"], s["sets"], s["target"], s["change"])
+    if s["kind"] in ("stage_up", "stage_down"):
+        return engine.stage_template(user, s["stage"])
+    if s["kind"] == "maintain":
+        n = engine.meta_of(version.template, version.stage)["stage"]
+        return engine.stage_template(user, n, mode="maintain")
+    if s["kind"] == "frequency":
+        inp = engine.inputs(user.profile, days=s["change"]["strength_days"])
+        m = engine.meta_of(version.template, version.stage)
+        return engine.build(inp, n=m["stage"], mode=m["mode"], carry=version.template)
+    return None
+
+
+SOURCES = {"stage_up": "stage", "stage_down": "stage", "maintain": "stage", "frequency": "settings"}
+
+
+@transaction.atomic
+def decide(user, key, accept):
+    """Accept or dismiss one current suggestion. Re-checks it under a lock; a stale or answered one changes nothing."""
+    profile = Profile.objects.select_for_update().get(user=user)
+    current = {s["key"]: s for s in suggestions(user)}
+    s = current.get(key)
+    if s is None:
+        raise Stale("This suggestion no longer applies. Nothing was changed.")
+    version = None
+    if accept:
+        today = profile.today()
+        if s["kind"] == "restart":
+            planner.restart(user, reduced=True, reason="absence")
+        else:
+            latest = planner.latest_version(user)
+            if latest.number != s["base"]:
+                raise Stale("Your plan changed since this was suggested. Nothing was changed.")
+            if s["kind"] == "frequency":
+                profile.strength_days = ",".join(s["change"]["strength_days"])
+                profile.save(update_fields=["strength_days"])
+            template = _new_template(user, latest, s)
+            stage = engine.meta_of(template, latest.stage)["stage"]
+            version = planner.new_version(user, template, SOURCES.get(s["kind"], "adjust"), today, rationale=s["text"],
+                                          stage=stage)
+            planner.regenerate(user, version, today)
+    try:
+        with transaction.atomic():
+            AdjustmentDecision.objects.create(user=user, key=key, decision="accepted" if accept else "dismissed",
+                                              plan_version=version)
+    except IntegrityError:
+        raise Stale("Already answered. Nothing was changed.") from None
+    return version

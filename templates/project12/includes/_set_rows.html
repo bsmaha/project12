@@ -1,0 +1,11 @@
+{# sets: [{number, target, actual, status, unit}] status: pending|completed|partial|skipped|stopped; current_set.number marks "Now" #}
+<ol class="p12-sets" aria-label="Sets">
+{% for s in sets %}
+  {% if s.number == current_set.number and phase == "set" %}
+  <li class="p12-set is-current" aria-current="step" data-p12-row="{{ s.number }}"><span class="p12-set__no">Set {{ s.number }}</span><span class="p12-set__target">Target {{ s.target }}</span><span class="p12-set__status">Now</span></li>
+  {% else %}
+  <li class="p12-set is-{{ s.status }}" data-p12-row="{{ s.number }}"><span class="p12-set__no">Set {{ s.number }}</span><span class="p12-set__target">Target {{ s.target }}</span>
+    <span class="p12-set__status">{% if s.status == "completed" %}Done · {{ s.actual }}{% elif s.status == "partial" %}Partial · {{ s.actual }}/{{ s.target }}{% elif s.status == "skipped" %}Skipped{% elif s.status == "stopped" %}Stopped{% else %}To do{% endif %}</span></li>
+  {% endif %}
+{% endfor %}
+</ol>

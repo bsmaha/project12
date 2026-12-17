@@ -1,0 +1,40 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title>{% block title %}Project12{% endblock %}</title>
+<link rel="preload" href="{% static 'project12/fonts/AtkinsonHyperlegibleNext-Variable.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'project12/css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'project12/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'project12/css/app.css' %}">
+{% if is_public_page %}<meta name="description" content="{{ meta_description }}">
+<link rel="canonical" href="{{ canonical_url }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Project12">
+<meta property="og:title" content="{{ og_title }}">
+<meta property="og:description" content="{{ meta_description }}">
+<meta property="og:url" content="{{ canonical_url }}">
+<meta property="og:image" content="{{ og_image }}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Project12: a free pull-up program for adults 45 and over">
+<meta name="twitter:card" content="summary_large_image">
+{% endif %}{% if analytics %}<meta name="p12-analytics" data-kind="{{ analytics.kind }}" data-id="{{ analytics.id }}">
+<script src="{% static 'project12/js/analytics.js' %}" defer></script>
+{% endif %}{% block head %}{% endblock %}
+</head>
+<body class="p12 {% block body_class %}{% endblock %}"{% if request.user.is_authenticated %} data-p12-user="{{ request.user.pk }}"{% endif %}>
+{% if messages %}<div role="status" style="padding:12px 16px 0">{% for m in messages %}<p class="p12-alert" style="margin:0 0 8px">{{ m }}</p>{% endfor %}</div>{% endif %}
+{% block body %}{% endblock %}
+{% if analytics_ask %}<aside class="p12-consent" aria-label="Analytics choice" style="position:sticky;bottom:0;z-index:20;background:var(--p12-surface,#fff);border-top:1px solid var(--p12-line-soft);padding:14px 16px">
+  <form method="post" action="{% url 'analytics_choice' %}" style="max-width:960px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <p style="margin:0;flex:1 1 280px">May we count visits to these public pages with Google Analytics? It helps us see what's useful. Nothing from your account or workouts is ever included. <a href="{% url 'analytics_preferences' %}">Details</a></p>
+    <button class="p12-btn" name="choice" value="denied">No thanks</button>
+    <button class="p12-btn p12-btn--primary" name="choice" value="granted">Allow</button>
+  </form>
+</aside>{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

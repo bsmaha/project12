@@ -1,0 +1,14 @@
+{% extends "project12/account/_layout.html" %}
+{% block title %}Email confirmed · Project12{% endblock %}
+{% block account %}
+{% if verified %}
+<h1 class="p12-h1">Email confirmed</h1>
+<p class="p12-lede">Thanks, {{ user.display_name }}. Next, a few quick questions to set up your plan. About two minutes.</p>
+<a class="p12-btn p12-btn--primary" href="{% url 'onboarding' %}">Set up my plan</a>
+{% else %}
+<h1 class="p12-h1">This link didn't work</h1>
+<p class="p12-lede">It may have expired, already been used, or belong to a different account than the one signed in.</p>
+{% if can_resend %}<form method="post" action="{% url 'verify_resend' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Send a new link</button></form>
+{% else %}<a class="p12-btn p12-btn--primary p12-btn--block" href="{% url 'login' %}">Sign in</a>{% endif %}
+{% endif %}
+{% endblock %}

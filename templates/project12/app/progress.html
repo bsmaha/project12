@@ -1,0 +1,75 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %} has_data (bool). goal: {last_test, target, delta_text, next_test_text}. goal_ticks: [bool]*target.
+   stats: [(label, value, note)].
+   tests: [{date_label, short_label, value, x, y}] with x/y precomputed by the view in a 340×190 viewBox
+          (x 44..316 across the test range, y = 170 - value/target*150); tests_points: "x,y x,y …".
+   weeks: [{label, completed, partial, done_pct, part_pct}] (pct of plot height for max(plan, busiest week)); plan_pct.
+   best_sets: [{name, was, now}]. Every chart has a table alternative in <details>. {% endcomment %}
+{% block title %}Progress · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><h1 class="p12-h1" style="font-size:2.125rem">Progress</h1><a href="{% url 'history' %}" style="font-weight:700">History</a></div>
+    {% if not has_data %}
+    <section class="p12-panel" style="padding:24px 18px"><h2 style="margin:0;font-size:1.5rem">Nothing to chart yet</h2>
+      <p class="p12-lede">After your first session you'll see sessions per week here, and your pull-up count after your first check-in test.</p>
+      <a class="p12-btn p12-btn--primary" href="{% url 'today' %}">Go to Today</a></section>
+    <form class="p12-panel" method="post" action="{% url 'log_test' %}">{% csrf_token %}
+      <h2 style="margin:0;font-size:1.1875rem">Log a pull-up test</h2>
+      {% include "project12/includes/_stepper.html" with name="count" value=test_value label="strict pull-ups" %}
+      <button class="p12-btn">Save test</button>
+    </form>
+    {% else %}
+    <section class="p12-panel" aria-label="Goal">
+      <span style="font-weight:700;color:var(--p12-muted)">Strict pull-ups, last test</span>
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="p12-mono" style="font-size:4rem;font-weight:700;line-height:1">{{ goal.last_test }}</span><span style="font-size:1.25rem;font-weight:700;color:var(--p12-muted)">of {{ goal.target }}</span>{% if goal.delta_text %}<span style="margin-left:auto;font-weight:700;color:var(--p12-done)">{{ goal.delta_text }}</span>{% endif %}</div>
+      <div class="p12-goalbar" style="--n:{{ goal.target }}" aria-hidden="true">{% for on in goal_ticks %}<span{% if on %} class="is-on"{% endif %}></span>{% endfor %}</div>
+      <span style="font-size:.9375rem;color:var(--p12-muted)">{{ goal.next_test_text }}</span>
+    </section>
+    <div class="p12-stat-row">{% for label, value, note in stats %}<div class="p12-stat"><span>{{ label }}</span><strong>{{ value }}</strong><span style="font-size:.8125rem;color:var(--p12-muted)">{{ note }}</span></div>{% endfor %}</div>
+
+    <section class="p12-panel">
+      <h2 style="margin:0;font-size:1.1875rem">Pull-up tests</h2>
+      {% if tests|length > 1 %}
+      <svg width="100%" viewBox="0 0 340 190" role="img" aria-label="Strict pull-up tests over time, goal {{ goal.target }}. Table below.">
+        <line x1="28" x2="332" y1="170" y2="170" stroke="#E6E3DC"/><line x1="28" x2="332" y1="20" y2="20" stroke="#4A4F57" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="332" y="14" text-anchor="end" font-size="12" font-weight="700" fill="#4A4F57">Goal {{ goal.target }}</text>
+        <polyline points="{{ tests_points }}" fill="none" stroke="#0057B7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        {% for p in tests %}<g><title>{{ p.date_label }}: {{ p.value }}</title><circle cx="{{ p.x }}" cy="{{ p.y }}" r="5" fill="#0057B7" stroke="#fff" stroke-width="2"/><circle cx="{{ p.x }}" cy="{{ p.y }}" r="18" fill="transparent"/></g>
+        <text x="{{ p.x }}" y="186" text-anchor="middle" font-size="12" fill="#4A4F57">{{ p.short_label }}</text>{% endfor %}
+      </svg>
+      {% else %}<p class="p12-lede">One test so far. The chart appears after your next check-in.</p>{% endif %}
+      <details><summary style="min-height:44px;display:flex;align-items:center;color:var(--p12-blue);font-weight:700;cursor:pointer">Show as table</summary>
+        <table class="p12-diff"><thead><tr><th>Test</th><th style="text-align:right">Strict pull-ups</th></tr></thead><tbody>{% for p in tests %}<tr><td>{{ p.date_label }}</td><td class="p12-mono" style="text-align:right">{{ p.value }}</td></tr>{% endfor %}</tbody></table></details>
+    </section>
+
+    <section class="p12-panel">
+      <h2 style="margin:0;font-size:1.1875rem">Sessions per week</h2>
+      <div style="display:flex;gap:16px"><span class="p12-legend-key"><i></i>Completed</span><span class="p12-legend-key"><i class="is-part"></i>Partial</span></div>
+      <div class="p12-bars" role="img" aria-label="Sessions per week, last {{ weeks|length }} weeks. Table below.">
+        <span class="p12-bars__plan" style="bottom:{{ plan_pct }}%" aria-hidden="true"></span>
+        {% for w in weeks %}<div class="p12-bars__col" title="{{ w.label }}: {{ w.completed }} completed, {{ w.partial }} partial">{% if w.partial %}<span class="p12-bars__part" style="height:{{ w.part_pct }}%"></span>{% endif %}{% if w.completed %}<span class="p12-bars__done" style="height:{{ w.done_pct }}%"></span>{% endif %}</div>{% endfor %}
+      </div>
+      <div class="p12-bars__labels" aria-hidden="true">{% for w in weeks %}<span>{{ w.label }}</span>{% endfor %}</div>
+      <details><summary style="min-height:44px;display:flex;align-items:center;color:var(--p12-blue);font-weight:700;cursor:pointer">Show as table</summary>
+        <table class="p12-diff"><thead><tr><th>Week</th><th style="text-align:right">Completed</th><th style="text-align:right">Partial</th></tr></thead><tbody>{% for w in weeks %}<tr><td>{{ w.label }}</td><td style="text-align:right">{{ w.completed }}</td><td style="text-align:right">{{ w.partial }}</td></tr>{% endfor %}</tbody></table></details>
+    </section>
+
+    <form class="p12-panel" method="post" action="{% url 'log_test' %}">{% csrf_token %}
+      <h2 style="margin:0;font-size:1.1875rem">Log a pull-up test</h2>
+      <p class="p12-lede">Strict reps from a dead hang, when you feel recovered. Not more often than every few weeks.</p>
+      {% include "project12/includes/_stepper.html" with name="count" value=test_value label="strict pull-ups" %}
+      <button class="p12-btn">Save test</button>
+    </form>
+    {% if best_sets %}<section class="p12-panel"><h2 style="margin:0;font-size:1.1875rem">Best sets so far</h2>
+      {% for b in best_sets %}<div style="display:flex;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--p12-line-soft)"><strong style="flex:1">{{ b.name }}</strong><span style="font-size:.875rem;color:var(--p12-muted)">{{ b.was }}</span><span class="p12-mono" style="font-weight:700;min-width:56px;text-align:right">{{ b.now }}</span></div>{% endfor %}</section>{% endif %}
+    {% endif %}
+    {% if journey %}<section class="p12-panel" aria-labelledby="p12-journey"><h2 id="p12-journey" style="margin:0;font-size:1.1875rem">Stage and goal over time</h2>
+      {% for j in journey %}<div style="display:flex;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span class="p12-mono" style="min-width:64px">{{ j.date|date:"j M" }}</span><strong style="flex:1">Stage {{ j.stage }} · {{ j.name }}{% if j.maintain %} · maintenance{% endif %}</strong>{% if j.goal %}<span style="color:var(--p12-muted)">goal {{ j.goal }}</span>{% endif %}</div>{% endfor %}</section>{% endif %}
+    {% include "project12/includes/_ai_links.html" with links=ai_links %}
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="progress" %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

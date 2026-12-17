@@ -1,0 +1,32 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+OAuth consent for an AI app over MCP (#6), shown every time an app asks to connect.
+Context (django-oauth-toolkit): form (hidden fields), application, permissions [{scope, text, optional}], error.
+Unticked optional permissions are not granted (connector.oauth.ConsentView.form_valid).
+{% endcomment %}
+{% block title %}Connect an AI app · Project12{% endblock %}
+{% block back %}{% url 'ai:home' as u %}{% include "project12/includes/_back.html" with href=u label="AI connections" %}{% endblock %}
+{% block main %}
+{% if error %}
+<div class="p12-ai-head"><h1 class="p12-h1">This connection can't continue</h1>
+  <p class="p12-lede">{{ error.description|default:error.error }}</p></div>
+<p><a class="p12-btn p12-btn--block" href="{% url 'ai:home' %}">Back to AI connections</a></p>
+{% else %}
+<form method="post">{% csrf_token %}
+  {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+  <div class="p12-ai-head"><h1 class="p12-h1">Connect {{ application.name|default:"an AI app" }}?</h1>
+    <p class="p12-lede">It will act only for you. It can read and draft; it can't log workouts or change your plan. You apply every change yourself, here.</p></div>
+  <section class="p12-panel" aria-labelledby="p12-perm"><h2 id="p12-perm">What it may do</h2>
+    {% for p in permissions %}
+    <div class="p12-switchrow"><span><h2 style="font-size:1.0625rem">{{ p.text }}</h2>{% if not p.optional %}<small>Needed to connect</small>{% endif %}</span>
+      {% if p.optional %}<label class="p12-switch"><input type="checkbox" name="grant" value="{{ p.scope }}" role="switch" checked aria-label="{{ p.text }}"><i></i><span class="on">On</span><span class="off">Off</span></label>{% endif %}</div>
+    {% endfor %}
+  </section>
+  <p class="p12-ai-meta">Sleep and heart rate are only shared if you also turned them on under What AI can see. Session notes are never shared with connected apps. The app handles what it reads under its own terms; you can disconnect it any time under AI connections.</p>
+  <div style="display:grid;gap:10px">
+    <button class="p12-btn p12-btn--primary p12-btn--block" name="allow" value="1">Allow</button>
+    <button class="p12-btn p12-btn--block">Don't allow</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

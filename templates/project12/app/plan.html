@@ -1,0 +1,62 @@
+{% extends "project12/base.html" %}
+{% comment %}weeks: [{label, days: [{date, kind_label, status, status_label, is_today, url}]}]
+status ∈ completed|partial|skipped|planned|rest|postponed. Desktop: 7-column grid; phone: one list per week.
+Every status shows its word; colour is secondary.{% endcomment %}
+{% block title %}Plan · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen p12-screen--wide">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap">
+      <div><h1 class="p12-h1" style="font-size:2.125rem">Plan</h1><p class="p12-lede">{{ plan.stage_label }} · {{ plan.summary }}</p></div>
+      {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
+    </div>
+    {% if suggestions %}
+    <section class="p12-panel p12-panel--outline" aria-labelledby="p12-sugg" style="display:grid;gap:12px">
+      <h2 id="p12-sugg" style="margin:0;font-size:1.1875rem">Suggested changes</h2>
+      <p style="margin:0;color:var(--p12-muted)">Based on your recent sessions. Nothing changes unless you accept; only future sessions change.</p>
+      {% for s in suggestions %}
+      <form method="post" action="{% url 'plan_adjust' %}" style="display:grid;gap:8px;border-top:1px solid var(--p12-line-soft);padding-top:12px">
+        {% csrf_token %}<input type="hidden" name="key" value="{{ s.key }}">
+        <strong>{{ s.title }}</strong><span>{{ s.text }}</span>
+        {% if s.after %}<details><summary style="font-weight:700;min-height:44px;display:flex;align-items:center">Preview: now and after</summary>
+          <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+            <div><p class="p12-eyebrow" style="margin:0">Now</p>{% for d in s.before %}<p style="margin:6px 0 0"><strong>{{ d.title }}</strong></p><ul style="margin:0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}</div>
+            <div><p class="p12-eyebrow" style="margin:0">After</p>{% for d in s.after %}<p style="margin:6px 0 0"><strong>{{ d.title }}</strong>{% if d.minutes %} · about {{ d.minutes }} min{% endif %}</p><ul style="margin:0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}</div>
+          </div></details>{% endif %}
+        <div class="p12-actionbar__row">
+          <button class="p12-btn p12-btn--primary" name="decision" value="accept">{% if s.kind == "restart" %}Restart gently{% elif s.kind == "stage_up" %}Start Stage {{ s.stage }}{% elif s.kind == "maintain" %}Switch to maintenance{% else %}Accept{% endif %}</button>
+          <button class="p12-btn" name="decision" value="dismiss">Keep my plan</button>
+        </div>
+      </form>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% if stage %}
+    <section class="p12-panel" aria-labelledby="p12-stage" style="display:grid;gap:8px">
+      <h2 id="p12-stage" style="margin:0;font-size:1.1875rem">{{ stage.decision_label }}</h2>
+      {% if stage.review == "draft" %}<p style="margin:0" class="p12-tag">Draft stage · awaiting qualified review</p>{% endif %}
+      {% if stage.checks %}<p style="margin:0;color:var(--p12-muted)">Next: Stage {{ stage.next.stage }} · {{ stage.next.name }}</p>
+      <ul style="margin:0;padding:0;list-style:none;display:grid;gap:6px">{% for c in stage.checks %}<li style="display:flex;gap:8px"><span class="p12-tag p12-tag--{% if c.status == 'met' %}completed{% elif c.status == 'blocked' %}skipped{% else %}planned{% endif %}">{{ c.status_label }}</span><span>{{ c.label }}</span></li>{% endfor %}</ul>{% endif %}
+      <details><summary style="font-weight:700;min-height:44px;display:flex;align-items:center">Why this plan</summary>
+        <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">{% for line in why %}<li>{{ line }}</li>{% endfor %}</ul></details>
+    </section>
+    {% endif %}
+    {% if ai_proposals %}
+    <section class="p12-panel p12-panel--outline" aria-labelledby="p12-aisugg" style="display:grid;gap:8px">
+      <h2 id="p12-aisugg" style="margin:0;font-size:1.1875rem">Suggested by AI</h2>
+      {% for p in ai_proposals %}<a href="{% url 'coach:proposal' p.pk %}" style="display:flex;align-items:center;gap:12px;min-height:60px;border-top:1px solid var(--p12-line-soft);text-decoration:none;color:inherit"><span style="flex:1;display:grid"><strong>{{ p.title }}</strong><small style="font-size:.9375rem;color:var(--p12-muted)">From {{ p.source_label }} · review before anything changes</small></span><b style="color:var(--p12-blue)">Review</b></a>{% endfor %}
+    </section>
+    {% endif %}
+    {% for w in weeks %}
+    <section aria-label="{{ w.label }}"><h2 class="p12-eyebrow p12-plan__week" style="font-size:.9375rem;margin:8px 0">{{ w.label }}</h2>
+      <ol class="p12-plan">{% for d in w.days %}<li class="p12-plan__day is-{{ d.status }}{% if d.is_today %} is-today{% endif %}">
+        <a href="{{ d.url }}"{% if d.is_today %} aria-current="date"{% endif %}><span class="p12-mono" style="font-weight:700">{{ d.date|date:"D j" }}</span><span style="font-weight:700">{{ d.kind_label }}</span><span class="p12-tag p12-tag--{{ d.status }}">{{ d.status_label }}</span></a>
+      </li>{% endfor %}</ol>
+    </section>
+    {% endfor %}
+    <p style="margin:0;color:var(--p12-muted)">Rest days never move. Postponing shifts only future, unstarted sessions.</p>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="plan" %}
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+Hi {{ user.display_name }},
+
+Your week: {{ done }} session(s) logged{% if partial %}, {{ partial }} partial{% endif %}, of {{ planned }} planned.
+
+Next week has {{ next_planned }} session(s). Rest days stay rest days.
+
+See your progress: {{ link }}
+
+Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}

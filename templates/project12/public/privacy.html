@@ -1,0 +1,27 @@
+{% extends "project12/base.html" %}
+{% block title %}Privacy · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" %}
+<main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:20px;max-width:760px">
+  <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Privacy</h1>
+  <p class="p12-lede"><strong>Draft for private testing.</strong> The final notice is reviewed before public launch.</p>
+  <ul class="p12-lede" style="display:grid;gap:10px;padding-left:22px">
+    <li>Your account, plan, workouts and notes are private. There are no public profiles and no leaderboards.</li>
+    <li>We store your email to sign you in and, only if you turn them on, to send reminders.</li>
+    <li>Optional safety answers are only used to set a gentler start, and are never shared.</li>
+    <li>Optional Android companion: only if you install it and allow it in Health Connect, it copies your sleep sessions and resting heart rate, with the name of the app that recorded them. They are only shown to you, never used to change your training, and are included in your export. Disconnect the phone or delete the copied data at any time from Your data.</li>
+    <li>Optional AI Coach: only if you add your own OpenAI API key and choose what to share. Each question sends the parts you ticked (plan and results; optionally notes; optionally sleep and heart rate) to OpenAI on your account, never your email or safety answers. The key is stored encrypted and shown only as its last four characters. Suggested changes apply only when you press Apply. Remove the key or delete all AI Coach data at any time.</li>
+    <li>Optional AI apps (such as ChatGPT): only if you connect one and allow it on Project12's own consent page. It can read a summary of your plan and training, and sleep and resting heart rate only if you allow that too; it never sees your notes, email or name. It can only draft plan changes for you to apply here. Disconnect it any time under AI connections; the app keeps what it already received under its own terms.</li>
+    <li>No ads, no remarketing and no third-party fonts. Analytics are off unless you choose “Allow” on a public page: then Google Analytics counts visits to the public pages only (never once you're signed in, and never on sign-up, contact, account, workout or health pages). Change your choice any time under “Analytics choice” in the footer.</li>
+    <li>The contact form emails your message to the project owner and does not store it here.</li>
+    <li>Exercise videos load from YouTube (privacy-enhanced mode) only when you tap play.</li>
+    <li>Every reminder email has a one-click unsubscribe link.</li>
+    <li>You can export everything, and delete your account and all its data, from Profile. Deletion is immediate.
+      Nightly encrypted backups roll off after 30 days, so a deleted account is gone from backups within 30 days.</li>
+    <li>If you ever donate, the payment is handled by Stripe. We keep the amount and date for bookkeeping;
+      deleting your account detaches them from you and removes any message you wrote.</li>
+  </ul>
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}

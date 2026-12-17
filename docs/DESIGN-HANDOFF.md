@@ -29,7 +29,7 @@ First design pass for the Phase 1 vertical slice: the public home page and the a
 | `templates/project12/app/data.html`, `import_preview.html` | Export (JSON/CSV, choose what's included) and plan-revision import with checks, diff, apply or reject. |
 | `templates/project12/includes/_*.html` | Reusable pieces: set rows, rep counter, stepper, rest timer, hold timer, video demo, save status, stop sheet, offline banner and recovery card, support card, site header/footer, tab bar and back link. |
 
-**Coordination:** nothing here touches shared templates yet, because none exist. Move `design/templates` and `design/static` into the app layout when the scaffold lands, and change paths as you see fit. The templates were render-checked against Django 5.2 using synthetic context and stub URLs only.
+**Coordination:** the scaffold has landed: templates now live in `templates/` and static assets in `static/` (moved from `design/`). `design/data` stays. The templates were render-checked against Django 5.2 using synthetic context and stub URLs only.
 
 ## Contract the templates expect
 

@@ -1,0 +1,15 @@
+{% extends "project12/app/settings/_base.html" %}
+{% block title %}Support Project12 · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Support Project12</h1>
+{% if status == "success" %}<div class="p12-panel" role="status"><strong>Thank you.</strong><span>Your support helps keep Project12 free, with no ads.</span></div>
+{% elif status == "cancelled" %}<p class="p12-lede">No problem, nothing was charged.</p>{% endif %}
+<p class="p12-lede">Project12 is free and has no ads. A coffee helps cover hosting. Payment is handled by Stripe; we never see your card.</p>
+{% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+<fieldset class="p12-chips" style="grid-template-columns:repeat(3,minmax(0,1fr))"><legend class="p12-legend">Amount (USD)</legend>
+  {% for p in presets %}<label class="p12-chip"><input type="radio" name="amount" value="{{ p }}" {% if forloop.first %}checked{% endif %}><span>${{ p }}</span></label>{% endfor %}
+</fieldset>
+<label class="p12-field">Or another amount<input type="number" name="custom" min="{{ min }}" max="{{ max }}" inputmode="numeric"><span class="p12-help">A typed amount replaces the choice above.</span></label>
+<label class="p12-option"><input type="checkbox" name="monthly" value="1"><span class="p12-option__card"><span class="p12-option__title">Make it monthly</span><span class="p12-option__note">Cancel any time from Stripe's receipt email.</span></span></label>
+{% endblock %}
+{% block submit %}<button class="p12-btn p12-btn--primary">Continue to payment</button>{% endblock %}

@@ -1,0 +1,2 @@
+{% if retry_url %}<form method="post" action="{{ retry_url }}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Try again</button></form>{% endif %}
+<a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>

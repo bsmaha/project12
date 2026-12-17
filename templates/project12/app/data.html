@@ -1,0 +1,40 @@
+{% extends "project12/base.html" %}
+{% comment %} Export: GET to data:export with format + include[] (server builds the file; never includes email/password/tokens).
+   Import: POST multipart to data:import_upload → redirects to the preview. recent_imports: [{version, date, filename, status, rollback_url}] {% endcomment %}
+{% block title %}Your data · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<main class="p12-page">
+  <div>{% url 'profile' as u %}<a href="{{ u }}" style="font-weight:700">← Profile</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Your data</h1></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:20px;align-items:start">
+    <form class="p12-panel" method="get" action="{% url 'data:export' %}" style="padding:24px;gap:16px">
+      <div><h2 style="margin:0;font-size:1.5rem">Export</h2><p class="p12-lede" style="margin-top:6px">Download your training data to keep, or to ask an AI assistant to review your plan.</p></div>
+      <fieldset style="border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><legend class="p12-legend">Format</legend>
+        <label class="p12-option"><input type="radio" name="format" value="json" checked><span class="p12-option__card"><span class="p12-option__title">JSON</span><span class="p12-option__note">Everything, for AI or backup</span></span></label>
+        <label class="p12-option"><input type="radio" name="format" value="csv"><span class="p12-option__card"><span class="p12-option__title">CSV</span><span class="p12-option__note">Workout history for spreadsheets</span></span></label>
+      </fieldset>
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Include</legend>
+        {% for code, label, note, default in export_parts %}<label class="p12-option"><input type="checkbox" name="include" value="{{ code }}" {% if default %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title" style="font-size:1.0625rem">{{ label }}</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
+      </fieldset>
+      <p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint);font-size:.9375rem">Exports can contain personal details. Your email, password and sign-in tokens are never included. Check before sharing with anyone or any AI service.</p>
+      <button class="p12-btn p12-btn--primary" style="min-height:60px;font-size:1.1875rem">Download</button>
+    </form>
+    <form class="p12-panel" method="post" enctype="multipart/form-data" action="{% url 'data:import_upload' %}" style="padding:24px;gap:16px">
+      {% csrf_token %}
+      <div><h2 style="margin:0;font-size:1.5rem">Import a plan revision</h2><p class="p12-lede" style="margin-top:6px">Upload a revised plan as JSON, for example one an AI assistant suggested. You'll see every change before anything is applied.</p></div>
+      <label class="p12-drop"><input type="file" name="file" accept="application/json,.json" required><span style="display:grid;gap:6px;justify-items:center"><strong>Choose a .json file</strong><span style="font-size:.9375rem;color:var(--p12-muted)">Up to {{ max_kb }} KB · schema version {{ schema_version }}</span></span></label>
+      {% for e in upload_errors %}<p class="p12-error" role="alert" style="margin:0;color:var(--p12-stop);font-weight:700">{{ e }}</p>{% endfor %}
+      <ul style="margin:0;padding-left:20px;display:grid;gap:6px;color:var(--p12-ink-2)"><li>Only future sessions you haven't started can change.</li><li>Past sessions and results are never touched.</li><li>Unknown exercises, back-to-back strength days and oversized files are rejected.</li></ul>
+      <a href="{{ schema_url }}" style="font-weight:700">Schema and example file</a>
+      <button class="p12-btn">Upload and preview</button>
+      {% if recent_imports %}<div><h3 class="p12-legend" style="margin:8px 0 6px">Recent imports</h3>
+        {% for r in recent_imports %}<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span style="flex:1"><strong>Plan v{{ r.version }}</strong> · {{ r.date|date:"j M" }} · from {{ r.filename }}</span><span class="p12-tag p12-tag--{% if r.status == 'applied' %}completed{% else %}skipped{% endif %}">{{ r.get_status_display }}</span>{% if r.rollback_url %}<a href="{{ r.rollback_url }}" style="font-weight:700">Roll back</a>{% endif %}</div>{% endfor %}</div>{% endif %}
+    </form>
+    <section class="p12-panel" style="padding:24px;gap:12px">
+      <h2 style="margin:0;font-size:1.5rem">Sleep and heart rate</h2>
+      <p class="p12-lede" style="margin:0">Optional: connect the Android companion to copy sleep and resting heart rate from Health Connect. Disconnect or delete it at any time.</p>
+      <a class="p12-btn" href="{% url 'health:overview' %}">Manage</a>
+    </section>
+  </div>
+</main>
+{% endblock %}

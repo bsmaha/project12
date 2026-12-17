@@ -1,0 +1,8 @@
+{% extends "project12/account/_layout.html" %}
+{% block title %}Check your email · Project12{% endblock %}
+{% block account %}
+<h1 class="p12-h1">Check your email</h1>
+<p class="p12-lede">We sent a link to {{ user.email }}. Open it on this phone to confirm your address and set up your plan. Check spam too.</p>
+<form method="post" action="{% url 'verify_resend' %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Send a new link</button></form>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="p12-btn p12-btn--text">Sign out</button></form>
+{% endblock %}

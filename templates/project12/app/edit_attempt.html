@@ -1,0 +1,19 @@
+{% extends "project12/base.html" %}{% load static %}
+{% block title %}Fix numbers · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'workouts:recap' attempt.session_id as u %}{% include "project12/includes/_back.html" with href=u label="Recap" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{{ attempt.exercise.name }}</h1>
+    <p class="p12-lede">Correct a number you logged. Targets don't change.</p>
+    {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    {% for s in sets %}
+      <h2 class="p12-legend">Set {{ s.number }} · target {{ s.target }}{% if attempt.unit == "seconds" %} s{% endif %}</h2>
+      {% include "project12/includes/_stepper.html" with name=s.field value=s.actual label=attempt.unit %}
+    {% empty %}<p class="p12-lede">No logged sets to correct.</p>{% endfor %}
+  </main>
+  {% if sets %}<div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Save</button></div>{% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}
