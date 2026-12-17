@@ -52,7 +52,7 @@ Each template starts with a `{% comment %}` that lists its exact context. `desig
 |---|---|---|---|
 | Flag on, no key | `off` | – | Offers set-up or Not now |
 | Key set, consent never given or scope changed | `consent` | – | Nothing sent |
-| < 2 logged sessions in 14 days | `no_data` | `sessions_needed`, `sessions_logged` | Checked before any call |
+| < 2 logged sessions in 14 days, weekly review only | `no_data` | `sessions_needed`, `sessions_logged` | Checked before any call. Questions are never blocked: a new member can ask before the first workout (home uses `review_ready=False`) |
 | Request in flight | `loading` | `pending={pk, kind}` | Page refreshes every 3 s; Cancel → `coach:cancel` |
 | 401 / invalid key | `key_rejected` | – | Says nothing was sent only when that's true |
 | Provider 429 quota / billing | `provider_quota` | `daily_left`, `daily_max`, `retry_url` | |
@@ -99,7 +99,10 @@ Every state shows the line "Your training isn't affected…". Logging never wait
 ## Owner decisions (16 Dec)
 
 - **No Project12 daily cap on BYOK.** It's the member's key and bill. The key page has an optional "Daily limit" the member sets; blank means no limit. Keep only invisible technical protection: one request in flight per user, the deadline, and no duplicate retries. Those don't show as a quota.
-- **Connector address: Claudia C.** Pick the MCP endpoint when the domain and deploy are set, and pass it as `connector_url` from settings. The canvas shows an example address.
+- **Connector address: Claudia C.** The domain is `project12.hashcp.com`. Claudia C picks the MCP path and passes `connector_url` from settings; the designs show `https://project12.hashcp.com/mcp`.
+- **New members can ask questions before their first workout.** Only the weekly review waits for data.
+- **Recovery works without AI.** It needs a connected phone, not a coach key; only its "Ask the coach to compare" row depends on the coach.
+- **Claudia C integrates these templates rather than rebuilding them.** This PR stays separate until #4 is merged. No deployment.
 - **Buy Me a Coffee: Claudia C.** It's already `P12_SUPPORT_URL` → `support_url` in the RC; the card stays hidden until it's set.
 - Example prompts are copied verbatim from the issues.
 

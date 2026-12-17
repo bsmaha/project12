@@ -2,7 +2,7 @@
 One coach state, used on coach:home (before asking) and coach:answer (after a failed or pending request).
   state: off | consent | no_data | loading | key_rejected | provider_quota | daily_limit | provider_down | timeout | cancelled | unavailable
   pending: the pending request (loading only) -> Cancel posts to coach:cancel
-  sessions_needed, sessions_logged (no_data) · daily_limit (daily_limit: the limit the user set on the key page) · retry_url (POST target for Try again)
+  sessions_needed, sessions_logged (no_data: weekly review only; questions are never blocked by missing data) · daily_limit (daily_limit: the limit the user set on the key page) · retry_url (POST target for Try again)
 Copy is final unless noted; never says "error" alone and never blames the user.
 {% endcomment %}
 <div class="p12-ai-head"><div class="p12-ai-title"><h1 class="p12-h1">Coach</h1>
@@ -25,10 +25,11 @@ Copy is final unless noted; never says "error" alone and never blames the user.
   <a class="p12-btn p12-btn--primary" href="{% url 'ai:consent' %}">Choose what to share</a>
   <a class="p12-btn" href="{% url 'today' %}">Not now</a>
 {% elif state == "no_data" %}
-  <h2 style="font-size:1.5rem">Not enough training yet</h2>
-  <p>A weekly review needs at least {{ sessions_needed }} logged sessions in the last 14 days. You have {{ sessions_logged }} so far.</p>
-  <p class="p12-ai-meta">Partial sessions count. Nothing was sent to OpenAI.</p>
-  <a class="p12-btn p12-btn--primary" href="{% url 'today' %}">Go to Today</a>
+  <h2 style="font-size:1.5rem">Not enough training for a weekly review</h2>
+  <p>A weekly review needs at least {{ sessions_needed }} logged sessions in the last 14 days. You have {{ sessions_logged }} so far. Partial sessions count.</p>
+  <p class="p12-ai-meta">Nothing was sent to OpenAI. You can still ask a question.</p>
+  <a class="p12-btn p12-btn--primary" href="{% url 'coach:home' %}">Ask a question</a>
+  <a class="p12-btn" href="{% url 'today' %}">Go to Today</a>
 {% elif state == "loading" %}
   <div class="p12-progress" aria-hidden="true"></div>
   <h2 style="font-size:1.5rem">{% if pending.kind == "question" %}Thinking about your question{% else %}Reviewing your week{% endif %}</h2>

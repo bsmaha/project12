@@ -4,11 +4,15 @@ Coach home. Reached only from optional links (Today, Progress, Profile → AI co
 Context:
   state: None when ready, else one of the coach_state keys (see state.html) -> that screen is shown instead of the forms
   week: {date_from, date_to, done, planned, partial}
+  review_ready (bool): enough logged sessions for a weekly review (2 in 14 days). Questions never need data:
+                       a new member can ask before their first workout; the summary then says so.
+  sessions_needed, sessions_logged: shown when not review_ready
   examples: [str]                      fixed example questions (#5)
   used: see _data_used.html
   saved: [{pk, title, kind_label, saved_at, provider_label}]
   back_url, back_label                 where the user came from (default Progress)
-Forms: POST coach:review (weekly), POST coach:ask (question, max 500 chars). Both redirect to coach:answer.
+Forms: POST coach:review (weekly, only when review_ready), POST coach:ask (question, max 500 chars, always allowed).
+Both redirect to coach:answer.
 {% endcomment %}
 {% block title %}Coach · Project12{% endblock %}
 {% block back %}{% url 'progress' as pu %}{% include "project12/includes/_back.html" with href=back_url|default:pu label=back_label|default:"Progress" %}{% endblock %}
@@ -22,9 +26,14 @@ Forms: POST coach:review (weekly), POST coach:ask (question, max 500 chars). Bot
 <section class="p12-panel" aria-labelledby="p12-wk">
   <p class="p12-eyebrow" style="font-size:.875rem">This week · {{ week.date_from|date:"D j" }} – {{ week.date_to|date:"D j M" }}</p>
   <h2 id="p12-wk">Weekly review</h2>
+  {% if review_ready %}
   <p>{{ week.done }} of {{ week.planned }} sessions logged{% if week.partial %}, {{ week.partial }} of them partial{% endif %}. Get a short recap: what went well, what's missing, and anything to adjust.</p>
   <form method="post" action="{% url 'coach:review' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Review my week</button></form>
   <p class="p12-ai-meta">One request, billed by OpenAI to your API account.</p>
+  {% else %}
+  <p>Available after {{ sessions_needed }} logged sessions. You have {{ sessions_logged }} so far; partial sessions count.</p>
+  <p class="p12-ai-meta">You can ask a question below any time, even before your first workout.</p>
+  {% endif %}
 </section>
 
 <form class="p12-panel" method="post" action="{% url 'coach:ask' %}" aria-labelledby="p12-ask">{% csrf_token %}

@@ -161,7 +161,7 @@ ANSWER = {"pk": 7, "kind": "weekly", "title": "A steady week, with one short Wed
 def contexts():
     """{template_name[#variant]: context} for every AI template and state."""
     rc = recovery_charts(D0, SLEEP, RHR, TRAIN)
-    home = dict(state=None, week={"date_from": D0 + dt.timedelta(days=7), "date_to": D0 + dt.timedelta(days=13),
+    home = dict(state=None, review_ready=True, week={"date_from": D0 + dt.timedelta(days=7), "date_to": D0 + dt.timedelta(days=13),
                                   "done": 3, "planned": 3, "partial": 1},
                 examples=EXAMPLES, used=USED,
                 saved=[{"pk": 3, "title": "Week of 29 Mar", "kind_label": "Weekly review", "saved_at": NOW - dt.timedelta(days=7), "provider_label": "OpenAI"},
@@ -194,8 +194,8 @@ def contexts():
         "project12/app/settings/ai/external.html": dict(apps=[{"pk": 1, "name": "ChatGPT", "connected_at": NOW - dt.timedelta(days=13),
                                                               "last_used_at": NOW - dt.timedelta(days=2), "can_draft": True, "can_health": False}],
                                                         drafts=[{"pk": 41, "title": "Move Wed 14 Apr to Thu 15 Apr", "source_label": "ChatGPT", "created_at": NOW - dt.timedelta(days=2)}],
-                                                        connector_url="https://project12.example/mcp", examples=MCP_EXAMPLES),
-        "project12/app/settings/ai/external.html#none": dict(apps=[], drafts=[], connector_url="https://project12.example/mcp", examples=MCP_EXAMPLES),
+                                                        connector_url="https://project12.hashcp.com/mcp", examples=MCP_EXAMPLES),
+        "project12/app/settings/ai/external.html#none": dict(apps=[], drafts=[], connector_url="https://project12.hashcp.com/mcp", examples=MCP_EXAMPLES),
         "project12/app/health/insights.html": dict(connected=True, range_label="Mon 29 Mar – Sun 11 Apr",
                                                    sources={"sleep": "Zepp", "resting_hr": "Zepp"}, last_sync_at=NOW - dt.timedelta(hours=7),
                                                    coach_url="/app/coach/?q=compare", **rc),
@@ -215,6 +215,9 @@ def contexts():
     for s, extra in states.items():
         c[f"project12/app/coach/state.html#{s}"] = dict(state=s, **extra)
     c["project12/app/coach/home.html#off"] = dict(state="off")
+    c["project12/app/coach/home.html#new-member"] = dict(home, review_ready=False, sessions_needed=2, sessions_logged=0,
+                                                         week=dict(home["week"], done=0, partial=0), saved=[],
+                                                         used=dict(USED, sessions=0, tests=0, plan_label="Stage 1 · v1"))
     c["project12/app/settings/ai/key.html#connected-limit"] = dict(c["project12/app/settings/ai/key.html#connected"])
     c["project12/app/settings/ai/key.html#connected-limit"]["key"] = dict(c["project12/app/settings/ai/key.html#connected"]["key"], daily_limit=10)
     return c
