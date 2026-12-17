@@ -1,6 +1,9 @@
 {% extends "project12/app/coach/_layout.html" %}
 {% comment %}
 Recovery: sleep, resting heart rate and training on one 14-day axis (Phase 2 view, reused by the coach).
+Available whenever a phone is connected, with or without AI. Sharing it with any AI is a separate consent.
+Training measure: share of prescribed sets done at target (each set against its own reps or seconds target);
+sets logged below target stack hatched. Rest = no mark, missed/skipped = "×", logged with nothing = "0", test = "Test".
 Three small charts, each with its own scale (never a dual axis). Geometry is computed in the view; the table holds
 the same rows and is always in the page (charts are aria-hidden=false with a summary label; the table is the source).
 Reads the same single-source-per-kind nights as health:overview. Missing = "–", never 0. No correlation claims.
@@ -9,9 +12,9 @@ Context:
   range_label                  "Mon 29 Mar – Sun 11 Apr"
   sources: {sleep, resting_hr} source app labels or None
   last_sync_at
-  charts: [{title, unit, height, aria, grid:[{y, ty, v}], bars:[{x, y, h, partial}], line:[points str per gap-free run],
+  charts: [{title, unit, height, aria, grid:[{y, ty, v}], bars:[{x, y, h, partial}] (training bars stack), line:[points str per gap-free run],
             dots:[{x, y}], marks:[{x, y, text}]}]                         sleep, resting HR, training
-  days: [{x, label, sleep_text, hr_text, training_text}]               14 rows, x for hover columns
+  days: [{x, label, short_label ('Mon 29'), sleep_text, hr_text, training_text}]               14 rows, x for hover columns
   xlabels: [{x, text, anchor}]
   coach_url: coach:home with a prefilled question, or None when the coach isn't set up
 {% endcomment %}
@@ -42,11 +45,12 @@ Context:
   {% endfor %}
   <svg viewBox="0 0 340 22" aria-hidden="true">{% for x in xlabels %}<text x="{{ x.x }}" y="15" text-anchor="{{ x.anchor }}" font-size="12" fill="var(--p12-muted)">{{ x.text }}</text>{% endfor %}</svg>
 </section>
-<div class="p12-legend-row"><span><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#fff" stroke="var(--p12-blue)" stroke-width="2"/><path d="M2 12L12 2M2 7L7 2M7 12L12 7" stroke="var(--p12-blue)" stroke-width="1.5"/></svg>Partial session</span><span><b class="p12-mono" style="color:var(--p12-muted)">–</b>Nothing recorded (not zero)</span></div>
+<div class="p12-legend-row"><span><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#fff" stroke="var(--p12-blue)" stroke-width="2"/><path d="M2 12L12 2M2 7L7 2M7 12L12 7" stroke="var(--p12-blue)" stroke-width="1.5"/></svg>Sets below target</span><span><b class="p12-mono" style="color:var(--p12-muted)">–</b>Nothing recorded (not zero)</span><span><b style="color:var(--p12-muted)">×</b>Missed or skipped</span></div>
+<p class="p12-ai-meta" style="margin:0">Training shows the share of planned sets done at target; hatched sets were logged below target. Reps and timed holds each count against their own target.</p>
 
-<details class="p12-panel"><summary style="min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--p12-blue);cursor:pointer"><span class="p12-showhide"></span>&nbsp;as a table</summary>
-  <table class="p12-table"><thead><tr><th scope="col">Day</th><th scope="col">Sleep</th><th scope="col">Rest. HR</th><th scope="col">Training</th></tr></thead>
-  <tbody>{% for d in days %}<tr><td>{{ d.label }}</td><td>{{ d.sleep_text }}</td><td>{{ d.hr_text }}</td><td style="font-variant-numeric:normal">{{ d.training_text }}</td></tr>{% endfor %}</tbody></table>
+<details class="p12-panel"><summary style="min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--p12-blue);cursor:pointer"><span class="p12-showhide"></span>&nbsp;table</summary>
+  <table class="p12-table"><thead><tr><th scope="col">Day</th><th scope="col">Sleep</th><th scope="col">HR</th><th scope="col">Training</th></tr></thead>
+  <tbody>{% for d in days %}<tr><td style="white-space:nowrap">{{ d.short_label }}</td><td style="white-space:nowrap">{{ d.sleep_text }}</td><td>{{ d.hr_text }}</td><td style="font-variant-numeric:normal">{{ d.training_text }}</td></tr>{% endfor %}</tbody></table>
 </details>
 
 <section class="p12-panel" style="gap:6px"><h2 style="font-size:1.0625rem">Where this comes from</h2>

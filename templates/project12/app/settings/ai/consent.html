@@ -16,7 +16,7 @@ Form: POST ai:consent with training/notes/health = "on"; records who/when/what v
   <header class="p12-topbar">{% url 'ai:home' as u %}{% include "project12/includes/_back.html" with href=u label="AI connections" %}</header>
   <main class="p12-screen__body">
   <div class="p12-ai-head"><h1 class="p12-h1">What AI can see</h1>
-    <p class="p12-lede">The coach sends a short summary to OpenAI only when you tap Review or Ask. Connected AI apps read the same summary. Choose what it includes; you can change this any time.</p></div>
+    <p class="p12-lede">The coach sends your question and a short summary to OpenAI only when you tap Review or Ask. Connected AI apps read the same summary. Choose what it includes; you can change this any time.</p></div>
 
   <section class="p12-panel">
     <div class="p12-switchrow"><span><h2>Training summary</h2><small>Needed for AI to work</small></span>
@@ -39,7 +39,7 @@ Form: POST ai:consent with training/notes/health = "on"; records who/when/what v
 
   <section class="p12-panel"><h2>Never sent</h2><p>Your name, email, account ID, password, your API key, and anyone else's data.</p></section>
   <section class="p12-panel"><h2>At OpenAI and other AI apps</h2>
-    <p>They handle what they receive under their own terms and may keep it for a limited time. Deleting a review in Project12, or disconnecting an app, doesn't delete it there.</p>
+    <p>Each request sends your question, if you asked one, together with the summary you chose above. The provider processes it under its own terms and may keep it for a limited time. Deleting a review in Project12, or disconnecting an app, doesn't delete it there.</p>
     <a href="{{ provider_privacy_url }}" rel="noopener" style="min-height:48px;display:flex;align-items:center;font-weight:700">OpenAI's data controls</a>
   </section>
   </main>

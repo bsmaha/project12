@@ -3,6 +3,8 @@ Optional AI / recovery entry points. Renders nothing unless the view passes link
   links: [{label, note, url}]   built only for features the user has set up (coach key connected, phone connected).
   compact: True -> one centred text link (Today, under "Can't train today"); otherwise Profile-style rows (Progress).
 Never include this on workout, hold, swap or recap screens.
+Global AI flag off: pass no coach links anywhere (Recovery may still be passed when health is enabled), and hide the
+Profile "AI connections" row. Flag on but the member's AI off: no links here; the quiet Profile row stays.
 {% endcomment %}
 {% if links %}{% if compact %}{% with l=links.0 %}
 <a class="p12-btn p12-btn--text" href="{{ l.url }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{ l.label }}</a>

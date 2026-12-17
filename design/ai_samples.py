@@ -21,11 +21,18 @@ def _hm(h):
 
 
 def _training_text(t):
+    """t: None (rest day), "test", or {"status": "missed"|"skipped"|"logged", "prescribed", "at_target", "short"}."""
     if t is None:
         return "Rest day"
     if t == "test":
-        return "Test"
-    return "Full" if t >= 100 else f"Partial · {t}%"
+        return "Check-in test"
+    if t["status"] in ("missed", "skipped"):
+        return "Missed, not logged" if t["status"] == "missed" else "Skipped"
+    n, a, b = t["prescribed"], t["at_target"], t["short"]
+    if a == 0 and b == 0:
+        return f"0 of {n} sets"
+    text = f"{a}/{n} at target"
+    return text + (f", {b} short" if b else "")
 
 
 def recovery_charts(start, sleep_hours, resting_hr, training):
@@ -43,12 +50,14 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
     def missing(vals, y):
         return [{"x": round(X[i], 1), "y": y, "text": "–"} for i, v in enumerate(vals) if v is None]
 
-    def sy(h):  # sleep 0–9 h
-        return 88 - h / 9 * 80
+    top = max(9, -(-max([h for h in sleep_hours if h is not None] or [9]) // 1))  # autoscale, never overflow
+
+    def sy(h):  # sleep 0..top hours
+        return 88 - h / top * 80
 
     sleep = {"title": "Sleep", "unit": "hours", "height": 96,
              "aria": f"Sleep per night. {sum(v is None for v in sleep_hours)} nights not recorded. Values in the table.",
-             "grid": [{"y": round(sy(v), 1), "ty": round(sy(v) + 4, 1), "v": v} for v in (0, 4, 8)],
+             "grid": [{"y": round(sy(v), 1), "ty": round(sy(v) + 4, 1), "v": v} for v in (0, 4, 8) if v <= top],
              "bars": [{"x": round(X[i] - 6, 1), "y": round(sy(h), 1), "h": round(88 - sy(h), 1), "partial": False}
                       for i, h in enumerate(sleep_hours) if h is not None],
              "line": [], "dots": [], "marks": missing(sleep_hours, 84)}
@@ -76,21 +85,40 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
           "dots": [{"x": round(X[i], 1), "y": round(hy(b), 1)} for i, b in enumerate(resting_hr) if b is not None],
           "marks": missing(resting_hr, 80)}
 
+    # Training: share of prescribed sets, unit-free, so reps and timed holds are never added together.
+    # Each set is judged against its own target (reps or seconds). Solid = sets at target, hatched = logged
+    # below target, stacked; by construction the bar never exceeds 100%. Rest days: no mark. Missed or
+    # skipped: "×". Logged with 0 sets: a "0" on the baseline. Check-in test: "Test".
     def ty(p):
-        return 76 - p / 100 * 66
+        return 76 - p * 66
 
-    tr = {"title": "Training", "unit": "% of target reps", "height": 84,
-          "aria": "Training: share of target reps done on each training day. Rest days are blank.",
-          "grid": [{"y": round(ty(v), 1), "ty": round(ty(v) + 4, 1), "v": v} for v in (0, 100)],
-          "bars": [{"x": round(X[i] - 6, 1), "y": round(ty(p), 1), "h": round(76 - ty(p), 1), "partial": p < 100}
-                   for i, p in enumerate(training) if isinstance(p, int)],
-          "line": [], "dots": [],
-          "marks": [{"x": round(X[i], 1), "y": 72, "text": "Test"} for i, p in enumerate(training) if p == "test"]}
+    bars, marks = [], []
+    for i, t in enumerate(training):
+        if t is None:
+            continue
+        if t == "test":
+            marks.append({"x": round(X[i], 1), "y": 72, "text": "Test"})
+        elif t["status"] in ("missed", "skipped"):
+            marks.append({"x": round(X[i], 1), "y": 72, "text": "×"})
+        else:
+            pres = max(t["prescribed"], 1)
+            full, short = t["at_target"] / pres, t["short"] / pres
+            if full == 0 and short == 0:
+                marks.append({"x": round(X[i], 1), "y": 72, "text": "0"})
+            if full:
+                bars.append({"x": round(X[i] - 6, 1), "y": round(ty(full), 1), "h": round(76 - ty(full), 1), "partial": False})
+            if short:
+                bars.append({"x": round(X[i] - 6, 1), "y": round(ty(full + short), 1), "h": round(ty(full) - ty(full + short) - 1.5, 1), "partial": True})
+    tr = {"title": "Training", "unit": "% of planned sets at target", "height": 84,
+          "aria": "Training: share of prescribed sets done at target, with sets logged below target shown hatched. "
+                  "Rest days are blank, missed days marked with a cross.",
+          "grid": [{"y": round(ty(v), 1), "ty": round(ty(v) + 4, 1), "v": int(v * 100)} for v in (0, 1)],
+          "bars": bars, "line": [], "dots": [], "marks": marks}
 
     days = []
     for i in range(n):
         d = start + dt.timedelta(days=i)
-        days.append({"x": round(X[i] - 11, 1), "label": f"{W[d.weekday()]} {d.day} {d:%b}",
+        days.append({"x": round(X[i] - 11, 1), "label": f"{W[d.weekday()]} {d.day} {d:%b}", "short_label": f"{W[d.weekday()]} {d.day}",
                      "sleep_text": _hm(sleep_hours[i]),
                      "hr_text": "–" if resting_hr[i] is None else str(resting_hr[i]),
                      "training_text": _training_text(training[i])})
@@ -102,7 +130,12 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
 
 SLEEP = [7.2, 6.5, None, 7.8, 6.1, 7.0, 7.4, 6.8, None, None, 7.1, 6.4, 7.6, 7.0]
 RHR = [58, 60, None, 57, 61, 59, 58, 60, None, None, 59, 62, 58, 57]
-TRAIN = [100, None, 100, None, 100, "test", None, 100, None, 67, None, 100, None, None]
+def _s(n, a, b=0, status="logged"):
+    return {"status": status, "prescribed": n, "at_target": a, "short": b}
+
+
+TRAIN = [_s(8, 8), None, _s(8, 8), None, _s(8, 7, 1), "test", None,
+         _s(8, 8), None, _s(8, 4, 2), _s(8, 0, 0, "missed"), _s(8, 8), None, None]
 
 
 # ---- shared bits -----------------------------------------------------------------------------------------------
@@ -173,6 +206,10 @@ def contexts():
         "project12/app/coach/answer.html#saved-question": dict(answer=dict(ANSWER, kind="question", saved=True,
                                                                title="Focus on slower negatives", question="What should I focus on next week?",
                                                                safety_note="You mentioned your shoulder."), used=USED, proposal=None),
+        "project12/app/coach/answer.html#new-member-question": dict(answer=dict(ANSWER, kind="question", limited_data=True, evidence=[], went_well=[], cant_tell=["How your training is going: nothing is logged yet."],
+                                                                    title="What your first week asks of you", question="How do I read today's plan?",
+                                                                    suggestions=["Today has 4 exercises, about 15 minutes. Each one shows its sets and target, and a demo video."]),
+                                                       used=dict(USED, sessions=0, tests=0), proposal=None),
         "project12/app/coach/proposal.html": dict(proposal=proposal()),
         "project12/app/coach/proposal.html#mcp": dict(proposal=proposal(source="mcp")),
         "project12/app/coach/proposal.html#stale": dict(proposal=proposal("stale")),
@@ -209,7 +246,7 @@ def contexts():
     }
     states = {"off": {}, "consent": {}, "no_data": dict(sessions_needed=2, sessions_logged=1),
               "loading": dict(pending={"pk": 9, "kind": "weekly"}),
-              "key_rejected": {}, "provider_quota": dict(retry_url="/app/coach/review/"),
+              "key_rejected": {}, "key_rejected_local": dict(nothing_sent=True), "provider_quota": dict(retry_url="/app/coach/review/"),
               "daily_limit": dict(daily_limit=10), "provider_down": dict(retry_url="/app/coach/review/"),
               "timeout": dict(retry_url="/app/coach/review/"), "cancelled": {}, "unavailable": {}}
     for s, extra in states.items():

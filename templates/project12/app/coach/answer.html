@@ -8,10 +8,12 @@ Context:
            evidence: [{when, text, url, link_label}],   built server-side from records the model cited by id
            went_well: [str], cant_tell: [str], suggestions: [str],
            safety_note: str|None (shown when the model flagged pain/injury; fixed copy from Project12, not the model)
-           saved (bool)}
+           saved (bool), limited_data (bool: fewer than 2 logged sessions in the window; set by Project12, not the model)}
+Unsaved answers are temporary: they expire when the user leaves or after a short time, and cancelling, removing the
+key, revoking consent or deleting the account makes any pending or unsaved answer unreachable (404).
   proposal: {pk, title, summary} | None   a validated draft (see proposal.html); invalid drafts are never linked
   used: see _data_used.html
-Forms: POST coach:save / coach:discard. Unsaved answers expire when the user leaves (view decides how long).
+Forms: POST coach:save / coach:discard.
 {% endcomment %}
 {% block title %}{{ answer.title }} · Coach · Project12{% endblock %}
 {% block back %}{% url 'coach:home' as u %}{% include "project12/includes/_back.html" with href=u label="Coach" %}{% endblock %}
@@ -22,6 +24,7 @@ Forms: POST coach:save / coach:discard. Unsaved answers expire when the user lea
   {% if answer.question %}<p class="p12-lede">“{{ answer.question }}”</p>{% endif %}
   <p class="p12-ai-meta">{{ answer.created_at|date:"D j M, H:i" }} · {{ answer.provider_label }} · from your training summary</p>
 </div>
+{% if answer.limited_data %}<p class="p12-note"><strong>Based on your plan and settings only.</strong> You haven't logged enough training yet, so this answers your question but isn't an assessment of how you're doing.</p>{% endif %}
 
 {% if answer.evidence %}<section class="p12-panel" aria-labelledby="p12-ev"><h2 id="p12-ev">What your log shows</h2>
   <ul class="p12-kv">{% for e in answer.evidence %}<li><span><strong>{{ e.when }}</strong> · {{ e.text }}</span>{% if e.url %}<a href="{{ e.url }}" style="min-height:44px;display:inline-flex;align-items:center;font-size:1rem">{{ e.link_label|default:"Session" }}</a>{% endif %}</li>{% endfor %}</ul>
@@ -53,7 +56,7 @@ Forms: POST coach:save / coach:discard. Unsaved answers expire when the user lea
   {% else %}
   <form method="post" action="{% url 'coach:save' answer.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Save this review</button></form>
   <form method="post" action="{% url 'coach:discard' answer.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Don't save</button></form>
-  <p class="p12-ai-meta" style="text-align:center">Saved: the answer, date, provider and summary version. Not the request itself.</p>
+  <p class="p12-ai-meta" style="text-align:center">Not saved yet: this answer disappears when you leave. Saving keeps the answer, date, provider and summary version, not the request itself.</p>
   {% endif %}
 </div>
 {% endblock %}

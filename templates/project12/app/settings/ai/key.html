@@ -31,7 +31,7 @@ Forms: POST ai:key (field api_key) -> stores encrypted, runs one test call with 
     <label class="p12-option"><input type="radio" name="provider" value="openai" checked><span class="p12-option__card"><span class="p12-option__title">OpenAI</span><span class="p12-option__note">The only provider for now. Project12 picks the model.</span></span></label>
   </fieldset>
   <label class="p12-field">API key<input type="password" name="api_key" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key"{% if state == "rejected" %} aria-invalid="true"{% endif %}></label>
-  <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit"><span class="p12-help">Most coach requests a day. Leave blank for no limit; it's your key and your bill.</span></label>
+  <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit"><span class="p12-help">Most coach requests a day. It counts requests, not tokens or money. Leave blank for no limit.</span></label>
   <button class="p12-btn p12-btn--primary p12-btn--block">Save and test</button>
   <p class="p12-ai-meta">The test sends one tiny request with no training data.</p>
 </form>
@@ -48,7 +48,7 @@ Forms: POST ai:key (field api_key) -> stores encrypted, runs one test call with 
     <li><span>Coach requests today</span><strong>{% if key.daily_limit %}{{ key.used_today }} of {{ key.daily_limit }}{% else %}{{ key.used_today }}{% endif %}</strong></li>
   </ul>
   <form method="post" action="{% url 'ai:key_limit' %}" style="display:grid;gap:8px">{% csrf_token %}
-    <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit" value="{{ key.daily_limit|default_if_none:'' }}"><span class="p12-help">Most coach requests a day. Leave blank for no limit.</span></label>
+    <label class="p12-field">Daily limit (optional)<input type="number" name="daily_limit" min="1" max="1000" inputmode="numeric" placeholder="No limit" value="{{ key.daily_limit|default_if_none:'' }}"><span class="p12-help">Most coach requests a day. It counts requests, not tokens or money. Leave blank for no limit.</span></label>
     <button class="p12-btn p12-btn--block">Save limit</button>
   </form>
   <form method="post" action="{% url 'ai:key_test' %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Test again</button></form>

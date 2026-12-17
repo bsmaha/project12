@@ -3,6 +3,7 @@ One coach state, used on coach:home (before asking) and coach:answer (after a fa
   state: off | consent | no_data | loading | key_rejected | provider_quota | daily_limit | provider_down | timeout | cancelled | unavailable
   pending: the pending request (loading only) -> Cancel posts to coach:cancel
   sessions_needed, sessions_logged (no_data: weekly review only; questions are never blocked by missing data) · daily_limit (daily_limit: the limit the user set on the key page) · retry_url (POST target for Try again)
+nothing_sent (bool): True only when we know no data left Project12 (local validation, consent refusal); never assumed.
 Copy is final unless noted; never says "error" alone and never blames the user.
 {% endcomment %}
 <div class="p12-ai-head"><div class="p12-ai-title"><h1 class="p12-h1">Coach</h1>
@@ -38,7 +39,7 @@ Copy is final unless noted; never says "error" alone and never blames the user.
   <form method="post" action="{% url 'coach:cancel' pending.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--block">Cancel</button></form>
 {% elif state == "key_rejected" %}
   <h2 style="font-size:1.5rem">OpenAI didn't accept your key</h2>
-  <p>It may have been deleted, changed or restricted at OpenAI. Nothing was sent.</p>
+  <p>It may have been deleted, changed or restricted at OpenAI.{% if nothing_sent %} Nothing was sent.{% else %} OpenAI may have received the request before rejecting it.{% endif %}</p>
   <a class="p12-btn p12-btn--primary" href="{% url 'ai:key' %}">Replace key</a>
   <a class="p12-btn" href="{% url 'coach:home' %}">Back to coach</a>
 {% elif state == "provider_quota" %}

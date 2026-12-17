@@ -104,3 +104,4 @@
 details[open] .p12-showhide::before { content: "Hide"; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
+.p12-table th + th, .p12-table td + td { padding-left: 14px; }
