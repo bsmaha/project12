@@ -2,7 +2,7 @@
 
 A small companion, not a fitness app. It does two things, each only if the member chooses it and allows it in Health Connect:
 
-- **In:** copy chosen health data from Health Connect to the member's Project12 account, shown under *Your data → Health Connect* and *Progress → Recovery*.
+- **In:** copy chosen health data from Health Connect to the member's Project12 account, shown under *Profile → Health Connect* and *Progress → Recovery*.
 - **Out:** add the member's own Project12 workouts to Health Connect, so Samsung Health and other apps they allow can see them.
 
 The website works fully without it. Issue #20 turned the first version (#4, #19: sleep and resting heart rate, read only, manual sync) into this two-way companion.
@@ -26,7 +26,7 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
 - **APK permissions:** the built APK also carries `INTERNET` and three install-time permissions that WorkManager adds for background sync: `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED`. None of these prompts the user. WorkManager's `FOREGROUND_SERVICE` is removed in the manifest because the app runs no foreground work.
 
 ## Choices: two switches per category
-- **On the website:** *Your data → Health Connect → What to exchange* has three groups of checkboxes: copy each category, add Project12 workouts, and which categories an AI may see as daily summaries. The companion shows the same read and write checkboxes and saves them to the website. AI sharing can only be changed on the website.
+- **On the website:** *Profile → Health Connect → What to exchange* has three groups of checkboxes: copy each category, add Project12 workouts, and which categories an AI may see as daily summaries. The companion shows the same read and write checkboxes and saves them to the website. AI sharing can only be changed on the website.
 - **On the phone:** Health Connect's own permission for each category. *Save choices and allow access* asks only for the permissions of the ticked categories.
 - **Both must be on.**
   - Chosen but not allowed: that category is skipped, the others still sync, and the app says which ones are missing.
@@ -72,7 +72,7 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
 - **Not yet handled:** deletion of *read* records in Health Connect (`getChanges`). A record deleted on the phone after it was copied stays on the website until the member deletes the copied data.
 
 ## Where it shows
-- **Your data → Health Connect:**
+- **Profile → Health Connect:**
   - choices, phones, a 14-day table (sleep, resting HR, and a line per day with HRV, steps, weight, heart rate and other workouts);
   - delete copied data.
 - **Progress → Recovery:**
@@ -122,7 +122,7 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
 Use your own data; keep no screenshots of health data in the repo. Nothing here has been run on a phone yet.
 1. **Install** the release APK. It is signed with the Project12 release key, so uninstall the debug test build (0.1.0–0.2.1) first and connect again with a new code (`android/release/README.md`). Note the Android, One UI and Health Connect versions.
 2. **Sources:** in Health Connect → Data and access, note which apps write sleep, resting HR, HRV, weight, steps, heart rate and exercise. Note in particular whether Helio/Zepp writes directly or only through Samsung Health. **Which fields Helio/Zepp exposes is not confirmed until this step.**
-3. **Choices:** on the website, *Your data → Health Connect → What to exchange*, tick everything you want, including *My Project12 workouts*, and Save. In the app, check that the same boxes are ticked. Tap *Save choices and allow access* and allow only some of them.
+3. **Choices:** on the website, *Profile → Health Connect → What to exchange*, tick everything you want, including *My Project12 workouts*, and Save. In the app, check that the same boxes are ticked. Tap *Save choices and allow access* and allow only some of them.
 4. **Sync now.** The app should name the categories still not allowed. On the website, compare the 14-day table and *Recovery* charts with Health Connect: dates, units (kg, ms, bpm, steps), sources, and "–" (not 0) where there's nothing.
 5. **Duplicates:** if both Zepp and Samsung Health report the same night, run or step count, the website must show it once. Check one day's step total against Samsung Health.
 6. **Workouts out:** do or log a short Project12 workout, then Sync.

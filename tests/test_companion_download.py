@@ -61,3 +61,15 @@ def test_download_needs_a_signed_in_member(downloads):
     publish(downloads)
     r = Client().get(reverse("health:download_companion"))
     assert r.status_code == 302 and "login" in r["Location"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("coach_enabled", [False, True])
+def test_profile_links_to_health_connect(planned_user, client_for, settings, coach_enabled):
+    settings.PROJECT12_COACH_ENABLED = coach_enabled
+    response = client_for(planned_user).get(reverse("profile"))
+    assert response.status_code == 200
+    page = response.content.decode()
+    url = reverse("health:overview")
+    assert f'<a href="{url}"><span style="flex:1;min-width:0"><strong>Health Connect</strong>' in page
+    assert "<strong>Sleep and heart rate</strong>" not in page

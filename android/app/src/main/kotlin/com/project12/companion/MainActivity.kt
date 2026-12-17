@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         fun button(text: String, action: () -> Unit) = Button(this).apply { this.text = text; setOnClickListener { action() } }
         status = TextView(this).apply { textSize = 17f }
         val server = EditText(this).apply { setText(store.serverUrl); hint = "Website address"; inputType = InputType.TYPE_TEXT_VARIATION_URI }
-        val code = EditText(this).apply { hint = "Code from Your data → Health Connect"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
+        val code = EditText(this).apply { hint = "Code from Profile → Health Connect"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
         col.addView(status)
         col.addView(server)
         col.addView(code)

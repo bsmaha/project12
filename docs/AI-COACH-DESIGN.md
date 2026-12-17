@@ -42,7 +42,7 @@ Each template starts with a `{% comment %}` that lists its exact context. `desig
 - `app/plan.html`: a "Suggested by AI" panel above the weeks, from `ai_proposals=[{pk, title, source_label}]` (open, validated proposals only). Rule-based suggestions stay in their own panel.
 - **Profile (view only):** add a group to `settings_groups` between Reminders and Your data, titled "AI and health data (optional)", with two rows:
   - **AI connections:** value "Off", or e.g. "Coach on · 1 app connected", linking to `ai:home`.
-  - **Sleep and heart rate:** value "No phone connected" or "1 phone", linking to `health:overview`.
+  - **Health Connect:** value "No phone connected" or "1 phone", linking to `health:overview`.
 
   Show the group even when everything is off, so the feature can be found.
 
