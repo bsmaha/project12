@@ -42,7 +42,9 @@ def create_checkout(donation, success_url, cancel_url):
             "cancel_url": cancel_url, "line_items": [{"price_data": price, "quantity": 1}],
             "metadata": {"donation_id": donation.pk}}
     try:
-        r = requests.post(API, data=form_body(args), auth=(settings.STRIPE_SECRET_KEY, ""), timeout=20)
+        # One Stripe session per donation row, even if this call is retried after a timeout.
+        r = requests.post(API, data=form_body(args), auth=(settings.STRIPE_SECRET_KEY, ""), timeout=20,
+                          headers={"Idempotency-Key": f"project12-donation-{donation.pk}"})
         body = r.json()
     except (requests.RequestException, ValueError) as e:
         raise StripeError("Payment service unavailable") from e
@@ -66,3 +68,11 @@ def verify_signature(payload: bytes, header: str, secret: str, now=None) -> bool
         return False
     expected = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
     return any(hmac.compare_digest(expected, sig) for sig in parts.get("v1", []))
+
+
+def matches(donation, session):
+    """The Checkout session Stripe reports is the one this donation asked for: same id, amount, currency and mode."""
+    mode = "subscription" if donation.is_recurring else "payment"
+    return (session.get("id") == donation.stripe_session_id and session.get("mode") == mode
+            and session.get("amount_total") == donation.amount * 100
+            and str(session.get("currency", "")).lower() == donation.currency.lower())
