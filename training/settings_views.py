@@ -46,6 +46,8 @@ def profile(request):
         {"title": "Your data", "rows": [{"label": "Export and import", "value": "JSON or CSV, plan revisions", "url": reverse("data:home")},
                                         {"label": "Delete account", "value": "", "url": reverse("delete_account"), "danger": True}]},
     ]
+    from coach.hooks import profile_group
+    groups.insert(3, profile_group(user))  # between Reminders and Your data
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
 
 

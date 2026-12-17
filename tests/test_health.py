@@ -180,3 +180,26 @@ def test_accepts_the_companions_time_format(planned_user):
                 "start": (t - dt.timedelta(hours=8)).astimezone(dt.timezone(dt.timedelta(hours=2))).isoformat(),
                 "end": t.astimezone(dt.timezone(dt.timedelta(hours=2))).isoformat()}
     assert send(token, [sample, sleep_kt]).json()["created"] == 2
+
+
+@pytest.mark.django_db
+def test_recovery_needs_a_phone_not_ai_and_lines_up_14_days(planned_user, client_for, settings):
+    from tests.test_adjust import finish
+    settings.PROJECT12_COACH_ENABLED = False
+    c = client_for(planned_user)
+    assert c.get(reverse("health:insights")).context["connected"] is False
+    assert reverse("health:insights") not in [x["url"] for x in c.get(reverse("progress")).context["ai_links"]]
+    token = paired(planned_user)
+    send(token, [sleep(rid="r1", hours=7), rhr(rid="r2", bpm=52)])
+    from training.models import ScheduledSession
+    s = ScheduledSession.objects.filter(user=planned_user, kind="strength").order_by("date").first()
+    finish(s, days_ago=1, short=True)
+    r = c.get(reverse("health:insights"))
+    assert r.context["connected"] is True and len(r.context["days"]) == 14
+    assert [ch["title"] for ch in r.context["charts"]][:2] and r.context["coach_url"] is None  # no coach: no AI row
+    yesterday = r.context["days"][-2]
+    assert yesterday["sleep_text"] != "–" and yesterday["hr_text"] != "–" and yesterday["training_text"] not in ("", "–")
+    assert reverse("health:insights") in [x["url"] for x in c.get(reverse("progress")).context["ai_links"]]
+    # another member sees only their own empty state
+    other = make_user("b@example.com", onboarded_at=planned_user.profile.onboarded_at)
+    assert client_for(other).get(reverse("health:insights")).context["connected"] is False

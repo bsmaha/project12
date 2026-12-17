@@ -78,10 +78,22 @@ def _item_suggestions(user, versions, meta, today):
             text = (f"{name} at {now} has felt comfortable at the top of its range. Move to the harder version: {new}."
                     if kind == "variant_up" else
                     f"{name} came in under target twice at its easiest numbers. Switch to the easier version: {new}.")
+            direction = "up" if kind == "variant_up" else "down"
             kind = "variant"
         out.append({"key": f"{kind}:{slug}:{sets}x{target}:{evidence}", "kind": kind, "title": name, "text": text,
+                    "direction": direction if kind == "variant" else ("up" if kind == "progress" else "down"),
                     "slug": slug, "sets": sets, "target": target, "change": change, "base": versions[0].number})
     return out, floors
+
+
+# Suggestions an AI (in-site coach #5 or a connected assistant #6) may propose accepting on the member's behalf: only
+# ones that make the plan easier or gentler. A step up, a harder variant or a next stage follows the engine's own
+# evidence and the member's own tap, never an AI's proposal.
+AI_ACCEPTABLE = {"reduce", "restart", "stage_down", "frequency", "maintain"}
+
+
+def ai_may_accept(s):
+    return s["kind"] in AI_ACCEPTABLE or (s["kind"] == "variant" and s.get("direction") == "down")
 
 
 def suggestions(user):

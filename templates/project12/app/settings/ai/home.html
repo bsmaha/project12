@@ -22,12 +22,12 @@ Forms: POST ai:off (turn off everything: delete key, revoke every grant, consent
   {% else %}<a class="p12-btn" href="{% url 'ai:key' %}">Set up with your key</a>{% endif %}
 </section>
 
-<section class="p12-panel" aria-labelledby="p12-c2">
+{% if mcp_available %}<section class="p12-panel" aria-labelledby="p12-c2">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p12-c2">ChatGPT and other AI apps</h2>{% if apps %}<span class="p12-tag p12-tag--ok">{{ apps|length }} connected</span>{% else %}<span class="p12-tag">Off</span>{% endif %}</div>
   <p class="p12-ai-meta">Talk about your training in an AI app you already use. No API key needed.</p>
   {% for a in apps %}<a class="p12-rowlink" href="{% url 'ai:external' %}"><span><strong>{{ a.name }}</strong><small>Last used {{ a.last_used_at|date:"D j M"|default:"never" }} · {{ a.scopes_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
   {% empty %}<a class="p12-btn" href="{% url 'ai:external' %}">How to connect</a>{% endfor %}
-</section>
+</section>{% endif %}
 
 <section class="p12-panel" aria-labelledby="p12-c3"><h2 id="p12-c3">What AI can see</h2>
   <ul class="p12-kv">

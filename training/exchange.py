@@ -33,6 +33,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Sleep and heart rate", "Records imported by the Android companion, with their source", False),
+    ("coach", "AI Coach", "Saved coach reviews, sharing choices and plan proposals. Never your API key", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
@@ -83,6 +84,20 @@ def build_export(user, parts):
     if "health" in parts:
         from health.services import export_rows
         out["health"] = {"samples": export_rows(user)}
+    if "coach" in parts:
+        from coach.models import CoachAnswer, CoachProposal, ConsentRecord
+        out["coach"] = {
+            "reviews": [{"created_at": r.created_at.isoformat(), "saved_at": r.saved_at.isoformat(), "kind": r.kind,
+                         "question": r.question, "result": r.result, "limited_data": r.limited_data,
+                         "provider": r.provider, "model": r.model, "data_used": r.used}
+                        for r in CoachAnswer.objects.filter(user=user, saved_at__isnull=False)],
+            "consents": [{"at": c.at.isoformat(), "training": c.training, "notes": c.notes, "health": c.health,
+                          "notice_version": c.notice_version, "provider": c.provider}
+                         for c in ConsentRecord.objects.filter(user=user)],
+            "proposals": [{"created_at": x.created_at.isoformat(), "source": x.source, "status": x.status,
+                           "plan_version": x.plan_version, "rationale": x.rationale, "operations": x.operations,
+                           "refused": x.refused} for x in CoachProposal.objects.filter(user=user)],
+        }
     return out
 
 

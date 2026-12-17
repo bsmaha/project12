@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "core",
     "donations",
     "health",
+    "coach",
 ]
 
 MIDDLEWARE = [
@@ -160,6 +161,11 @@ PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
+# Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which
+# lives only in the env file (never in the database or Git): 32 random bytes, base64. See docs/AI-COACH.md.
+PROJECT12_COACH_ENABLED = env_bool("P12_COACH_ENABLED", False)
+COACH_SECRET = env("P12_COACH_SECRET", "")
+COACH_MODEL = env("P12_COACH_MODEL", "gpt-5.4-mini")
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 LOGGING = {
