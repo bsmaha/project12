@@ -13,5 +13,7 @@ Both paths share a bounded, consent-controlled coaching context and the existing
 - Both: optional opt-in, data minimization, revocable access, no automatic medical advice, no AI-driven load increases, no override of pain/illness pauses; user previews and approves validated future changes inside Project12. No automated training writes or public deployment until reviewed. Start with independent PRs after the web and Health Connect RC work; neither blocks Phase 1 launch or personal testing.
 ## Later
 Richer training library, additional providers or supported MCP clients and recovery/workout correlation views based on personal testing; expand only as useful.
+## License
+Project12 original software is licensed under [PolyForm Noncommercial 1.0.0](../LICENSE). Source-available (not OSI-approved open source); the core hosted app is free to use. Commercial exploitation requires separate permission. Preserve third-party licenses and notices; complete the reuse/asset license provenance review before releasing the integrated branches. Public copy: “Free to use. Public source code. Your data is yours.”
 ## Open decisions
-Domain, license, hosting/sender credentials, approved founder story/photos/build video, exercise video URLs and later phase review. Public repo must not contain personal health information. Keep scope lean; no social feed, payments, native UI duplication or AI API in MVP. No delivery date guarantee.
+Hosting/sender credentials, approved founder story/photos/build video, exercise video URLs and later phase review. Public repo must not contain personal health information. Keep scope lean; no social feed, payments, native UI duplication or AI API in MVP. No delivery date guarantee.
