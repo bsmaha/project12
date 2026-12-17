@@ -128,6 +128,7 @@ class LoginView(auth_views.LoginView):
 class PasswordResetView(auth_views.PasswordResetView):
     template_name = "project12/account/password_reset.html"
     email_template_name = "project12/email/password_reset.txt"
+    html_email_template_name = "project12/email/password_reset.html"
     subject_template_name = "project12/email/password_reset_subject.txt"
     success_url = reverse_lazy("password_reset_done")
 
@@ -137,8 +138,9 @@ class PasswordResetView(auth_views.PasswordResetView):
             return redirect(self.success_url)  # same answer either way
         return super().form_valid(form)
 
-    def get_extra_email_context(self):
-        return {"base_url": settings.PUBLIC_BASE_URL}
+    @property
+    def extra_email_context(self):  # Django reads this attribute; it has no get_extra_email_context hook
+        return {"base_url": settings.PUBLIC_BASE_URL, "subject": "Reset your Project12 password", **emails.layout_context()}
 
 
 class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):

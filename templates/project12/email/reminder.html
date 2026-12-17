@@ -1,0 +1,9 @@
+{% extends "project12/email/base.html" %}
+{% block preheader %}{{ title }}, about {{ minutes }} minutes.{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
+<p style="margin:0 0 4px 0;"><strong>{{ title }}</strong> is planned for today, about {{ minutes }} minutes.</p>
+{% include "project12/email/_button.html" with url=link label="Open Today" %}
+<p style="margin:0;color:#4A4F57;">Can't train today? You can postpone or skip from the same screen. No catching up needed.</p>
+{% endblock %}
+{% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

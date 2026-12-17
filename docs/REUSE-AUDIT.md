@@ -32,6 +32,7 @@ here is written fresh.
 | L2 | Email delivery | Resend through django-anymail (row 6) | **Reuse** | Contact messages use the same backend; console backend until configured. |
 | L3 | CSP with no inline script | `core/middleware.SecurityHeadersMiddleware` | **Extend** | Google origins added per response only when the consented tag loads; still no `unsafe-inline` for scripts. |
 | L4 | Analytics behind first-party wrappers | Dogear rule "Sentry + PostHog behind first-party wrappers" | **Adapt (rule)** | One loader `static/project12/js/analytics.js`; page and event names decided here, not by the tag. |
+| L5 | HTML transactional email layout | dogear @258c3c4, `templates/notifications/email/base.html`, `_button.html` | **Adapt (pattern)** | Table layout with inline styles, a hidden preheader, a bulletproof button and a plain-text part for every message. Project12 colours, logo and wording; no Dogear CMS copy region, wordmark or preferences footer. |
 
 ## AI Coach, BYOK (issue #5)
 

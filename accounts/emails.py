@@ -1,7 +1,11 @@
-"""Transactional email. Plain text only: no tracking pixels, no remote images, no health details."""
+"""Transactional email: plain text plus an HTML alternative from one layout (templates/project12/email/base.html).
+No tracking pixels, no webfonts, no health details. The logo is the only remote image."""
+from urllib.parse import urlsplit
+
 from django.conf import settings
 from django.core import signing
-from django.core.mail import EmailMessage, send_mail
+from django.core.mail import EmailMultiAlternatives
+from django.templatetags.static import static
 from django.template.loader import render_to_string
 from django.urls import reverse
 
@@ -40,9 +44,22 @@ def absolute(path):
     return settings.PUBLIC_BASE_URL + path
 
 
+def layout_context():
+    """What the HTML layout needs besides the message itself: absolute links, since email has no base URL."""
+    return {"site_url": absolute("/"), "site_host": urlsplit(settings.PUBLIC_BASE_URL).netloc or settings.PUBLIC_BASE_URL,
+            "logo_url": absolute(static("project12/img/email-mark.png"))}
+
+
+def build(template, user, subject, headers=None, **context):
+    ctx = {"user": user, "subject": subject, **layout_context(), **context}
+    msg = EmailMultiAlternatives(subject, render_to_string(f"project12/email/{template}.txt", ctx),
+                                 settings.DEFAULT_FROM_EMAIL, [user.email], headers=headers)
+    msg.attach_alternative(render_to_string(f"project12/email/{template}.html", ctx), "text/html")
+    return msg
+
+
 def send(template, user, subject, **context):
-    body = render_to_string(f"project12/email/{template}.txt", {"user": user, **context})
-    return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email])
+    return build(template, user, subject, **context).send()
 
 
 def send_verification(user):
@@ -53,7 +70,5 @@ def send_verification(user):
 def send_optional(template, user, subject, **context):
     """Opt-in email (reminders, weekly summary): carries a one-click unsubscribe link and RFC 8058 headers."""
     unsub = absolute(reverse("unsubscribe", args=[unsubscribe_token(user)]))
-    body = render_to_string(f"project12/email/{template}.txt", {"user": user, "unsubscribe_link": unsub, **context})
-    msg = EmailMessage(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email],
-                       headers={"List-Unsubscribe": f"<{unsub}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"})
-    return msg.send()
+    headers = {"List-Unsubscribe": f"<{unsub}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return build(template, user, subject, headers=headers, unsubscribe_link=unsub, **context).send()
