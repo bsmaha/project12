@@ -81,6 +81,7 @@ def test_interrupted_session_resumes_where_it_stopped(new_page):
     page.click("button:has-text('Start workout')")
     url = page.url
     page.click("[data-p12-primary]")
+    page.wait_for_selector(".p12-timer__label:text-matches('rest', 'i')")  # set saved first
     page.reload()  # refresh mid-rest: the server-side timer survives
     assert "rest" in page.inner_text(".p12-timer__label").lower()
     page.context.close()
