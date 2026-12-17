@@ -65,6 +65,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "core.context.project12",
+        "core.launch.context",
     ]},
 }]
 
@@ -168,3 +169,10 @@ LOGGING = {
     },
 }
 SILENCED_SYSTEM_CHECKS = ["security.W004", "security.W021"]  # HSTS raised by env once HTTPS is verified
+
+# Public launch (docs/LAUNCH.md). Analytics stay off unless an ID is set, and then load only on anonymous public pages
+# after the visitor opts in. A Tag Manager container takes precedence; GA4 alone is used only without one.
+P12_GTM_ID = env("P12_GTM_ID", "").strip()
+P12_GA4_ID = env("P12_GA4_ID", "").strip()
+# Where contact-form messages go. Empty: the contact page says the form isn't open yet.
+P12_CONTACT_TO = env("P12_CONTACT_TO", "").strip()

@@ -2,6 +2,7 @@
 {# Public home. No user data. Copy here is draft; founder story needs owner approval before launch. #}
 {% block title %}Project12 · From zero to twelve{% endblock %}
 {% block body_class %}p12-site{% endblock %}
+{% block head %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Project12","url":"{{ canonical_url }}","description":"{{ meta_description }}"}</script>{% endblock %}
 {% block body %}
 {% include "project12/includes/_site_header.html" %}
 
@@ -13,7 +14,7 @@
     <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Rebuild your strength, one day at a time. Short sessions, honest logging, and a pull-up goal you set yourself.</p>
     <ul class="p12-facts"><li>10–20 minutes a session</li><li>Free, open source</li><li>Works with the gear you have</li><li>Rest days built in</li></ul>
     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}">Start training</a>
+      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
       <a href="{% url 'login' %}" style="color:var(--p12-ink);padding:12px 8px">I have an account — Sign in</a>
     </div>
   </div>
@@ -95,7 +96,7 @@ What you get: six features, all live at launch (owner, 16 Dec). Copy approved 16
 
 <section class="p12-cta"><div class="p12-wrap" style="padding-block:72px;display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap">
   <h2 style="margin:0;font-size:2.5rem;line-height:1.1">Your first session is<br>about ten minutes.</h2>
-  <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}">Start training</a>
+  <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
 </div></section>
 </main>
 

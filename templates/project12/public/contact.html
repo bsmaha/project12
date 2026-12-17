@@ -1,0 +1,43 @@
+{% extends "project12/base.html" %}
+{# Contact. closed: no destination configured. form: core.launch.ContactForm. state: None | "sent" | "failed". Messages are emailed, not stored. #}
+{% block title %}Contact · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+{% include "project12/includes/_site_header.html" %}
+<main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:20px;max-width:760px">
+  <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Get in touch</h1>
+  <p class="p12-lede">I'd love to hear from you. If you're using Project12, let me know what's working, what could be better, or what you'd like to see added. If you encounter a technical issue, please tell me about it.</p>
+  <p class="p12-lede" style="padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)">Project12 isn't a medical service. Please direct health-related questions to your doctor or another qualified healthcare professional, and don't include health details in your message.</p>
+  <h2 style="margin:8px 0 0;font-size:1.5rem">Sponsorships and partnerships</h2>
+  <p class="p12-lede" style="margin:0">If you're interested in sponsoring Project12 or exploring a partnership that could help the project grow while keeping it free and accessible, I'd be happy to hear from you. Choose “Sponsorship or partnership” below.</p>
+
+  {% if closed %}<p class="p12-alert" role="status">The contact form isn't open yet. Please check back soon.</p>
+  {% elif state == "sent" %}<p class="p12-alert" role="status" style="font-weight:700">Thanks, your message was sent. I read every one; replies go to the email you gave.</p>
+  {% else %}
+  {% if state == "failed" %}<p class="p12-alert" role="alert">Your message couldn't be sent just now. Nothing was lost: it's still below. Please try again in a few minutes.</p>{% endif %}
+  <form method="post" class="p12-panel" style="padding:24px;gap:14px" novalidate>{% csrf_token %}
+    <label class="p12-field">Your name
+      <input type="text" name="name" autocomplete="name" maxlength="80" value="{{ form.name.value|default:'' }}" required>
+      {% for e in form.name.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Your email
+      <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="200" value="{{ form.email.value|default:'' }}" required>
+      {% for e in form.email.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Topic
+      <select name="topic" required>{% for v, label in form.fields.topic.choices %}<option value="{{ v }}"{% if form.topic.value == v %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% for e in form.topic.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Message
+      <textarea name="message" rows="7" maxlength="4000" required>{{ form.message.value|default:'' }}</textarea>
+      {% for e in form.message.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Organization (optional, for sponsorship)
+      <input type="text" name="organization" autocomplete="organization" maxlength="120" value="{{ form.organization.value|default:'' }}">
+      {% for e in form.organization.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Website (optional)
+      <input type="url" name="website" autocomplete="url" inputmode="url" maxlength="200" value="{{ form.website.value|default:'' }}">
+      {% for e in form.website.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label>Leave this empty <input type="text" name="nickname" tabindex="-1" autocomplete="off"></label></div>
+    <p style="margin:0;font-size:.9375rem;color:var(--p12-muted)">Your message is emailed to me and not kept on this site. Your email is used only to reply; you won't be added to any list.</p>
+    <button class="p12-btn p12-btn--primary">Send</button>
+  </form>{% endif %}
+</main>
+{% include "project12/includes/_site_footer.html" %}
+{% endblock %}
