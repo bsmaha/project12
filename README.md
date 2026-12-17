@@ -12,7 +12,7 @@ From zero to twelve: rebuild strength one day at a time. A free, source-availabl
 - [Data exchange](docs/DATA-EXCHANGE.md)
 - [Health Connect](docs/HEALTH-CONNECT.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Reuse audit](docs/REUSE-AUDIT.md) · [Deploy runbook](deploy/DEPLOY.md)
+- [Reuse audit](docs/REUSE-AUDIT.md) · [Self-hosting](deploy/DEPLOY.md)
 
 ## Run locally
 

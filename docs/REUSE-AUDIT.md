@@ -11,9 +11,9 @@ here is written fresh.
 | 1 | Env-driven settings; refuse to start without a secret outside debug | hashcp @9949c58, account service settings (`hashcp-sync`) | **Adapt (pattern)** | `config/settings.py`: every setting from `P12_*`; no secret → `ImproperlyConfigured`. Proprietary repo, so rewritten. |
 | 2 | Health endpoint, log redaction of token URLs | hashcp @9949c58 | **Adapt (pattern)** | `core/views.health` returns only `{"ok": bool}`; `core/logfilters.RedactSecrets` strips verify/reset tokens. |
 | 3 | Fixed-window rate limiting through the Django cache | hashcp @9949c58 | **Adapt (pattern)** | `core/ratelimit.py`, used on signup, login, reset, resend, donation. DB cache in production (no Redis). |
-| 4 | Service layout on Deddi: user `hashcp`, systemd unit, env file outside the docroot | hashcp @9949c58, `hashcp-sync.service` (docs) | **Adapt** | `deploy/project12.service`, `/home/hashcp/project12.env`. |
-| 5 | Hardened loopback-only systemd unit | wp-bulk-replace @6070bd6, `tools/wpbr-crm/deploy/wpbr-crm.service` | **Adapt** | Same hardening set; dropped `IPAddressDeny` because Project12 must reach Resend and Stripe; `ProtectHome=read-only` because source lives under `/home/hashcp`. |
-| 6 | Transactional email through Resend over HTTPS with django-anymail | dogear @258c3c4, settings + lessons (SMTP 587 hangs on the host) | **Reuse (dependency + config)** | `django-anymail==14.0`, Resend backend when `P12_RESEND_API_KEY` is set, console otherwise. Separate API key for Project12. |
+| 4 | Service layout: dedicated account, systemd unit, env file outside the docroot | hashcp @9949c58, `hashcp-sync.service` (docs) | **Adapt** | `deploy/project12.service`, private environment file. |
+| 5 | Hardened loopback-only systemd unit | wp-bulk-replace @6070bd6, `tools/wpbr-crm/deploy/wpbr-crm.service` | **Adapt** | Same hardening set; dropped `IPAddressDeny` because Project12 must reach Resend and Stripe; `ProtectHome=read-only` for source access under the service account's home. |
+| 6 | Transactional email through Resend over HTTPS with django-anymail | dogear @258c3c4, settings and mail-delivery experience | **Reuse (dependency + config)** | `django-anymail==14.0`, Resend backend when `P12_RESEND_API_KEY` is set, console otherwise. Separate API key for Project12. |
 | 7 | Email verification / password reset flow | dogear @258c3c4, `accounts/adapters.py` (django-allauth) | **New (lighter)** | Dogear's flow depends on django-allauth; for one email/password login that is more dependency than needed. Project12 uses Django's built-in reset views plus a signed, time-limited verification token; reset answers the same whether or not the address exists. |
 | 8 | Idempotent scheduled email (claim a delivery key before sending) | dogear @258c3c4, `notifications/models.py` (`dedupe_key` unique) | **Adapt** | `accounts.EmailDelivery` unique key; `send_reminders` claims before sending, 3 attempts, quiet hours. |
 | 9 | Cron job locking | dogear @258c3c4, `scripts/run_scheduled.sh` | **Adapt (lean)** | One job, one small box: `flock -n` per job in `deploy/crontab.txt` instead of the full slot/alert wrapper. |
@@ -64,7 +64,7 @@ Audited 2026-12-17. Dogear = `bsmaha/dogear` (owner's project; local checkout, r
 
 ## Not reused, and why
 
-- **Dogear nginx config** (`deploy/nginx`): Deddi serves sites through cPanel Apache; a standalone nginx would disturb sibling sites.
+- **Dogear nginx config** (`deploy/nginx`): The chosen hosting approach uses an existing Apache reverse proxy; no second web server is required.
 - **Dogear Wagtail/CMS, PostHog, Sentry wrappers**: not needed for personal testing.
 - **HashCP licensing/sync code**: unrelated domain and proprietary.
 - **Aaron Field Pricing, Hangry**: not accessible in this session; not audited.

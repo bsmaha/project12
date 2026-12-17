@@ -1,2 +1,5 @@
-# Deployment decision — 2026-12-16
-Owner configured project12.hashcp.com on Deddi, Cloudflare A record DNS-only to 199.250.206.205, cPanel document root /home/hashcp/project12, and Let's Encrypt validation/certificate setup per screenshots. Verify live DNS/TLS and enable HTTPS redirect before launch. This supersedes pending domain/hosting decisions in earlier docs. Inspect existing cPanel deployment patterns before choosing WSGI integration; do not assume standalone Nginx. Keep source, .git, secrets, virtualenv, private uploads and backups outside publicly served paths or explicitly inaccessible; preferably restrict document root to a dedicated public directory. Do not disrupt sibling applications. Reuse existing Resend setup only after verifying sender authorization; separate credentials/configuration as appropriate. Owner has not yet deployed application.
+# Deployment architecture
+
+Use a dedicated unprivileged service account and PostgreSQL role, Gunicorn on loopback, and an HTTPS reverse proxy. Keep the checkout, virtual environment, environment file, backups and private downloads outside publicly served paths. Validate the proxy trust boundary and allowed hosts, and verify email sender authorization. Avoid affecting any unrelated application on a shared host.
+
+See the [self-hosting guide](../deploy/DEPLOY.md) for deployment helpers and configuration. The hosted instance's inventory and runbooks are maintained separately by its operators.
