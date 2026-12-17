@@ -22,7 +22,9 @@ if [[ -n "$CHANGED" && $WITH_DB -eq 0 ]]; then
 fi
 if [[ $WITH_DB -eq 1 ]]; then
   [[ -s "$DUMP" ]] || die "rollback: dump $DUMP missing"
-  pg_restore --list "$DUMP" | grep -q ' TABLE public training_scheduledsession ' || die "rollback: $DUMP is not a Project12 dump"
+  # read the whole listing first: `pg_restore | grep -q` under pipefail fails at random (SIGPIPE) once the list is long
+  LISTING="$(pg_restore --list "$DUMP")" || die "rollback: $DUMP can't be read"
+  grep -q ' TABLE public training_scheduledsession ' <<<"$LISTING" || die "rollback: $DUMP is not a Project12 dump"
   verify_db rollback
 fi
 
