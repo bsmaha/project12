@@ -7,7 +7,7 @@ validator and the same preview-and-approve step described here.
 
 **Status: engineering draft. This is not exercise or medical advice.** Stage 1 runs the starter prescriptions Project12
 has always used. Stages 2–5 are written, executable and tested, but they are **draft content awaiting review by a
-qualified exercise professional**. They stay switched off for real members (see [Activation](#activation)).
+qualified exercise professional**. The owner approved enabling them for the closed personal beta; public release of later stages remains pending review (see [Activation](#activation)).
 
 Code: `training/stages.py` (data), `training/engine.py` (rules), `training/adjust.py` (suggestions and approval),
 `training/planner.py` (scheduling). Rules version: `rules.2026-12.v1`, which is stored on every plan version.
@@ -200,11 +200,11 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Content | Status | Live for members |
 |---|---|---|
 | Stage 1 templates and limits | starter (unchanged Phase 1 content) | yes |
-| Stages 2–5 templates, limits, exits | **draft** | no (`P12_ACTIVE_STAGES=1`) |
+| Stages 2–5 templates, limits, exits | **draft** | enabled for the closed owner beta (`P12_ACTIVE_STAGES=1,2,3,4,5`); not reviewed for public release |
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
 | Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
-| Decision rules (sections 3–6) | engineering draft, fully tested | Stage 1 behaviour is live |
+| Decision rules (sections 3–6) | engineering draft, fully tested | all five stages available in the closed owner beta |
 
 ## One rule set for every path
 
@@ -245,7 +245,9 @@ difficulty rating gives no credit toward a step up; a skipped next-day check-in 
 Inactive stages are never entered: onboarding caps the entry stage (and says so), and stage checks report `reviewed`
 as blocked.
 
-To activate a stage:
+For the closed personal beta, the owner approved setting `P12_ACTIVE_STAGES=1,2,3,4,5` while keeping `P12_SIGNUP_OPEN=0`. The default deployment example reflects that decision; the application fallback remains `1`. Activation is not a claim of qualified review, and does not bypass member-specific progression, equipment, recovery or pain gates.
+
+Before public activation of a draft stage:
 1. A qualified reviewer reads that stage's templates, limits, exit and the decision rules, and signs off in a separate
    document (`docs/reviews/stage-N.md`): who reviewed it, the date, what changed, and the rules version.
 2. Change `review` in `training/stages.py` and the exercises' `review_status`, then run the tests.
