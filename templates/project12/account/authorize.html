@@ -1,0 +1,42 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}
+OAuth authorization page for an MCP client (#6): Authorization Code + PKCE. The view has already validated client_id,
+redirect_uri (exact match to the registered client), state, code_challenge and requested scopes; any failure renders
+the error branch and never redirects. Signed-in users only (login redirects back here).
+Context:
+  client: {name, redirect_host}     redirect_host shown so the user can see where they'll be sent
+  scopes: [{name, title, note, required (bool), checked (bool), disabled (bool)}]
+          training.read (required) · plan.draft · health.read (disabled when no phone is connected)
+  hidden: [(name, value)]          OAuth params echoed back (client_id, redirect_uri, state, code_challenge…)
+  error: str|None                  plain message, e.g. "This app isn't recognised." No redirect on error.
+Form: POST with decision=allow|deny and scope=<name> for each chosen scope. CSRF protected.
+{% endcomment %}
+{% block title %}Allow {{ client.name }}? · Project12{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'project12/css/coach.css' %}"><meta name="referrer" content="no-referrer">{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}{% for n, v in hidden %}<input type="hidden" name="{{ n }}" value="{{ v }}">{% endfor %}
+  <div class="p12-authbar">{% include "project12/includes/_brand_mark.html" %}<span style="font-size:1.25rem;font-weight:800">Project12</span><span>Signed in as {{ user.display_name }}</span></div>
+  <main class="p12-screen__body" style="padding-top:20px">
+  {% if error %}
+    <div class="p12-errbox" role="alert"><strong>Can't connect this app</strong><span>{{ error }}</span></div>
+    <a class="p12-btn" href="{% url 'today' %}">Back to Project12</a>
+  {% else %}
+    <div class="p12-ai-head"><h1 class="p12-h1">Allow {{ client.name }} to connect?</h1>
+      <p class="p12-lede">{{ client.name }} is asking for access to your Project12 training. After you choose, you'll go back to <strong>{{ client.redirect_host }}</strong>.</p></div>
+    <section class="p12-panel" style="gap:4px"><h2>{{ client.name }} will be able to</h2>
+      {% for s in scopes %}<div class="p12-switchrow" style="border-top:1px solid var(--p12-line-soft);padding:8px 0"><span><strong>{{ s.title }}</strong><small>{{ s.note }}</small></span>
+        {% if s.required %}<input type="hidden" name="scope" value="{{ s.name }}"><span class="p12-tag">Needed</span>
+        {% else %}<label class="p12-switch"><input type="checkbox" name="scope" value="{{ s.name }}" role="switch" aria-label="{{ s.title }}"{% if s.checked %} checked{% endif %}{% if s.disabled %} disabled{% endif %}><i></i><span class="on">On</span><span class="off">Off</span></label>{% endif %}
+      </div>{% endfor %}
+    </section>
+    <section class="p12-panel"><h2>It can't</h2><p>Change your plan, log workouts, see your email or password, or reach anyone else's account.</p></section>
+    <p class="p12-ai-meta">You can disconnect any time in Profile → AI connections.</p>
+  {% endif %}
+  </main>
+  {% if not error %}<div class="p12-actionbar">
+    <button class="p12-btn p12-btn--primary p12-btn--block" name="decision" value="allow">Allow</button>
+    <button class="p12-btn p12-btn--block" name="decision" value="deny" formnovalidate>Don't allow</button>
+  </div>{% endif %}
+</form>
+{% endblock %}

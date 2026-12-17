@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Project12 companion</string>
+    <string name="rationale">Project12 companion reads two things from Health Connect, and only after you allow it: your sleep sessions (start and end times) and your resting heart rate. It sends them to your own Project12 account so you can see them next to your training. It reads nothing else, writes nothing to Health Connect, and only syncs when you tap Sync. The data is never used to make your training harder, and it is not medical advice. You can disconnect this phone and delete the copied data from Your data → Sleep and heart rate on the website at any time. Full policy: https://project12.hashcp.com/privacy/</string>
+</resources>

@@ -42,6 +42,12 @@ Every status shows its word; colour is secondary.{% endcomment %}
         <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">{% for line in why %}<li>{{ line }}</li>{% endfor %}</ul></details>
     </section>
     {% endif %}
+    {% if ai_proposals %}
+    <section class="p12-panel p12-panel--outline" aria-labelledby="p12-aisugg" style="display:grid;gap:8px">
+      <h2 id="p12-aisugg" style="margin:0;font-size:1.1875rem">Suggested by AI</h2>
+      {% for p in ai_proposals %}<a href="{% url 'coach:proposal' p.pk %}" style="display:flex;align-items:center;gap:12px;min-height:60px;border-top:1px solid var(--p12-line-soft);text-decoration:none;color:inherit"><span style="flex:1;display:grid"><strong>{{ p.title }}</strong><small style="font-size:.9375rem;color:var(--p12-muted)">From {{ p.source_label }} · review before anything changes</small></span><b style="color:var(--p12-blue)">Review</b></a>{% endfor %}
+    </section>
+    {% endif %}
     {% for w in weeks %}
     <section aria-label="{{ w.label }}"><h2 class="p12-eyebrow p12-plan__week" style="font-size:.9375rem;margin:8px 0">{{ w.label }}</h2>
       <ol class="p12-plan">{% for d in w.days %}<li class="p12-plan__day is-{{ d.status }}{% if d.is_today %} is-today{% endif %}">

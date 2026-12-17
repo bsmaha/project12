@@ -1,0 +1,49 @@
+{% extends "project12/app/coach/_layout.html" %}
+{% comment %}
+Profile → AI connections. Hub for both optional paths. Reached from a Profile row ("AI connections").
+Context:
+  coach: {connected (bool), provider_label, key_hint ("…3fA9"), last_success_at}
+  apps: [{pk, name, last_used_at, scopes_label}]          active MCP grants (#6)
+  sharing: {training, notes, health}                       booleans, shared by both paths
+Forms: POST ai:off (turn off everything: delete key, revoke every grant, consent off; saved reviews kept).
+{% endcomment %}
+{% block title %}AI connections · Project12{% endblock %}
+{% block back %}{% url 'profile' as u %}{% include "project12/includes/_back.html" with href=u label="Profile" %}{% endblock %}
+{% block main %}
+<div class="p12-ai-head"><h1 class="p12-h1">AI connections</h1>
+  <p class="p12-lede">Optional. Project12 is complete without AI. Both options read a short summary of your training, and can only suggest changes for you to approve.</p></div>
+
+<section class="p12-panel" aria-labelledby="p12-c1">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p12-c1">Coach in Project12</h2>{% if coach.connected %}<span class="p12-tag p12-tag--ok">Connected</span>{% else %}<span class="p12-tag">Off</span>{% endif %}</div>
+  <p class="p12-ai-meta">Weekly reviews and questions here, using your own OpenAI API key.</p>
+  {% if coach.connected %}
+  <ul class="p12-kv"><li><span>Provider</span><strong>{{ coach.provider_label }}</strong></li><li><span>Key</span><strong class="p12-mono">sk-{{ coach.key_hint }}</strong></li><li><span>Last successful request</span><strong>{{ coach.last_success_at|date:"D j M"|default:"Not yet" }}</strong></li></ul>
+  <a class="p12-btn" href="{% url 'ai:key' %}">Manage key</a>
+  {% else %}<a class="p12-btn" href="{% url 'ai:key' %}">Set up with your key</a>{% endif %}
+</section>
+
+<section class="p12-panel" aria-labelledby="p12-c2">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p12-c2">ChatGPT and other AI apps</h2>{% if apps %}<span class="p12-tag p12-tag--ok">{{ apps|length }} connected</span>{% else %}<span class="p12-tag">Off</span>{% endif %}</div>
+  <p class="p12-ai-meta">Talk about your training in an AI app you already use. No API key needed.</p>
+  {% for a in apps %}<a class="p12-rowlink" href="{% url 'ai:external' %}"><span><strong>{{ a.name }}</strong><small>Last used {{ a.last_used_at|date:"D j M"|default:"never" }} · {{ a.scopes_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+  {% empty %}<a class="p12-btn" href="{% url 'ai:external' %}">How to connect</a>{% endfor %}
+</section>
+
+<section class="p12-panel" aria-labelledby="p12-c3"><h2 id="p12-c3">What AI can see</h2>
+  <ul class="p12-kv">
+    <li><span>Training summary</span>{% if sharing.training %}<strong>On</strong>{% else %}<span class="is-off">Off</span>{% endif %}</li>
+    <li><span>Your session notes</span>{% if sharing.notes %}<strong>On</strong>{% else %}<span class="is-off">Off</span>{% endif %}</li>
+    <li><span>Sleep and resting heart rate</span>{% if sharing.health %}<strong>On</strong>{% else %}<span class="is-off">Off</span>{% endif %}</li>
+  </ul>
+  <a href="{% url 'ai:consent' %}" style="min-height:48px;display:flex;align-items:center;font-weight:700">Change what's shared</a>
+</section>
+
+{% if coach.connected or apps %}
+<form class="p12-panel" method="post" action="{% url 'ai:off' %}" aria-labelledby="p12-c4">{% csrf_token %}
+  <h2 id="p12-c4">Turn AI off</h2>
+  <p>Removes your key from Project12, disconnects every AI app and stops all sharing. Saved reviews stay until you delete them in Your data.</p>
+  <label style="display:flex;gap:10px;align-items:center;min-height:48px"><input type="checkbox" name="confirm" value="off" required style="width:22px;height:22px"> Yes, turn off all AI</label>
+  <button class="p12-btn p12-btn--stop">Turn off all AI</button>
+</form>
+{% endif %}
+{% endblock %}

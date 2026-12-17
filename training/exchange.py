@@ -32,7 +32,7 @@ EXPORT_PARTS = [
     ("plan", "Plan", "Plan versions and their prescriptions", True),
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
-    ("health", "Health summaries", "Nothing stored yet (wearable sync is a later phase)", False),
+    ("health", "Sleep and heart rate", "Records imported by the Android companion, with their source", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
@@ -81,7 +81,8 @@ def build_export(user, parts):
     if "notes" in parts:
         out["limitations"] = {"safety_answers": p.safety_answers, "pause_reason": p.pause_reason or None}
     if "health" in parts:
-        out["health"] = {"summaries": [], "note": "No health data is stored in this version."}
+        from health.services import export_rows
+        out["health"] = {"samples": export_rows(user)}
     return out
 
 

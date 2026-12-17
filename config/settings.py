@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "training",
     "core",
     "donations",
+    "health",
 ]
 
 MIDDLEWARE = [
