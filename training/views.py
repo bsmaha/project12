@@ -192,7 +192,7 @@ def today(request):
     if profile.paused_at:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason}})
     s, overdue = workouts.todays_session(user, today_d)
-    state = "overdue" if overdue else None
+    state = "overdue" if overdue and s.started_at is None else None  # started: resumed or done, like any other
     if s is None:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}})
     if state is None:

@@ -50,7 +50,16 @@ def _check_open(session):
 def todays_session(user, today):
     """The one session Today offers: today's own, or else the most recent unstarted session from the last
     OVERDUE_DAYS days when nothing was trained since. Returns (session or None, overdue). Training writes accept
-    only this session (or one already started today), so a stale or direct link can never stack a second workout."""
+    only this session (or one already started today), so a stale or direct link can never stack a second workout.
+    A session already started today comes first, whatever its date: an overdue workout begun today is today's
+    workout (to resume, or to show as done) and nothing else is offered beside it."""
+    tz = Profile.objects.get(user=user).tz
+    day_start = dt.datetime.combine(today, dt.time.min, tzinfo=tz)
+    started = (ScheduledSession.objects.filter(user=user, started_at__gte=day_start,
+                                               started_at__lt=day_start + dt.timedelta(days=1))
+               .exclude(status="skipped").order_by("-started_at").first())
+    if started is not None:
+        return started, started.date != today
     s = ScheduledSession.objects.filter(user=user, date=today).first()
     if s is not None and s.status != "skipped":
         return s, False
