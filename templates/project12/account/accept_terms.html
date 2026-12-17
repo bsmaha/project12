@@ -5,12 +5,12 @@
     <h1 class="p12-h1">{% if changed %}The terms have changed{% else %}Before you start{% endif %}</h1>
     <p class="p12-lede">Project12 is general fitness, not medical advice. I'm not a doctor or certified fitness professional; you exercise voluntarily and at your own risk, and stop on pain. Please read the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a> and the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</p>
   </div>
-  <form method="post" novalidate style="display:grid;gap:16px">
+  <form method="post" novalidate style="display:grid;gap:16px;grid-template-columns:minmax(0,1fr)">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
     <label class="p12-check" style="display:flex;gap:10px;align-items:flex-start">
-      <input type="checkbox" name="accept_terms" value="1" required{% if form.accept_terms.errors %} aria-invalid="true" aria-describedby="e-terms"{% endif %}>
-      <span>I have read and accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a>, including the Assumption of Risk and Liability Waiver, and understand the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</span>
+      <input type="checkbox" name="accept_terms" value="1" style="flex:none;width:24px;height:24px;margin:2px 0 0" required{% if form.accept_terms.errors %} aria-invalid="true" aria-describedby="e-terms"{% endif %}>
+      <span style="min-width:0;overflow-wrap:anywhere">I have read and accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a>, including the Assumption of Risk and Liability Waiver, and understand the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</span>
     </label>
     {% for e in form.accept_terms.errors %}<span class="p12-error" id="e-terms" role="alert">{{ e }}</span>{% endfor %}
     <button class="p12-btn p12-btn--primary">Continue</button>

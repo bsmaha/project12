@@ -220,7 +220,8 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-stages { list-style: none; margin: 0; padding: 0; }
 .p12-stages li { display: grid; grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 24px 0; border-top: 1px solid var(--p12-line-soft); }
 .p12-page { max-width: 1000px; margin: 0 auto; padding: 24px 20px 48px; display: grid; gap: 22px; }
-.p12-field { display: grid; gap: 6px; font-weight: 700; }
+.p12-field { display: grid; gap: 6px; font-weight: 700; min-width: 0; }
+.p12-field > input, .p12-field > select, .p12-field > textarea { min-width: 0; } /* never wider than a narrow phone */
 .p12-field input, .p12-field select, .p12-field textarea { font: inherit; font-weight: 400; min-height: 56px; border: 2px solid #8A8F96; border-radius: var(--p12-radius); padding: 0 14px; color: var(--p12-ink); background: #fff; }
 .p12-field .p12-help { font-size: .9375rem; font-weight: 500; color: var(--p12-muted); }
 .p12-field .p12-error { font-size: .9375rem; font-weight: 700; color: var(--p12-stop); }

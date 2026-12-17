@@ -6,7 +6,7 @@
     <h1 class="p12-h1">Create your account</h1>
     <p class="p12-lede">Free. No public profile, no leaderboards.</p>
   </div>
-  <form method="post" novalidate style="display:grid;gap:16px">
+  <form method="post" novalidate style="display:grid;gap:16px;grid-template-columns:minmax(0,1fr)">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
     <label class="p12-field">What should we call you?
@@ -24,8 +24,8 @@
       {% for e in form.password1.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}
     </label>
     <label class="p12-check" style="display:flex;gap:10px;align-items:flex-start">
-      <input type="checkbox" name="accept_terms" value="1" required{% if form.accept_terms.value %} checked{% endif %}{% if form.accept_terms.errors %} aria-invalid="true" aria-describedby="e-terms"{% endif %}>
-      <span>I have read and accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a>, including the Assumption of Risk and Liability Waiver, and understand the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</span>
+      <input type="checkbox" name="accept_terms" value="1" style="flex:none;width:24px;height:24px;margin:2px 0 0" required{% if form.accept_terms.value %} checked{% endif %}{% if form.accept_terms.errors %} aria-invalid="true" aria-describedby="e-terms"{% endif %}>
+      <span style="min-width:0;overflow-wrap:anywhere">I have read and accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a>, including the Assumption of Risk and Liability Waiver, and understand the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</span>
     </label>
     {% for e in form.accept_terms.errors %}<span class="p12-error" id="e-terms" role="alert">{{ e }}</span>{% endfor %}
     <button class="p12-btn p12-btn--primary">Create account</button>
