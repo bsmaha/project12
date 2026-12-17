@@ -213,7 +213,7 @@ def today(request):
     nxt = workouts.next_open_attempt(s)
     day = {"pk": s.pk, "date": today_d, "state": state, "kind": s.get_kind_display(), "week": s.week, "number": s.day_number,
            "title": s.title, "minutes": s.minutes, "exercise_count": len(rows), "done_count": sum(r["done"] for r in rows),
-           "paused_at": (s.paused_at or s.started_at).astimezone(profile.tz) if s.started_at else None,
+           "started_at": s.started_at.astimezone(profile.tz) if s.started_at else None,
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
            "status": s.status}
     return render(request, "project12/app/today.html", {"day": day, "exercises": rows})
