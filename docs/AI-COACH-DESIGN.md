@@ -66,7 +66,7 @@ Every state shows the line "Your training isn't affected…". Logging never wait
 
 ## Global flag and entry points
 
-- **Global flag off (initial release):** no coach or AI entry anywhere, including the Profile "AI connections" row. Recovery can still show when health is enabled.
+- **Global flag off (kill switch or an environment without AI):** no coach or AI entry anywhere, including the Profile "AI connections" row. Recovery can still show when health is enabled. The owner plans AI and Recovery to be live at launch (16 Dec), so the flag is on in production.
 - **Flag on, member's AI off:** only the quiet Profile row ("AI connections · Off"). No banners and no workout prompts.
 - **Limited data:** answers to questions asked with fewer than 2 logged sessions carry `limited_data=True`, and the page says it is based on the plan and settings only, not an assessment.
 - **Pending and unsaved answers are temporary.** Cancel, key removal, consent revocation, disconnect and account deletion make them unreachable.
