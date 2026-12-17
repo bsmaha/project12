@@ -1,8 +1,6 @@
 # Integration candidate and release checklist
 
-The branch `claude/integration-candidate` combines all open work into one tested tree. It is based on the RC branch
-`claude/ecstatic-keller-r3rb3t` (PR #3), **not** `main`. Nothing here is deployed or merged; deployment, hosted CI
-and the switches below each need the owner's approval.
+The integration candidate (PR #14, reviewed pin `54e0717`) was merged into the RC branch and then `main` via PR #3 (`9b8fc61`). Nothing has been deployed; hosted CI remains intentionally skipped. The owner approved all five stages for the closed personal beta.
 
 ## What it contains
 
@@ -29,7 +27,7 @@ Every optional capability is off unless set on the server, so the candidate depl
 
 | Setting | Default | Turns on | Ready? |
 |---|---|---|---|
-| `P12_ACTIVE_STAGES` | `1` | members moving past stage 1 | Stages 2–5 are **draft**, pending qualified review. Keep `1`. |
+| `P12_ACTIVE_STAGES` | app fallback `1`; private-beta deployment example `1,2,3,4,5` | members moving past stage 1 if their eligibility and progression checks pass | Owner approved all five for the closed beta; stages 2–5 remain draft awaiting qualified review before public launch. |
 | `P12_COACH_ENABLED` | off | AI Coach and the AI section (also the kill switch for MCP) | Code complete, mocked tests only; no live provider call yet |
 | `P12_MCP_ENABLED` | off | ChatGPT / MCP connector | Code complete, local tests only; needs HTTPS deploy for a client test |
 | `P12_GTM_ID` / `P12_GA4_ID` | empty | consented analytics on public pages | Owner supplies the ID at launch |
@@ -70,9 +68,8 @@ being replaced:
 
 ## Owner actions, in order
 
-1. **Review** the integration PR. Approve or request changes; say whether to merge it into the RC branch (PR #3) and
-   then `main`.
-2. **Hosted CI:** say when to run it on the candidate (`[skip ci]` is on every commit until then).
+1. **Review and merge:** completed via PR #14 and #3.
+2. **Hosted CI:** deliberately skipped by owner instruction.
 3. **Deploy approval** for project12.hashcp.com (personal testing). Then follow `deploy/DEPLOY.md`: the first install
    runs steps 0–8, later releases use *Updating*. Server-only values to set there: the secret key, DB password,
    Resend key, `P12_CONTACT_TO`, and `P12_COACH_SECRET` if AI is turned on.
@@ -85,11 +82,10 @@ being replaced:
 6. **Content you own:**
    - pick exercise demo videos from `training/exercise_videos.json` → `needs_candidates` (YouTube was not reachable
      from the build environment, so none were invented);
-   - arrange qualified review of stages 2–5 before changing `P12_ACTIVE_STAGES`;
+   - arrange qualified review of stages 2–5 before opening the full program to the public; private testing of all five is approved;
    - confirm the reuse rights noted in `docs/REUSE-AUDIT.md` → *Pre-release license audit*.
 7. **Public launch (later):** `docs/LAUNCH.md` checklist: analytics ID, sign-up, launch copy.
 
 ## Not done, by instruction
 
-No merge to `main`, no deployment, no hosted CI, no live AI, payment or analytics calls, and no stage beyond 1
-activated.
+No deployment, no hosted CI, no live AI, payment or analytics calls. The closed-beta configuration now enables all five stages; activation on the server happens at deployment.
