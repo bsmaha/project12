@@ -183,7 +183,21 @@ def rebuilt_template(user, profile=None):
     prev = latest_version(user)
     profile = profile or user.profile
     m = engine.meta_of(prev.template, prev.stage)
-    return engine.build(engine.inputs(profile), n=m["stage"], mode=m["mode"], carry=prev.template)
+    inp = engine.inputs(profile)
+    n, mode, reasons = m["stage"], m["mode"], []
+    # a change can remove what the current stage needs (equipment, overhead): drop to the highest stage still safe
+    while n > 1 and (n not in engine.S.active_stages() or any(st == "blocked" for _, st, _ in engine.stage_gates(n, inp))):
+        n -= 1
+    if n < m["stage"]:
+        reasons.append(f"Stage {m['stage']} isn't available with your new answers, so the plan continues at Stage {n}.")
+    if mode == "maintain":
+        test = engine.latest_test(user, profile.today(), days=365)
+        if test is None or test.count < inp["goal"]:
+            mode = "build"  # a new, higher goal: building again, from the progress already earned
+            reasons.append(f"Your new goal of {inp['goal']} is above your last recorded check, so the plan builds again.")
+    t = engine.build(inp, n=n, mode=mode, carry=prev.template)
+    t["meta"]["reasons"] = reasons + t["meta"].get("reasons", [])
+    return t
 
 
 @transaction.atomic

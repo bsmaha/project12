@@ -528,3 +528,157 @@ def test_stage_change_is_atomic_future_only_and_never_twice(catalog, clock, sett
         adjust.decide(u, stage_key, accept=True)
     today = u.profile.today()
     assert all(s.plan_version == planner.latest_version(u) for s in planner.future_unstarted(u, today))
+
+
+@pytest.mark.django_db
+def test_goal_changes_mid_plan_keep_history_and_switch_mode(catalog, clock, settings):
+    settings.P12_ACTIVE_STAGES = ALL
+    u = simulated_user(clock, goal_pullups=4)
+    m = Member(u, clock)
+    assert m.run(500, until=lambda mem: mem.stage["mode"] == "maintain")
+    history = snapshot(u)
+    stage = m.stage["stage"]
+    p = u.profile
+    p.goal_pullups = 12
+    p.save()
+    planner.revise_from_settings(u, "Goal changed")
+    meta = m.stage
+    assert meta["mode"] == "build" and meta["stage"] == stage and snapshot(u) == history
+    assert any("new goal" in r for r in meta["reasons"])
+    m.run(60)
+    assert m.stage["mode"] == "build" and "progress" in m.accepted  # building again, step by step
+
+
+@pytest.mark.django_db
+def test_losing_the_high_bar_drops_to_a_safe_stage_and_never_skips_gates(catalog, clock, settings):
+    settings.P12_ACTIVE_STAGES = ALL
+    u = simulated_user(clock, goal_pullups=12)
+    m = Member(u, clock)
+    assert m.run(500, until=lambda mem: mem.stage["stage"] >= 3)
+    history = snapshot(u)
+    p = u.profile
+    p.equipment = ["low_bar", "band"]
+    p.save()
+    planner.revise_from_settings(u, "Equipment changed")
+    v = planner.latest_version(u)
+    assert v.stage == 1 and engine.meta_of(v.template)["stage"] == 1
+    assert not [i for i in engine.items_of(v.template) if engine.EXERCISES[i["exercise"]].get("overhead")]
+    assert snapshot(u) == history
+    future = SessionExercise.objects.filter(session__user=u, session__started_at__isnull=True, session__date__gte=clock.day)
+    assert not future.filter(exercise__overhead=True).exists()
+    m.run(60)
+    assert all(s == 1 for s in [m.stage["stage"]])  # no stage_up without the bar
+    assert not [x for x in adjust.suggestions(u) if x["kind"] == "stage_up"]
+
+
+@pytest.mark.django_db
+def test_overhead_restriction_mid_plan_blocks_every_overhead_item(catalog, clock, settings):
+    settings.P12_ACTIVE_STAGES = ALL
+    u = simulated_user(clock, goal_pullups=12)
+    m = Member(u, clock)
+    assert m.run(500, until=lambda mem: mem.stage["stage"] >= 2)
+    p = u.profile
+    p.gentle_start = True
+    p.save()
+    planner.revise_from_settings(u, "Safety answers changed")
+    v = planner.latest_version(u)
+    assert v.stage == 1
+    assert not SessionExercise.objects.filter(session__user=u, session__started_at__isnull=True,
+                                              session__date__gte=clock.day, exercise__overhead=True).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("setup,expected", [
+    ({}, "comfortable"),
+    ({"actuals": [0, None]}, "incomplete"),                 # one set unlogged: no credit, no penalty
+    ({"actuals": [0, 0]}, "under"),                         # an explicit zero is a real result, not "unknown"
+    ({"statuses": ["completed", "skipped"]}, "incomplete"),  # couldn't do the second set
+    ({"statuses": ["completed", "stopped"]}, "incomplete"),
+    ({"extra": True}, "comfortable"),                       # extra sets never change the verdict
+    ({"over": 3}, "comfortable"),                           # over target once is still one session
+    ({"difficulty": ""}, "incomplete"),
+    ({"difficulty": "hard"}, "hard"),
+    ({"discomfort": "mild"}, "hard"),
+    ({"next_day": "sore"}, "hard"),
+    ({"next_day": "pain"}, "pain"),
+    ({"stop_reason": "pain"}, "pain"),
+])
+def test_set_outcomes_are_different_signals(planned_user, setup, expected):
+    from training.models import SetResult
+    s = row_sessions(planned_user, 1)[0]
+    finish(s, planned_user.profile.today() - dt.timedelta(days=1), difficulty=setup.get("difficulty", "easy"),
+           discomfort=setup.get("discomfort", "none"))
+    a = s.attempts.get(exercise__slug="low-bar-row")
+    sets = list(a.sets.order_by("pk"))
+    for i, st in enumerate(sets):
+        if "actuals" in setup:
+            st.actual = setup["actuals"][i]
+            st.status = "pending" if st.actual is None else ("completed" if st.actual >= st.target else "partial")
+        if "statuses" in setup:
+            st.status = setup["statuses"][i]
+        if "over" in setup:
+            st.actual = st.target + setup["over"]
+        st.save()
+    if setup.get("extra"):
+        SetResult.objects.create(attempt=a, number=len(sets) + 1, target=a.target, actual=0, status="partial", is_extra=True,
+                                 logged_at=timezone.now())
+    if "stop_reason" in setup:
+        a.stop_reason = setup["stop_reason"]
+        a.save()
+    if "next_day" in setup:
+        s.next_day_feeling = setup["next_day"]
+        s.save()
+    assert engine.classify(SessionExercise.objects.get(pk=a.pk)) == expected
+
+
+@pytest.mark.django_db
+def test_offline_replay_never_counts_twice_or_lands_on_a_new_plan(planned_user):
+    from training import workouts
+    from training.models import SetResult
+    from conftest import due
+    u = planned_user
+    queued = []
+
+    def train(s):
+        due(s)
+        workouts.start(u, s.pk)
+        for st in SetResult.objects.filter(attempt__session=s).order_by("attempt__order", "number"):
+            cid = f"off-{st.pk}"
+            workouts.log_set(u, st.pk, actual=st.target, client_id=cid)
+            queued.append((st.pk, st.target, cid))
+        workouts.finish(u, s.pk, difficulty="easy", discomfort="none")
+        workouts.finish(u, s.pk, difficulty="hard")  # double tap: unchanged
+        s.refresh_from_db()
+        return s
+
+    a, b = row_sessions(u, 2)
+    train(a)
+    finish(b, u.profile.today() - dt.timedelta(days=2))  # an earlier session, logged online
+    for pk, actual, cid in queued:  # the offline queue flushes again after reconnecting
+        assert workouts.log_set(u, pk, actual=actual, client_id=cid)[1] is True
+    assert SetResult.objects.filter(attempt__session=a, is_extra=False).count() == len(queued)
+    sug = row_suggestion(u)
+    assert sug and sug["change"] == {"target": 7}
+    future = row_sessions(u, 1)[0]
+    stale_set = SetResult.objects.filter(attempt__session=future).first().pk
+    adjust.decide(u, sug["key"], accept=True)  # regenerates future sessions
+    with pytest.raises(SetResult.DoesNotExist):  # an entry queued against the old plan is refused, not moved
+        workouts.log_set(u, stale_set, actual=6, client_id="queued-before-change")
+    for pk, actual, cid in queued:
+        assert workouts.log_set(u, pk, actual=actual, client_id=cid)[1] is True
+    assert row_suggestion(u) is None  # replays are not new evidence at the new prescription
+
+
+def test_every_planned_exercise_has_a_demo_candidate_or_a_logged_need():
+    import json
+    import pathlib
+    data = json.loads((pathlib.Path(engine.__file__).parent / "exercise_videos.json").read_text())
+    covered = {v["exercise"] for v in data["videos"]} | {v["exercise"] for v in data["needs_candidates"]}
+    planned = set()
+    for n in range(1, 6):
+        st = S.stage(n)
+        for key in ("days2", "days3"):
+            for day in st[key]:
+                planned |= {i["exercise"] for i in day["items"]}
+    planned |= {a for e in engine.EXERCISES.values() for a in e.get("alternatives", [])}
+    assert planned - covered == set()
