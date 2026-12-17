@@ -163,18 +163,38 @@ as a role that can create databases).
 ## Updating (as hashcp)
 
 ```bash
-cd /home/hashcp/project12-app && deploy/update.sh <release-sha>
+cd /home/hashcp/project12-app && deploy/update.sh <full-release-sha>
 ```
 
-`update.sh [REF]` (default `origin/main`) refuses a checkout with local
-changes, takes a pre-deploy `pg_dump`, records `time PREV NEW DUMP` in
-`releases.log` (next to the backups), then checks out REF, installs
-requirements, migrates, collects static files, runs `check --deploy`,
-restarts and waits for `/health`. If health fails it prints the rollback
-command and exits non-zero; it never rolls back on its own.
+`update.sh REF` holds the Project12 release lock (`/home/hashcp/.project12-release.lock`) for the whole run. It waits
+up to 15 minutes for running Project12 cron jobs to finish, and new ones skip until it is done. It never touches
+another site, service or database. In order:
 
-The restart uses `P12_RESTART_CMD` (default `sudo systemctl restart project12`),
-so hashcp needs a sudoers line for exactly that command, or root runs it.
+1. Refuses, before anything stops:
+   - a checkout with local changes;
+   - a ref that could have moved (a branch or tag) when `git fetch` fails. A full commit SHA that is already
+     present is allowed;
+   - a database that is not Project12's. The DB and role must match the env file, the role must not be a
+     superuser, and the role must own the app's tables.
+2. Stops `project12` only, so no worker writes during the snapshot or the migrations. Then takes a `pg_dump` and
+   records `time PREV NEW DUMP` in `releases.log` (next to the backups).
+3. Checks out REF, installs requirements, migrates, collects static files and runs `check --deploy`.
+4. Starts `project12` and waits for `/health`.
+
+If it fails:
+
+- **Before anything changed** (for example, the dump failed): the old release is started again.
+- **Part-way through:** the service is left **stopped** and the rollback command is printed. It fails closed and
+  never rolls back on its own.
+- **Health check fails after the start:** it exits non-zero with the rollback command.
+
+hashcp needs sudo for exactly these two commands, and nothing else:
+
+```
+hashcp ALL=(root) NOPASSWD: /usr/bin/systemctl stop project12, /usr/bin/systemctl start project12
+```
+
+(`P12_STOP_CMD` and `P12_START_CMD` override them.)
 
 ## Rolling back (as hashcp)
 
@@ -182,19 +202,28 @@ so hashcp needs a sudoers line for exactly that command, or root runs it.
 cd /home/hashcp/project12-app && deploy/rollback.sh
 ```
 
-Rolls back the last update recorded in `releases.log` (only that one, and
-only if the checkout is still at the version it installed). If that update
-added migrations, a code-only rollback is refused (exit 2), because old code
-may not run on the new schema. Then:
+Rolls back the last update recorded in `releases.log`, under the same lock. It acts only on that update, and only if
+the checkout is still at the version that update installed. If that update added migrations, a code-only rollback
+is refused (exit 2), because old code may not run on the new schema. In that case run:
 
 ```bash
 cd /home/hashcp/project12-app && deploy/rollback.sh --with-db
 ```
 
-takes a fresh backup of the current state, then replaces the database with
-the pre-deploy dump in a single transaction (any error leaves it untouched).
-Anything logged after the update is lost from the live database but kept in
-that fresh backup.
+This first checks two things:
+
+- the dump really is a Project12 dump;
+- the database and role are Project12's own (the same checks as `update.sh`).
+
+Then it stops `project12` and takes a fresh backup of the current state. It replaces this database's Project12
+objects (`DROP OWNED BY` the app role, then load the dump) in a single transaction, so any error leaves the database
+untouched and the old release is started again. Anything logged after the update is lost from the live database,
+but it is kept in that fresh backup.
+
+## Scheduled jobs and the release lock
+
+Every cron line runs through `deploy/cron_run.sh NAME COMMAND`. That script holds the release lock shared for the
+job's whole run, skips quietly while a release holds it, and allows one run per job name at a time.
 
 ## Rehearsal (local, before any release)
 
@@ -204,7 +233,19 @@ deploy/rehearse.sh <base-ref> [target-ref]
 
 Runs the whole cycle against a throwaway database (`p12_rehearse`) and a
 gunicorn on port 8499 on a development machine: first install at the base,
-seed a user, backup and restore drill, update to the target, code-only rollback
-refused, rollback with database restore, then checks that the data and schema
-are back at the base. It needs local PostgreSQL with `sudo -u postgres` and
+seed a user, then a backup and restore drill. After that it checks each of these:
+
+- a job skips while a release holds the lock;
+- a concurrent release is refused;
+- an unfetchable moving ref is refused;
+- a foreign database is refused before anything stops;
+- a failure before any change brings the old release back;
+- the update waits for a running job and uses a pinned SHA while the fetch fails;
+- a code-only rollback across migrations is refused;
+- a restore into a foreign database is refused;
+- a rollback with database restore brings the data and schema back to the base;
+- a part-way failure leaves the service stopped, and rollback recovers it;
+- a failed health check can be rolled back.
+
+It needs local PostgreSQL with `sudo -u postgres` and
 cleans up after itself. Never run it on the server.

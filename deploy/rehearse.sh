@@ -11,7 +11,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/p12-rehearse.XXXXXX")"
 PORT="${REHEARSE_PORT:-8499}"; DB="p12_rehearse"; ROLE="p12_rehearse"; PW="rehearse-$RANDOM$RANDOM"
 VENV="${P12_VENV:-$SRC/.venv}"
 pg() { sudo -u postgres psql -qtAX -p "${PGPORT:-5432}" "$@"; }
-cleanup() { [[ -f "$WORK/gunicorn.pid" ]] && kill "$(cat "$WORK/gunicorn.pid")" 2>/dev/null || true
+cleanup() { kill $(jobs -p) 2>/dev/null || true; [[ -f "$WORK/gunicorn.pid" ]] && kill "$(cat "$WORK/gunicorn.pid")" 2>/dev/null || true
             pg -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS $ROLE" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 step() { printf '\n== %s\n' "$*"; }
@@ -39,22 +39,37 @@ P12_PORT=$PORT
 P12_FROM_EMAIL=Project12 <noreply@project12.example>
 ENV
 chmod 600 "$WORK/project12.env"
-cat > "$WORK/restart.sh" <<SH
+cat > "$WORK/stop.sh" <<SH
 #!/usr/bin/env bash
-[[ -f "$WORK/gunicorn.pid" ]] && kill "\$(cat "$WORK/gunicorn.pid")" 2>/dev/null && sleep 1
+echo "\$(date +%s.%N) stopped" >> "$WORK/events.log"
+pid="\$(cat "$WORK/gunicorn.pid" 2>/dev/null)" || exit 0
+kill "\$pid" 2>/dev/null || exit 0
+for _ in \$(seq 1 50); do kill -0 "\$pid" 2>/dev/null || exit 0; sleep 0.2; done
+echo "gunicorn did not stop" >&2; exit 1
+SH
+cat > "$WORK/start.sh" <<SH
+#!/usr/bin/env bash
 cd "$WORK/app"
 set -a; while IFS= read -r l; do k="\${l%%=*}"; [[ "\$k" =~ ^P12_ ]] && export "\$k=\${l#*=}"; done < "$WORK/project12.env"; set +a
 "$VENV/bin/gunicorn" config.wsgi:application --bind 127.0.0.1:$PORT --workers 1 --daemon --pid "$WORK/gunicorn.pid" --forwarded-allow-ips 127.0.0.1
 SH
-chmod +x "$WORK/restart.sh"
+chmod +x "$WORK/stop.sh" "$WORK/start.sh"
 export P12_ENV_FILE="$WORK/project12.env" P12_APP="$WORK/app" P12_VENV="$VENV" P12_BACKUP_DIR="$WORK/backups" \
-       P12_RESTART_CMD="$WORK/restart.sh"
+       P12_STOP_CMD="$WORK/stop.sh" P12_START_CMD="$WORK/start.sh" P12_LOCK_FILE="$WORK/release.lock"
 D="$WORK/app/deploy"
+S="$SRC/deploy"
+fail() { echo "REHEARSAL FAILED: $*" >&2; exit 1; }
+head_is() { [[ "$(git -C "$WORK/app" rev-parse HEAD)" == "$1" ]] || fail "checkout moved to $(git -C "$WORK/app" rev-parse HEAD)"; }
+serving() { healthy || fail "not serving"; }
+expect_refused() { local what="$1"; shift; if "$@" >"$WORK/out" 2>&1; then cat "$WORK/out"; fail "$what was not refused"; fi
+                   sed 's/^/    /' "$WORK/out"; echo "refused: $what"; }
+stops() { grep -c stopped "$WORK/events.log" 2>/dev/null || true; }
+BASE_SHA="$(git -C "$SRC" rev-parse "$BASE")"; TARGET_SHA="$(git -C "$SRC" rev-parse "$TARGET")"
 
 step "first install (runbook step 4) and start"
 (cd "$WORK/app" && "$D/manage.sh" migrate --noinput -v0 && "$D/manage.sh" createcachetable && "$D/manage.sh" load_catalog >/dev/null \
   && "$D/manage.sh" collectstatic --noinput -v0)
-"$WORK/restart.sh"
+"$WORK/start.sh"
 source "$SRC/deploy/_env.sh"; healthy && echo "health ok at base"
 
 step "seed a trainee"
@@ -69,16 +84,56 @@ mkdir -p "$WORK/backups"
 P12_BACKUP_DIR="$WORK/backups" "$SRC/deploy/backup.sh" "$WORK/project12.env"
 PGHOST=127.0.0.1 PGUSER=$ROLE PGPASSWORD=$PW PGDATABASE=$DB "$SRC/deploy/restore_drill.sh" "$WORK/backups" "${PGPORT:-5432}"
 
-step "update to $TARGET"
-"$SRC/deploy/update.sh" "$(git -C "$SRC" rev-parse "$TARGET")"
-"$D/manage.sh" shell -c "from accounts.models import User; assert User.objects.filter(email='rehearse@example.com').exists(); print('data kept')"
+step "scheduled jobs: run when no release is under way, skip while one is"
+"$S/cron_run.sh" probe touch "$WORK/probe-ran"; [[ -f "$WORK/probe-ran" ]] || fail "job did not run"
+flock -x "$WORK/release.lock" sleep 15 & HOLDER=$!; sleep 0.5
+"$S/cron_run.sh" probe touch "$WORK/probe-skipped"; [[ ! -f "$WORK/probe-skipped" ]] || fail "job ran during a release"
+echo "job skipped while the release lock was held"
 
-step "code-only rollback across migrations must be refused"
-set +e; "$SRC/deploy/rollback.sh"; rc=$?; set -e
-[[ $rc -eq 2 ]] && echo "refused as expected" || { [[ $rc -eq 0 ]] && echo "(no migration changes between releases: code rollback ran)"; }
-if [[ $rc -eq 2 ]]; then
-  step "rollback with database restore"
-  "$SRC/deploy/rollback.sh" --with-db
+step "a second release is refused while one holds the lock"
+n="$(stops)"
+expect_refused "concurrent update" env P12_LOCK_WAIT=1 "$S/update.sh" "$TARGET_SHA"
+kill "$HOLDER"; wait "$HOLDER" 2>/dev/null || true
+head_is "$BASE_SHA"; [[ "$(stops)" == "$n" ]] || fail "service was stopped"; serving
+
+step "a moving ref that can't be fetched is refused"
+git -C "$WORK/app" remote set-url origin "$WORK/no-such-remote"
+expect_refused "unfetchable origin/HEAD" "$S/update.sh" origin/HEAD
+head_is "$BASE_SHA"; serving
+
+step "a database that isn't Project12's is refused before anything stops"
+n="$(stops)"
+expect_refused "update against the postgres database" env P12_DB_NAME=postgres "$S/update.sh" "$TARGET_SHA"
+[[ "$(stops)" == "$n" ]] || fail "service was stopped"; head_is "$BASE_SHA"; serving
+
+step "a failure after stopping but before any change starts the old release again"
+touch "$WORK/not-a-dir"
+expect_refused "update with an unusable backup directory" env P12_BACKUP_DIR="$WORK/not-a-dir/x" "$S/update.sh" "$TARGET_SHA"
+head_is "$BASE_SHA"; [[ ! -s "$WORK/backups/releases.log" ]] || fail "a release was recorded"; serving
+
+step "update to $TARGET (pinned SHA with fetch failing; waits for a running job first)"
+"$S/cron_run.sh" slowjob bash -c "sleep 4; echo \"\$(date +%s.%N) job-finished\" >> '$WORK/events.log'" & JOB=$!; sleep 0.5
+"$S/update.sh" "$TARGET_SHA"
+wait "$JOB"
+[[ "$(grep -E 'job-finished|stopped' "$WORK/events.log" | tail -n 2 | head -n 1)" == *job-finished ]] \
+  || fail "the service stopped before the running job finished"
+echo "the update waited for the running job before stopping the service"
+head_is "$TARGET_SHA"; serving
+"$D/manage.sh" shell -c "from accounts.models import User; assert User.objects.filter(email='rehearse@example.com').exists(); print('data kept')"
+git -C "$WORK/app" remote set-url origin "$SRC"
+
+step "code-only rollback across migrations is refused"
+set +e; "$S/rollback.sh"; rc=$?; set -e
+[[ $rc -eq 2 ]] || fail "expected exit 2 from a code-only rollback across migrations, got $rc"
+head_is "$TARGET_SHA"; serving
+
+step "restore into a database that isn't Project12's is refused"
+expect_refused "rollback --with-db against the postgres database" env P12_DB_NAME=postgres "$S/rollback.sh" --with-db
+head_is "$TARGET_SHA"; serving
+
+step "rollback with database restore"
+"$S/rollback.sh" --with-db
+check_base() {
   "$D/manage.sh" shell -c "
 from django.db import connection
 from accounts.models import User
@@ -86,5 +141,20 @@ assert User.objects.filter(email='rehearse@example.com').exists(), 'user lost'
 assert 'training_videoreport' not in connection.introspection.table_names(), 'new table survived'
 print('schema and data back at base')"
   "$D/manage.sh" migrate --check >/dev/null && echo "migrations match the rolled-back code"
-fi
+}
+head_is "$BASE_SHA"; serving; check_base
+
+step "a failure part-way through an update leaves the service stopped; rollback recovers"
+expect_refused "update with a broken virtualenv" env P12_VENV="$WORK/no-venv" "$S/update.sh" "$TARGET_SHA"
+! healthy || fail "service should be left stopped"
+echo "service left stopped"
+"$S/rollback.sh" --with-db
+head_is "$BASE_SHA"; serving; check_base
+
+step "an update that starts but fails its health check can be rolled back"
+expect_refused "update with a failing health check" env P12_HEALTH_URL="http://127.0.0.1:1/health" "$S/update.sh" "$TARGET_SHA"
+head_is "$TARGET_SHA"
+"$S/rollback.sh" --with-db
+head_is "$BASE_SHA"; serving; check_base
+
 echo; echo "REHEARSAL PASSED"

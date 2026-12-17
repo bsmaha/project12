@@ -1,8 +1,8 @@
-# crontab -e as hashcp. flock -n: a tick that finds the previous run still going exits quietly
-# (the lean form of Dogear's scripts/run_scheduled.sh job lock).
+# crontab -e as hashcp, or deploy/install_cron.sh. Every job goes through cron_run.sh: it skips while a release is
+# under way, and a tick that finds the previous run of the same job still going exits quietly.
 # Reminders: every 15 minutes; the command itself is idempotent per user per day.
-*/15 * * * * flock -n /home/hashcp/.project12-reminders.lock /home/hashcp/project12-app/deploy/manage.sh send_reminders >> /home/hashcp/logs/project12-cron.log 2>&1
+*/15 * * * * /home/hashcp/project12-app/deploy/cron_run.sh reminders /home/hashcp/project12-app/deploy/manage.sh send_reminders >> /home/hashcp/logs/project12-cron.log 2>&1
 # Nightly backup at 03:17 server time.
-17 3 * * * flock -n /home/hashcp/.project12-backup.lock /home/hashcp/project12-app/deploy/backup.sh >> /home/hashcp/logs/project12-backup.log 2>&1
+17 3 * * * /home/hashcp/project12-app/deploy/cron_run.sh backup /home/hashcp/project12-app/deploy/backup.sh >> /home/hashcp/logs/project12-backup.log 2>&1
 # Weekly video availability recheck, Mondays 04:23.
-23 4 * * 1 flock -n /home/hashcp/.project12-videos.lock /home/hashcp/project12-app/deploy/manage.sh recheck_videos >> /home/hashcp/logs/project12-cron.log 2>&1
+23 4 * * 1 /home/hashcp/project12-app/deploy/cron_run.sh videos /home/hashcp/project12-app/deploy/manage.sh recheck_videos >> /home/hashcp/logs/project12-cron.log 2>&1
