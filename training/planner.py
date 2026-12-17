@@ -74,13 +74,17 @@ def new_version(user, template, source, effective_date, rationale="", stage=None
         source=source, template=template, rationale=rationale, effective_date=effective_date)
 
 
-def resolve_exercise(slug, profile, exercises):
-    """The prescribed exercise, or its first approved alternative the person can do safely; None = omit."""
+def resolve_exercise(slug, profile, exercises, stage=1):
+    """The prescribed exercise, or its first approved alternative the person can do safely, at an allowed stage and
+    measured in the same unit (so the dose carries over unchanged); None = omit, never improvise."""
+    from . import safety
     ex = exercises.get(slug)
     if ex is None:
         return None
-    candidates = [ex] + [link.alternative for link in ex.alternative_links.all()]
+    candidates = [ex] + [link.alternative for link in ex.alternative_links.all() if link.alternative.unit == ex.unit]
     for c in candidates:
+        if not safety.stage_allowed(c.stage, stage):
+            continue
         if profile.gentle_start and c.overhead:
             continue
         if c.usable_with(profile.has):
@@ -94,10 +98,16 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         return None
     spec = days[seq % len(days)]
     items = [i for i in spec.get("items", []) if week >= int(i.get("from_week", 1))]
+    from . import engine, safety
+    stage = safety.member_stage(version)
     resolved = []
     for it in items:
-        ex = resolve_exercise(it["exercise"], profile, exercises)
+        ex = resolve_exercise(it["exercise"], profile, exercises, stage)
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
+            lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
+            lo_s = lim["min_sets"] if kind == "strength" else 1
+            it = {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
+                  "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}  # stored data never exceeds the limits
             resolved.append((ex, it))
     if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
         resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time

@@ -80,12 +80,12 @@ def exercise(request, slug):
     e = Exercise.objects.filter(slug=slug, published=True).first()
     if e is None:
         raise Http404
-    ctx = {"pk": e.pk, "slug": e.slug, "name": e.name, "summary": e.summary, "pattern": e.pattern, "stage_label": f"Stage {e.stage}",
+    ctx = {"pk": e.pk, "slug": e.slug, "name": e.name, "summary": e.summary, "draft": e.review_status == "draft", "pattern": e.pattern, "stage_label": f"Stage {e.stage}",
            "equipment_label": e.equipment_label, "steps": e.steps, "cues": e.cues, "mistakes": e.mistakes, "stop_if": e.stop_if,
            "instructions": e.instructions,
            "facts": [("Stage", str(e.stage)), ("Measured in", "seconds" if e.unit == "seconds" else "reps" + (" each side" if e.per_side else "")),
                      ("Rest", f"{e.default_rest_seconds} s or longer"), ("Equipment", e.equipment_label)],
-           "alternatives": [{"name": a.alternative.name, "note": a.note} for a in e.alternative_links.select_related("alternative")],
+           "alternatives": [{"name": a.alternative.name, "note": a.note} for a in e.approved_alternatives()],
            "videos": video_queue(e, request.user)}
     summary = " ".join((e.summary or "").split())
     return render(request, "project12/public/exercise.html", {

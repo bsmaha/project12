@@ -25,7 +25,8 @@ ABSENCE_DAYS = 14
 EXERCISES = {e["slug"]: e for e in catalog.EXERCISES}
 ALTERNATIVES = {}
 for _a, _b, _note in catalog.ALTERNATIVES:
-    ALTERNATIVES.setdefault(_a, []).append(_b)
+    if EXERCISES[_a].get("unit", "reps") == EXERCISES[_b].get("unit", "reps"):  # same unit: the dose carries over
+        ALTERNATIVES.setdefault(_a, []).append(_b)
 
 
 # ---- inputs ---------------------------------------------------------------------------------------------------------
@@ -439,8 +440,9 @@ def stage_status(user, today=None):
     out["next"] = {"stage": nxt, "name": S.stage(nxt)["name"]}
     checks = out["checks"]
     first = stage_started(versions, n)
-    done = ScheduledSession.objects.filter(user=user, kind="strength", finished_at__isnull=False, short=False,
-                                           plan_version__number__gte=first.number).count()
+    # only sessions finished in full count: partial or abandoned ones are neither credit nor penalty
+    done = ScheduledSession.objects.filter(user=user, kind="strength", status="completed", finished_at__isnull=False,
+                                           short=False, plan_version__number__gte=first.number).count()
     checks.append({"code": "sessions", "status": "met" if done >= ex["sessions"] else "not_yet",
                    "label": f"{min(done, ex['sessions'])} of {ex['sessions']} full strength sessions at this stage"})
     key = _key_lift(user, versions, ex, meta, today)

@@ -370,3 +370,13 @@ def test_export_lists_connected_apps_without_tokens(on, planned_user):
     assert [a["name"] for a in out["connected_apps"]] == [app.name]
     assert out["app_calls"][0]["tool"] == "get_today_plan"
     assert tok["access_token"] not in str(out) and tok["refresh_token"] not in str(out)
+
+
+def test_bearer_only_results_are_never_cached(on, planned_user, client):
+    """MCP calls carry a bearer token and no session, so the session-based no-store middleware does not see them."""
+    tok, _ = connect(planned_user)
+    client.logout()
+    for r in (call(tok["access_token"], "get_training_summary"), call(tok["access_token"], "get_recovery_summary"),
+              rpc(tok["access_token"], "tools/list")):
+        cc = r.headers.get("Cache-Control", "")
+        assert "no-store" in cc and "private" in cc, cc

@@ -2,7 +2,8 @@
 
 General fitness, not treatment. `review_status`: "starter" = the owner's starter program; "draft" = later-stage
 content implemented and tested but awaiting qualified review (TRAINING-ENGINE.md); "reviewed" once signed off.
-`load_catalog()` is idempotent: it updates by slug and never deletes.
+`load_catalog()` is idempotent: it updates exercises by slug and never deletes one; it removes alternative links
+the catalog no longer lists.
 """
 
 EXERCISES = [
@@ -135,8 +136,6 @@ ALTERNATIVES = [
     ("squat", "sit-to-stand", "Easier: stand up from a chair."),
     ("band-external-rotation", "side-lying-external-rotation", "Light dumbbell, lying on your side only."),
     ("side-lying-external-rotation", "band-external-rotation", "With a light band."),
-    ("plank", "dead-bug", "Different core exercise, same purpose."),
-    ("dead-bug", "plank", "Different core exercise, same purpose."),
     ("push-up", "incline-push-up", "Easier: hands raised on a stable edge."),
 ]
 
@@ -175,6 +174,12 @@ def load_catalog(Exercise, ExerciseAlternative):
         data.setdefault("instructions", "\n".join(data.get("steps", [])))
         obj, _ = Exercise.objects.update_or_create(slug=data["slug"], defaults=data)
         by_slug[obj.slug] = obj
+    keep = set()
     for rank, (a, b, note) in enumerate(ALTERNATIVES, start=1):
-        ExerciseAlternative.objects.update_or_create(exercise=by_slug[a], alternative=by_slug[b], defaults={"note": note, "rank": rank})
+        link, _ = ExerciseAlternative.objects.update_or_create(exercise=by_slug[a], alternative=by_slug[b],
+                                                               defaults={"note": note, "rank": rank})
+        keep.add(link.pk)
+    # links the catalog no longer lists (e.g. the old plank <-> dead-bug pair, seconds <-> reps) are removed;
+    # past sessions keep their exercises, since a link is only an option for the future
+    ExerciseAlternative.objects.exclude(pk__in=keep).delete()
     return by_slug

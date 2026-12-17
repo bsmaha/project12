@@ -12,12 +12,13 @@ Allowed operations, each reusing the app's own rule so no AI path can do what th
 There is no operation that increases sets, reps or seconds, resumes a paused plan, or touches a started session."""
 import re
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
 from training import adjust, planner
-from training.models import ExerciseAlternative, ScheduledSession
+from training.models import ScheduledSession
 
 from .models import CoachProposal
 
@@ -101,8 +102,8 @@ def _check(user, profile, op, today, suggestions):
     attempt = next((a for a in session.attempts.select_related("exercise") if a.exercise.slug == slug), None)
     if attempt is None:
         return None, "That exercise is not in that session."
-    link = (ExerciseAlternative.objects.filter(exercise=attempt.exercise, alternative__slug=alt_slug)
-            .select_related("alternative").first() if isinstance(alt_slug, str) else None)
+    link = (attempt.exercise.approved_alternatives().filter(alternative__slug=alt_slug).first()
+            if isinstance(alt_slug, str) else None)
     if link is None:
         return None, "Not an approved alternative for that exercise."
     alt = link.alternative
@@ -173,7 +174,9 @@ def create(user, source, idempotency_key, payload):
 
 def _swap(session, slug, alt_slug):
     a = session.attempts.select_related("exercise").get(exercise__slug=slug)
-    alt = ExerciseAlternative.objects.select_related("alternative").get(exercise=a.exercise, alternative__slug=alt_slug).alternative
+    alt = a.exercise.approved_alternatives().get(alternative__slug=alt_slug).alternative
+    if alt.unit != a.unit:
+        raise _NoLongerFits
     a.substituted_from = a.substituted_from or a.exercise
     a.exercise = alt
     a.unit = alt.unit
@@ -199,6 +202,10 @@ def _apply(user, pk):
         raise CoachProposal.DoesNotExist
     if p.status != "pending":
         return "This proposal was already answered."
+    # Lock the sessions it touches before checking them: starting a workout locks the same row, so a workout cannot
+    # start between this check and the change.
+    ids = sorted({o["session_id"] for o in p.operations if isinstance(o, dict) and type(o.get("session_id")) is int})
+    list(ScheduledSession.objects.select_for_update().filter(user=user, pk__in=ids).order_by("pk"))
     try:
         ops, _ = validate(user, {"plan_version": p.plan_version, "rationale": p.rationale, "operations": p.operations})
     except Invalid as e:
@@ -207,19 +214,34 @@ def _apply(user, pk):
     if len(ops) != len(p.operations):
         _close(p, "stale")
         return "Part of this proposal no longer fits your plan, so none of it was applied. Ask again."
-    for op in ops:
-        if op["op"] == "accept_suggestion":
-            adjust.decide(user, op["suggestion_key"], accept=True)
-            continue
-        session = ScheduledSession.objects.select_for_update().get(user=user, pk=op["session_id"])
-        if op["op"] == "shorten":
-            planner.shorten(session)
-        elif op["op"] == "postpone":
-            planner.postpone(session)
-        else:
-            _swap(session, op["exercise"], op["alternative"])
+    try:
+        with transaction.atomic():  # all of it or none of it; a failure part-way undoes the earlier changes
+            for op in ops:
+                _apply_op(user, op)
+    except (_NoLongerFits, adjust.Stale, ValueError, ObjectDoesNotExist):
+        _close(p, "stale")
+        return "Part of this proposal no longer fits your plan, so none of it was applied. Ask again."
     _close(p, "applied")
     return None
+
+
+class _NoLongerFits(Exception):
+    pass
+
+
+def _apply_op(user, op):
+    if op["op"] == "accept_suggestion":
+        adjust.decide(user, op["suggestion_key"], accept=True)
+        return
+    session = ScheduledSession.objects.select_for_update().get(user=user, pk=op["session_id"])
+    if _session(user, session.pk, Profile.objects.get(user=user).today())[0] is None:
+        raise _NoLongerFits
+    if op["op"] == "shorten":
+        planner.shorten(session)
+    elif op["op"] == "postpone":
+        planner.postpone(session)
+    else:
+        _swap(session, op["exercise"], op["alternative"])
 
 
 def reject(user, pk):

@@ -201,10 +201,35 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 |---|---|---|
 | Stage 1 templates and limits | starter (unchanged Phase 1 content) | yes |
 | Stages 2–5 templates, limits, exits | **draft** | no (`P12_ACTIVE_STAGES=1`) |
-| Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage; import warns |
+| Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
 | Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
 | Decision rules (sections 3–6) | engineering draft, fully tested | Stage 1 behaviour is live |
+
+## One rule set for every path
+
+`training/safety.py` holds the rules every path that writes a plan or a session must apply:
+- the engine's build;
+- import preview **and** apply;
+- rollback;
+- session materialization;
+- manual swaps;
+- AI drafts from the coach or MCP.
+
+A path may be stricter, never looser. The rules:
+- **Stage gate:** an exercise is prescribed only if its stage is active and no higher than the member's plan stage.
+  An imported file's own `meta` is never trusted for this.
+- **Bounds:** sets and target are within that exercise's limits (`stages.LIMITS`, stage-5 pull-up rule included).
+  Session building clamps stored data to them as a backstop.
+- **Units:** an alternative is measured like the exercise it replaces, so a swap keeps the target. The catalog has no
+  cross-unit pairs, and `load_catalog` removes links it no longer lists.
+- **Session length:** a strength day fits the member's minutes. The one exception is a day of only key or required
+  items at their minimum sets: the engine never cuts those.
+- **Days:** 2–3 strength days with a rest day between them.
+
+Import apply and rollback re-check all of this against the member's settings at that moment. A preview that no longer
+fits is rejected; nothing is half-applied. Stage checks count only sessions completed in full. A session without a
+difficulty rating gives no credit toward a step up; a skipped next-day check-in is never held against anyone.
 
 ## Activation
 

@@ -19,9 +19,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import EQUIPMENT_LABELS, WEEKDAY_CODES
+from accounts.models import EQUIPMENT_LABELS
 
-from . import planner
+from . import planner, safety
 from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession
 from .views import app_view
 
@@ -185,10 +185,9 @@ def validate(user, data):
         errors.append("effective_date is more than 90 days away.")
     days = data.get("strength_days")
     if days is not None:
-        if not isinstance(days, list) or len(days) != 3 or any(d not in WEEKDAY_CODES for d in days) or len(set(days)) != 3:
-            errors.append("strength_days must be three of mon, tue, wed, thu, fri, sat, sun.")
-        elif planner.back_to_back(days):
-            errors.append("Two strength days in a row. Leave a recovery day between strength days.")
+        why = safety.check_days(days)
+        if why:
+            errors.append(why)
     rationale = data.get("rationale", "")
     if not isinstance(rationale, str) or len(rationale) > 4000:
         errors.append("rationale must be plain text up to 4000 characters.")
@@ -225,21 +224,13 @@ def validate(user, data):
                 if ex is None:
                     errors.append(f"Unknown exercise ID \"{str(it.get('exercise'))[:40]}\".")
                     continue
-                hi_t = 120 if ex.unit == "seconds" else 30
-                if not _bounded_int(it.get("sets"), 1, 5) or not _bounded_int(it.get("target"), 1, hi_t):
-                    errors.append(f"{ex.name}: sets must be 1–5 and target 1–{hi_t} {ex.unit}.")
+                if not _bounded_int(it.get("sets"), 1, 10) or not _bounded_int(it.get("target"), 1, 600):
+                    errors.append(f"{ex.name}: sets and target must be whole numbers.")
                     continue
                 rest = it.get("rest_seconds", ex.default_rest_seconds)
                 if not _bounded_int(rest, 15, 300):
                     errors.append(f"{ex.name}: rest_seconds must be 15–300.")
                     continue
-                if ex.overhead and profile.gentle_start:
-                    errors.append(f"{ex.name}: your plan has a gentle start without hanging or overhead pulling.")
-                    continue
-                if ex.stage > (latest.stage if latest else 1):
-                    warnings.append(f"{ex.name} is from a later stage. Only apply it if earlier stages feel comfortable.")
-                if ex.review_status == "draft":
-                    warnings.append(f"{ex.name} is draft content still awaiting review by a qualified exercise professional.")
                 if not ex.usable_with(profile.has):
                     warnings.append(f"{ex.name} needs equipment you haven't listed; an approved alternative is used, or it's left out.")
                 if "from_week" in it and not _bounded_int(it["from_week"], 1, 52):
@@ -248,12 +239,20 @@ def validate(user, data):
                 clean = {"exercise": ex.slug, "sets": it["sets"], "target": it["target"], "rest_seconds": rest}
                 if "from_week" in it:
                     clean["from_week"] = it["from_week"]
-                if it.get("main") is True:
-                    clean["main"] = True
+                for flag in ("main", "required"):
+                    if it.get(flag) is True:
+                        clean[flag] = True
                 items.append(clean)
             clean_tpl[kind].append({"title": title, "items": items})
+    if not errors:
+        # the same stage gate, limits and session length as every other path, under the member's settings now
+        check_profile = profile
+        if days:
+            check_profile = copy.copy(profile)
+            check_profile.strength_days = ",".join(days)
+        errors += safety.check_template(clean_tpl, check_profile, safety.member_stage(latest))
     if errors:
-        return errors, warnings, None
+        return list(dict.fromkeys(errors)), warnings, None
     return [], warnings, {"base": base, "effective_date": eff, "strength_days": days, "template": clean_tpl, "rationale": rationale}
 
 
@@ -393,6 +392,13 @@ def import_apply(request, token):
 @app_view()
 def rollback(request, number):
     target = get_object_or_404(PlanVersion, user=request.user, number=number)
+    # an older plan is checked against today's settings, stage gate and session length before it can come back
+    errors = safety.check_template(target.template, request.user.profile,
+                                   min(safety.member_stage(target), safety.member_stage(planner.latest_version(request.user))))
+    if errors:
+        return render(request, "project12/app/rollback.html", {
+            "target": target, "next_number": planner.latest_version(request.user).number + 1, "errors": errors},
+            status=400 if request.method == "POST" else 200)
     if request.method == "POST":
         with transaction.atomic():
             today = request.user.profile.today()

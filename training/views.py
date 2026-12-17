@@ -417,7 +417,7 @@ def swap(request, pk):
     profile = request.user.profile
     if profile.paused_at:
         return redirect("workouts:recap", attempt.session_id)
-    alts = [link for link in attempt.exercise.alternative_links.select_related("alternative")
+    alts = [link for link in attempt.exercise.approved_alternatives()
             if link.alternative.usable_with(profile.has) and not (profile.gentle_start and link.alternative.overhead)]
     if request.method == "POST":
         chosen = next((link.alternative for link in alts if str(link.alternative.pk) == request.POST.get("alternative")), None)

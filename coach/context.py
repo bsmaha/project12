@@ -115,7 +115,7 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
     for s in upcoming:
         exercises = []
         for a in s.attempts.all():
-            alts = [link.alternative for link in a.exercise.alternative_links.all()]
+            alts = [link.alternative for link in a.exercise.approved_alternatives()]
             exercises.append({
                 "exercise": a.exercise.slug, "name": a.exercise.name, "sets": a.sets_planned, "target": a.target,
                 "unit": a.unit,

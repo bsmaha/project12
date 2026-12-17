@@ -10,6 +10,7 @@ import json
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
 from . import oauth, tools
@@ -148,6 +149,7 @@ def _call_tool(caller, params):
 
 
 @csrf_exempt
+@never_cache  # bearer calls have no session, so NoStorePrivateMiddleware does not cover them
 def endpoint(request):
     if not tools.enabled():
         return HttpResponse(status=404)

@@ -41,6 +41,14 @@ class Exercise(models.Model):
     def usable_with(self, equipment):
         return not self.equipment_any or bool(set(self.equipment_any) & set(equipment))
 
+    def approved_alternatives(self):
+        """Links to alternatives measured in the same unit and never from a later stage, so a swap carries the
+        target over unchanged (a 20-second plank never becomes 20 reps of something else)."""
+        from .stages import active_stages
+        return (self.alternative_links.filter(alternative__unit=self.unit, alternative__stage__lte=self.stage,
+                                              alternative__stage__in=active_stages())
+                .select_related("alternative"))
+
 
 class ExerciseAlternative(models.Model):
     exercise = models.ForeignKey(Exercise, on_delete=models.CASCADE, related_name="alternative_links")
