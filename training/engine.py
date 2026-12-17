@@ -422,7 +422,8 @@ def stage_status(user, today=None):
         out["decision"] = "paused"
         return out
     last = ScheduledSession.objects.filter(user=user, started_at__isnull=False).order_by("-date").values_list("date", flat=True).first()
-    if last and (today - last).days >= ABSENCE_DAYS:
+    last = last or versions[-1].effective_date
+    if (today - last).days >= ABSENCE_DAYS:
         out["decision"] = "time_away"
         return out
     test = latest_test(user, today, days=90)

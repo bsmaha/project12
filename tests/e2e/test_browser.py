@@ -171,3 +171,25 @@ def test_narrow_phone_workout_and_recap(new_page):
     page.click("button[value=time]")
     page.wait_for_url(re.compile(r"recap"))
     assert no_overflow(page)
+
+
+def test_stage_card_and_previewed_schedule_change_on_a_phone(new_page):
+    from conftest import NARROW
+    u, s = trainee()
+    page = new_page(u, **NARROW)
+    page.goto("/app/plan/")
+    card = page.locator("section[aria-labelledby=p12-stage]")
+    assert card.count() == 1 and "Stage 1" in page.inner_text("main")
+    assert no_overflow(page)
+    page.goto("/app/profile/schedule/")
+    page.locator("label.p12-chip:has(input[value=wed])").click()
+    page.locator("form button[type=submit], form button:not([type])").last.click()
+    page.wait_for_url(re.compile(r"/review/"))
+    assert "Nothing is saved until you apply it" in page.inner_text("main") and no_overflow(page)
+    u.profile.refresh_from_db()
+    assert u.profile.strength_days == "mon,wed,fri"
+    page.click("button[value=apply]")
+    page.wait_for_url(re.compile(r"/app/plan/$"))
+    u.profile.refresh_from_db()
+    assert u.profile.strength_days == "mon,fri"
+    assert not page.errors

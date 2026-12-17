@@ -34,7 +34,7 @@ LIMITS = {
     "scapular-pull": dict(lo=4, hi=8, inc=1, min_sets=2, max_sets=3),
     "assisted-pull-up": dict(lo=3, hi=8, inc=1, min_sets=2, max_sets=3),
     "negative-pull-up": dict(lo=1, hi=4, inc=1, min_sets=2, max_sets=3),
-    "pull-up": dict(lo=1, hi=6, inc=1, min_sets=3, max_sets=5, evidence=3),
+    "pull-up": dict(lo=1, hi=6, inc=1, min_sets=2, max_sets=5, evidence=3),
 }
 GENERIC_LIMITS = {"reps": dict(lo=1, hi=15, inc=1, min_sets=1, max_sets=3),
                   "seconds": dict(lo=10, hi=60, inc=5, min_sets=1, max_sets=3)}

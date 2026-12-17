@@ -153,6 +153,9 @@ STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
 YOUTUBE_API_KEY = env("P12_YOUTUBE_API_KEY", "")  # optional: admin-side candidate search only
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
+# Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts until a
+# qualified exercise professional has reviewed them (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
+P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)

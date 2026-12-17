@@ -99,9 +99,10 @@ def suggestions(user):
     out = []
     last_trained = (ScheduledSession.objects.filter(user=user, started_at__isnull=False)
                     .order_by("-date").values_list("date", flat=True).first())
-    if last_trained and (today - last_trained).days >= ABSENCE_DAYS:
+    last_trained = last_trained or versions[-1].effective_date  # never trained yet: count from the plan's start
+    if (today - last_trained).days >= ABSENCE_DAYS:
         out.append({"key": f"restart:{last_trained.isoformat()}", "kind": "restart", "title": "Restart gently",
-                    "text": f"It's been {(today - last_trained).days} days since your last session. Missed days stay "
+                    "text": f"It's been {(today - last_trained).days} days since your last session or the start of your plan. Missed days stay "
                             "in your history as skipped; your next three strength sessions are one set of each exercise.",
                     "base": version.number})
         return [s for s in out if s["key"] not in answered]  # nothing else until they're back
@@ -153,7 +154,8 @@ def _frequency_suggestion(user, profile, today, version):
     if missed < MISSED_MIN or missed * 2 < total:
         return None
     pair = _spread_pair(days)
-    return {"key": f"frequency:{since.isoformat()}:{missed}", "kind": "frequency", "title": "Two training days a week?",
+    # one question per plan version: "keep my days" is not asked again tomorrow
+    return {"key": f"frequency:v{version.number}:{",".join(days)}", "kind": "frequency", "title": "Two training days a week?",
             "text": f"{missed} of your last {total} strength days didn't happen. That's real life, not a failure. "
                     f"Training {pair[0].capitalize()} and {pair[1].capitalize()} instead keeps the same rest between "
                     "sessions; nothing missed is made up.", "change": {"strength_days": pair}, "base": version.number}
