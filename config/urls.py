@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from accounts import views as acc
+from coach import views as coach_views
 from core import views as core
 from donations import views as donate
 from health import api as health_api, views as hv
@@ -31,6 +32,18 @@ videos = ([path("exercise/<int:pk>/skip/", tv.video_skip, name="skip"),
 health = ([path("", hv.overview, name="overview"), path("code/", hv.new_code, name="new_code"),
            path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
            path("delete/", hv.delete_data, name="delete")], "health")
+coach = ([
+    path("", coach_views.home, name="home"),
+    path("key/", coach_views.key, name="key"),
+    path("consent/", coach_views.consent, name="consent"),
+    path("ask/", coach_views.ask, name="ask"),
+    path("save/", coach_views.save_review, name="save"),
+    path("discard/", coach_views.discard, name="discard"),
+    path("review/<int:pk>/delete/", coach_views.delete_review, name="delete_review"),
+    path("proposal/<int:pk>/apply/", coach_views.apply_proposal, name="apply"),
+    path("proposal/<int:pk>/decline/", coach_views.reject_proposal, name="reject"),
+    path("forget/", coach_views.forget, name="forget"),
+], "coach")
 support = ([path("dismiss/", tv.support_dismiss, name="dismiss")], "support")
 donations = ([path("", donate.give, name="give")], "donations")
 data = ([
@@ -99,6 +112,7 @@ urlpatterns = [
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),
     path("api/v1/", include(api_v1)),
+    path("app/coach/", include(coach)),
     path("app/support/", include(support)),
     path("app/data/", include(data)),
     path("app/data/health/", include(health)),

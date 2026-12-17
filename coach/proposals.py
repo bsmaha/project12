@@ -1,0 +1,242 @@
+"""Plan-change proposals from any AI (the in-site coach or a connected assistant). The AI's output is untrusted data:
+`create()` checks every operation against the member's current plan, keeps only the allowed ones, and stores them as a
+pending proposal. Nothing changes until the member presses Apply on the website; `apply()` then re-checks everything
+under a lock and either applies all of it or nothing.
+
+Allowed operations, each reusing the app's own rule so no AI path can do what the member could not do by hand:
+- shorten   -> planner.shorten   (the approved one-set variant)
+- postpone  -> planner.postpone  (moves the chain of sessions, keeps rest days)
+- swap      -> an approved alternative the member's equipment and gentle-start setting allow
+- accept_suggestion -> adjust.decide, for an open "reduce" or "restart" suggestion only
+There is no operation that increases sets, reps or seconds, resumes a paused plan, or touches a started session."""
+import re
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from accounts.models import Profile
+from training import adjust, planner
+from training.models import ExerciseAlternative, ScheduledSession
+
+from .models import CoachProposal
+
+SCHEMA = "project12.plan_proposal.v1"
+MAX_OPS = 5
+MAX_RATIONALE = 1000
+KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+OPS = {"shorten", "postpone", "swap", "accept_suggestion"}
+
+# JSON schema handed to providers (strict structured output) and published for MCP clients. Limits such as MAX_OPS
+# are enforced by validate(), not by the schema, because strict mode does not accept every keyword.
+JSON_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["plan_version", "rationale", "operations"],
+    "properties": {
+        "plan_version": {"type": "integer"},
+        "rationale": {"type": "string"},
+        "operations": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["op", "session_id", "exercise", "alternative", "suggestion_key"],
+            "properties": {
+                "op": {"type": "string", "enum": sorted(OPS)},
+                "session_id": {"type": ["integer", "null"]},
+                "exercise": {"type": ["string", "null"]},
+                "alternative": {"type": ["string", "null"]},
+                "suggestion_key": {"type": ["string", "null"]},
+            }}},
+    },
+}
+
+
+class Invalid(Exception):
+    """The proposal as a whole cannot be offered. The message is safe to show."""
+
+
+class Stale(Exception):
+    """The plan changed since the proposal was made. Nothing was applied."""
+
+
+def _session(user, pk, today):
+    if not isinstance(pk, int) or isinstance(pk, bool):
+        return None, "Needs a session id."
+    s = ScheduledSession.objects.filter(user=user, pk=pk).first()  # another member's id looks the same as a missing one
+    if s is None:
+        return None, "No such session in your plan."
+    if s.date < today:
+        return None, "That session is in the past."
+    if s.status != "planned" or s.started_at is not None:
+        return None, "That session has already started or is closed."
+    return s, None
+
+
+def _check(user, profile, op, today, suggestions):
+    """(normalized op with a server-written label, None) or (None, reason)."""
+    if not isinstance(op, dict) or op.get("op") not in OPS:
+        return None, "Unknown change."
+    kind = op["op"]
+    if kind == "accept_suggestion":
+        key = op.get("suggestion_key")
+        s = suggestions.get(key) if isinstance(key, str) else None
+        if s is None:
+            return None, "No such open suggestion."
+        if s["kind"] not in ("reduce", "restart"):
+            return None, "An AI cannot accept a step up; progression follows the app's own criteria."
+        return {"op": kind, "suggestion_key": key, "label": f"Accept suggestion: {s['text']}"}, None
+    session, why = _session(user, op.get("session_id"), today)
+    if session is None:
+        return None, why
+    when = session.date.strftime("%a %-d %b")
+    if kind == "shorten":
+        if session.short:
+            return None, "That session is already the short version."
+        return {"op": kind, "session_id": session.pk, "label": f"{when}: do the short version (one set of each)"}, None
+    if kind == "postpone":
+        if not planner.postpone_plan(session):
+            return None, "That session cannot be postponed."
+        return {"op": kind, "session_id": session.pk,
+                "label": f"{when}: postpone {session.get_kind_display().lower()} to the next free training day"}, None
+    # swap
+    slug, alt_slug = op.get("exercise"), op.get("alternative")
+    attempt = next((a for a in session.attempts.select_related("exercise") if a.exercise.slug == slug), None)
+    if attempt is None:
+        return None, "That exercise is not in that session."
+    link = (ExerciseAlternative.objects.filter(exercise=attempt.exercise, alternative__slug=alt_slug)
+            .select_related("alternative").first() if isinstance(alt_slug, str) else None)
+    if link is None:
+        return None, "Not an approved alternative for that exercise."
+    alt = link.alternative
+    if not alt.usable_with(profile.has):
+        return None, "You don't have the equipment for that alternative."
+    if profile.gentle_start and alt.overhead:
+        return None, "Gentle start excludes overhead and hanging exercises."
+    return {"op": kind, "session_id": session.pk, "exercise": slug, "alternative": alt.slug,
+            "label": f"{when}: {alt.name} instead of {attempt.exercise.name}"}, None
+
+
+def validate(user, payload):
+    """(operations, refused). Raises Invalid when nothing in it can be offered."""
+    if not isinstance(payload, dict):
+        raise Invalid("The coach's answer was not a proposal.")
+    profile = Profile.objects.get(user=user)
+    if profile.paused_at:
+        raise Invalid("Your plan is paused after pain or illness. Resume it yourself when you are ready; "
+                      "an AI cannot change a paused plan.")
+    version = planner.latest_version(user)
+    if version is None or payload.get("plan_version") != version.number:
+        raise Invalid("Your plan changed since this was suggested. Ask again for an up-to-date suggestion.")
+    rationale = payload.get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > MAX_RATIONALE:
+        raise Invalid("The proposal had no usable explanation.")
+    ops = payload.get("operations")
+    if not isinstance(ops, list) or not ops:
+        raise Invalid("The proposal contained no changes.")
+    if len(ops) > MAX_OPS:
+        raise Invalid(f"Too many changes at once (at most {MAX_OPS}).")
+    today = profile.today()
+    suggestions = {s["key"]: s for s in adjust.suggestions(user)}
+    good, refused, seen = [], [], set()
+    for op in ops:
+        checked, why = _check(user, profile, op, today, suggestions)
+        if checked is not None and checked.get("session_id") in seen:
+            checked, why = None, "Only one change per session in one proposal."
+        if checked is None:
+            refused.append({"op": op.get("op") if isinstance(op, dict) else None, "reason": why})
+            continue
+        if "session_id" in checked:
+            seen.add(checked["session_id"])
+        good.append(checked)
+    # accepting a suggestion rebuilds future sessions, so it cannot share a proposal with per-session changes
+    if any(o["op"] == "accept_suggestion" for o in good) and len(good) > 1:
+        raise Invalid("Accepting a suggestion has to be proposed on its own.")
+    if not good:
+        raise Invalid("None of the suggested changes are allowed: " + "; ".join(r["reason"] for r in refused))
+    return good, refused
+
+
+def create(user, source, idempotency_key, payload):
+    """A pending proposal. The same key returns the proposal it already created, so a retry never duplicates."""
+    if not isinstance(idempotency_key, str) or not KEY_RE.match(idempotency_key):
+        raise Invalid("Missing or malformed idempotency key.")
+    existing = CoachProposal.objects.filter(user=user, idempotency_key=idempotency_key).first()
+    if existing:
+        return existing
+    ops, refused = validate(user, payload)
+    try:
+        with transaction.atomic():
+            return CoachProposal.objects.create(
+                user=user, source=source, idempotency_key=idempotency_key, plan_version=payload["plan_version"],
+                rationale=payload["rationale"].strip(), operations=ops, refused=refused)
+    except IntegrityError:
+        return CoachProposal.objects.get(user=user, idempotency_key=idempotency_key)
+
+
+def _swap(session, slug, alt_slug):
+    a = session.attempts.select_related("exercise").get(exercise__slug=slug)
+    alt = ExerciseAlternative.objects.select_related("alternative").get(exercise=a.exercise, alternative__slug=alt_slug).alternative
+    a.substituted_from = a.substituted_from or a.exercise
+    a.exercise = alt
+    a.unit = alt.unit
+    a.substitution_reason = "coach"
+    a.save(update_fields=["substituted_from", "exercise", "unit", "substitution_reason"])
+
+
+def apply(user, pk):
+    """Apply a pending proposal the member owns: all of it, after re-checking each change, or nothing.
+    A proposal that no longer fits is marked stale (that is committed) and Stale is raised."""
+    problem = _apply(user, pk)
+    if problem:
+        raise Stale(problem)
+    return CoachProposal.objects.get(user=user, pk=pk)
+
+
+@transaction.atomic
+def _apply(user, pk):
+    """None when applied, else the reason nothing was applied (no exception inside, so marking stale commits)."""
+    Profile.objects.select_for_update().get(user=user)
+    p = CoachProposal.objects.select_for_update().filter(user=user, pk=pk).first()
+    if p is None:
+        raise CoachProposal.DoesNotExist
+    if p.status != "pending":
+        return "This proposal was already answered."
+    try:
+        ops, _ = validate(user, {"plan_version": p.plan_version, "rationale": p.rationale, "operations": p.operations})
+    except Invalid as e:
+        _close(p, "stale")
+        return f"{e} Nothing was changed."
+    if len(ops) != len(p.operations):
+        _close(p, "stale")
+        return "Part of this proposal no longer fits your plan, so none of it was applied. Ask again."
+    for op in ops:
+        if op["op"] == "accept_suggestion":
+            adjust.decide(user, op["suggestion_key"], accept=True)
+            continue
+        session = ScheduledSession.objects.select_for_update().get(user=user, pk=op["session_id"])
+        if op["op"] == "shorten":
+            planner.shorten(session)
+        elif op["op"] == "postpone":
+            planner.postpone(session)
+        else:
+            _swap(session, op["exercise"], op["alternative"])
+    _close(p, "applied")
+    return None
+
+
+def reject(user, pk):
+    with transaction.atomic():
+        p = CoachProposal.objects.select_for_update().get(user=user, pk=pk)
+        if p.status == "pending":
+            _close(p, "rejected")
+    return p
+
+
+def expire_pending(user, source=None):
+    qs = CoachProposal.objects.filter(user=user, status="pending")
+    if source:
+        qs = qs.filter(source=source)
+    return qs.update(status="stale", decided_at=timezone.now())
+
+
+def _close(p, status):
+    p.status = status
+    p.decided_at = timezone.now()
+    p.save(update_fields=["status", "decided_at"])

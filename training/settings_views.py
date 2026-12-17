@@ -1,5 +1,7 @@
 import datetime as dt
 
+from django.conf import settings
+
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
@@ -43,6 +45,12 @@ def profile(request):
         {"title": "Your data", "rows": [{"label": "Export and import", "value": "JSON or CSV, plan revisions", "url": reverse("data:home")},
                                         {"label": "Delete account", "value": "", "url": reverse("delete_account"), "danger": True}]},
     ]
+    if settings.PROJECT12_COACH_ENABLED:
+        from coach.models import CoachSettings
+        cs = CoachSettings.objects.filter(user=user).first()
+        groups.insert(3, {"title": "AI Coach", "rows": [{
+            "label": "AI Coach", "value": "Your own key · on" if cs and cs.has_key else "Optional · off",
+            "url": reverse("coach:home")}]})
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
 
 

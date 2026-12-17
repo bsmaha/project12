@@ -24,6 +24,20 @@ here is written fresh.
 | 14 | Training domain: planner, set logging, offline queue replay, import/export | — | **New** | No existing project has this domain. |
 | 15 | Tests: pytest + pytest-django, behaviour-oriented | dogear @258c3c4 testing policy | **Reuse (policy)** | Tests cover isolation, idempotency, safety pauses, import rules, video review gate, reminders, webhook signature. |
 
+## AI Coach, BYOK (issue #5)
+
+Audited 2026-12-17. Mostrava = `bsmaha/tutorial-studio` @ee7244e; HashCP @9949c58. No source repository was changed.
+
+| # | Area | Source | Decision | What was taken / why |
+|---|---|---|---|---|
+| 16 | Provider key that never prints | tutorial-studio @ee7244e, `providers/ai/credentials.py` (`Secret`) | **Adapt** | `coach/vault.Secret`: `repr`/`str` are `Secret(****)`; the value is read only by `reveal()` at the request. |
+| 17 | Key encrypted at rest, bound to its owner | tutorial-studio @ee7244e, `shared/vault.py` (AES-256-GCM with associated data) | **Adapt (simplified)** | `coach/vault.py`: AES-GCM, AAD `project12/coach-key/v1/user:<id>`, secret only in the env file (`P12_COACH_SECRET`). Mostrava's X25519 sealing exists because a separate runner decrypts; here the web process makes the call, so a key pair would separate nothing. |
+| 18 | Stdlib JSON transport, injectable for tests | tutorial-studio @ee7244e, `providers/ai/transport.py` | **Adapt** | `coach/provider.Transport`: urllib only, no SDK dependency; tests swap in a fake, so no network in CI. |
+| 19 | OpenAI-compatible request with json_schema structured output | tutorial-studio @ee7244e, `providers/ai/adapters/openai_compat.py`, `catalog.json` (`max_completion_tokens`) | **Adapt** | `coach/provider.body`: strict schema, `store: false`. Parameters checked against the official openai-python 3.72.0 package. |
+| 20 | Provider failure classified by documented error code, message never shown | tutorial-studio @ee7244e, `providers/ai/errors.py`, `diagnostics.py` (`_CODE_CATEGORY`) | **Adapt (subset)** | `coach/provider.classify`: key / quota / busy / model / timeout / unreachable → plain-language messages. One attempt, no retries (a retry could bill the member twice). Mostrava's usage ledger and multi-provider routing dropped: the member pays their provider directly. |
+| 21 | Rate limits on key save, key check and questions | hashcp @9949c58 pattern, already in `core/ratelimit.py` | **Reuse** | 10 key actions / 15 min; 6 questions / 10 min and 30 / day. |
+| 22 | AI proposes, deterministic code applies; member approves | tutorial-studio CLAUDE.md rule; Project12's own `adjust.decide`, `planner.shorten/postpone` | **Reuse (rule + services)** | `coach/proposals.py` validates against the app's own services and applies only on the member's click; shared with the MCP route (#6). |
+
 ## Not reused, and why
 
 - **Dogear nginx config** (`deploy/nginx`): Deddi serves sites through cPanel Apache; a standalone nginx would disturb sibling sites.
