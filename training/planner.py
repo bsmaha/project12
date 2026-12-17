@@ -44,7 +44,7 @@ def back_to_back(codes):
     idx = sorted(WEEKDAY_CODES.index(c) for c in codes if c in WEEKDAY_CODES)
     if len(idx) < 2:
         return False
-    pairs = list(zip(idx, idx[1:])) + [(idx[-1], idx[0] + 7)]  # includes Sun -> Mon
+    pairs = list(zip(idx, idx[1:], strict=False)) + [(idx[-1], idx[0] + 7)]  # includes Sun -> Mon
     return any(b - a == 1 for a, b in pairs)
 
 
@@ -197,7 +197,7 @@ def postpone_plan(session):
     taken = set(ScheduledSession.objects.filter(user=session.user).exclude(pk__in=[c.pk for c in chain]).values_list("date", flat=True))
     dates = [c.date for c in chain]
     new = dates[1:] + [next_slot(profile, session.kind, dates[-1], taken | set(dates))]
-    return list(zip(chain, new))
+    return list(zip(chain, new, strict=False))
 
 
 def preview(session, action):

@@ -7,7 +7,6 @@ from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
-from accounts import emails
 from accounts.models import User
 from conftest import due, make_user
 from donations.models import Donation
@@ -91,7 +90,6 @@ def test_api_import_preview_apply_and_export(planned_user, client_for):
 
 @pytest.mark.django_db
 def test_reminder_unsubscribe_one_click_and_scanner_safe(planned_user, settings):
-    import datetime as dt
     from unittest import mock
     p = planned_user.profile
     p.reminder_enabled = True

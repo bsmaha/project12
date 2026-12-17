@@ -13,7 +13,6 @@ import copy
 import datetime as dt
 
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
 from accounts.models import Profile
 

@@ -1,6 +1,7 @@
 import re
 import time
-import hmac, hashlib
+import hmac
+import hashlib
 
 import pytest
 from django.core import mail
@@ -82,7 +83,6 @@ def test_reminders_once_per_day(planned_user):
     p.reminder_time = "05:00"
     p.save()
     from training.models import ScheduledSession
-    from django.utils import timezone
     s, _ = ScheduledSession.objects.get_or_create(user=planned_user, date=p.today(), defaults=dict(
         plan_version=planner_version(planned_user), kind="mobility", title="Mobility", week=1, day_number=1, seq=99))
     s.status, s.started_at = "planned", None

@@ -2,7 +2,6 @@ import datetime as dt
 import functools
 import zoneinfo
 
-from django.conf import settings
 
 from core.context import support_link
 from django.contrib import messages
@@ -71,6 +70,14 @@ def _date(value):
         return None
 
 
+def _valid_tz(name):
+    try:
+        zoneinfo.ZoneInfo(name)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError, TypeError):
+        return False
+    return True
+
+
 def _days_label(codes):
     return ", ".join(label for code, label in WEEKDAYS if code in codes)
 
@@ -95,12 +102,8 @@ def onboarding(request):
     ctx = {}
     if request.method == "POST":
         p = request.POST
-        if p.get("tz"):
-            try:
-                zoneinfo.ZoneInfo(p["tz"])
-                v["tz"] = p["tz"]
-            except Exception:  # noqa: BLE001
-                pass
+        if p.get("tz") and _valid_tz(p["tz"]):  # an unknown timezone from the phone is ignored; the default stays
+            v["tz"] = p["tz"]
         if "back" in p:
             step = max(1, step - 1)
         else:

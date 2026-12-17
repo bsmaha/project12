@@ -4,7 +4,6 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from conftest import due
 from training import adjust, planner
 from training.models import AdjustmentDecision, ScheduledSession, SetResult
 
