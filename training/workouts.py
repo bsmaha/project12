@@ -47,23 +47,75 @@ def _check_open(session):
         raise Refused("This session is finished.")
 
 
+def todays_session(user, today):
+    """The one session Today offers: today's own, or else the most recent unstarted session from the last
+    OVERDUE_DAYS days when nothing was trained since. Returns (session or None, overdue). Training writes accept
+    only this session (or one already started today), so a stale or direct link can never stack a second workout."""
+    s = ScheduledSession.objects.filter(user=user, date=today).first()
+    if s is not None and s.status != "skipped":
+        return s, False
+    overdue = (ScheduledSession.objects.filter(user=user, status="planned", started_at__isnull=True, date__lt=today,
+                                               date__gte=today - dt.timedelta(days=OVERDUE_DAYS)).order_by("-date").first())
+    if overdue and not ScheduledSession.objects.filter(user=user, date__gt=overdue.date, date__lte=today,
+                                                       started_at__isnull=False).exists():
+        return overdue, True
+    return s, False
+
+
 def _check_trainable(session):
-    """Training writes (start, log, hold, next set, swap) need an open session, an active plan and an eligible date.
-    Viewing, finishing, correcting and undoing stay allowed while the plan is paused."""
+    """Training writes (start, log, hold, next set, swap) need an open session, an active plan, and the session Today
+    offers. Call with the session row locked. Viewing, finishing, correcting and undoing stay allowed while paused."""
     _check_open(session)
-    profile = Profile.objects.get(user_id=session.user_id)  # fresh: a pause may have just been saved
+    profile = Profile.objects.get(user_id=session.user_id)  # fresh: a pause may have just been committed
     if profile.paused_at:
         raise Refused("Your plan is paused. Resume it on Today before training again.")
     today = profile.today()
+    if session.started_at is not None:
+        if session.started_at.astimezone(profile.tz).date() != today:
+            raise Refused("That workout was from an earlier day and is closed. Today's plan is on Today.")
+        return
     if session.date > today:
         raise Refused("This session is not due yet.")
-    if session.started_at is None and session.date < today - dt.timedelta(days=OVERDUE_DAYS):
-        raise Refused("This session is too far in the past to start now.")
+    offered, _overdue = todays_session(session.user, today)
+    if offered is None or offered.pk != session.pk:
+        raise Refused("That isn't today's workout. Today shows what to train now.")
+
+
+def close_stale(user):
+    """Unfinished sessions started on an earlier local day are closed as partial: unfinished sets never carry over.
+    Runs before every training write (and on Today) in its own transaction, locking each row it closes."""
+    profile = Profile.objects.get(user=user)
+    today = profile.today()
+    with transaction.atomic():
+        for s in ScheduledSession.objects.select_for_update().filter(user=user, finished_at__isnull=True,
+                                                                     status__in=["in_progress", "paused"]):
+            began = s.started_at.astimezone(profile.tz).date() if s.started_at else s.date
+            if began < today:  # an overdue session started today is today's workout, not a stale one
+                s.status = "partial"
+                s.finished_at = timezone.now()
+                s.save(update_fields=["status", "finished_at"])
+
+
+def _locked_attempt(user, attempt_pk):
+    session_pk = SessionExercise.objects.values_list("session_id", flat=True).get(pk=attempt_pk, session__user=user)
+    _lock_session(user, session_pk)
+    return SessionExercise.objects.select_for_update().select_related("session").get(pk=attempt_pk)
+
+
+def _lock_session(user, session_pk):
+    """Every write to a session locks its row first, so train, stop, undo and finish on one session are serialised
+    (and always in the same order: session, then its exercises and sets)."""
+    return ScheduledSession.objects.select_for_update().get(pk=session_pk, user=user)
+
+
+def start(user, session_pk):
+    close_stale(user)
+    return _start(user, session_pk)
 
 
 @transaction.atomic
-def start(user, session_pk):
-    session = ScheduledSession.objects.select_for_update().get(pk=session_pk, user=user)
+def _start(user, session_pk):
+    session = _lock_session(user, session_pk)
     if session.finished_at is None:
         _check_trainable(session)
         _mark_started(session, timezone.now())
@@ -101,7 +153,8 @@ def log_set(user, set_pk, actual=None, skipped=False, client_id=""):
     if client_id:
         prior = ClientReceipt.objects.filter(user=user, client_id=client_id).select_related("set_result").first()
         if prior:
-            return _replayed(prior, set_pk, payload)
+            return _replayed(prior, set_pk, payload)  # acknowledged before: answered the same way, even a day later
+    close_stale(user)
     try:
         with transaction.atomic():
             receipt = (ClientReceipt.objects.create(user=user, client_id=client_id, set_pk=int(set_pk), payload=payload)
@@ -124,9 +177,9 @@ def _recorded(target, unit):
 
 
 def _log_set_locked(user, set_pk, actual, skipped):
-    target = SetResult.objects.select_related("attempt__session").get(pk=set_pk, attempt__session__user=user)
+    target = SetResult.objects.select_related("attempt").get(pk=set_pk, attempt__session__user=user)
+    session = _lock_session(user, target.attempt.session_id)
     attempt = SessionExercise.objects.select_for_update().get(pk=target.attempt_id)
-    session = attempt.session
     _check_trainable(session)
     target.refresh_from_db()
     if target.status != "pending":
@@ -160,10 +213,17 @@ def _log_set_locked(user, set_pk, actual, skipped):
     return target, False
 
 
-@transaction.atomic
 def start_hold(user, set_pk):
-    s = SetResult.objects.select_for_update().select_related("attempt__session").get(pk=set_pk, attempt__session__user=user)
-    _check_trainable(s.attempt.session)
+    close_stale(user)
+    return _start_hold(user, set_pk)
+
+
+@transaction.atomic
+def _start_hold(user, set_pk):
+    s = SetResult.objects.select_related("attempt").get(pk=set_pk, attempt__session__user=user)
+    session = _lock_session(user, s.attempt.session_id)
+    s = SetResult.objects.select_for_update().select_related("attempt__session").get(pk=set_pk)
+    _check_trainable(session)
     if s.status == "pending" and s.started_at is None:
         s.started_at = timezone.now()
         s.save(update_fields=["started_at"])
@@ -171,9 +231,14 @@ def start_hold(user, set_pk):
     return s
 
 
-@transaction.atomic
 def next_set(user, attempt_pk):
-    a = SessionExercise.objects.select_for_update().select_related("session").get(pk=attempt_pk, session__user=user)
+    close_stale(user)
+    return _next_set(user, attempt_pk)
+
+
+@transaction.atomic
+def _next_set(user, attempt_pk):
+    a = _locked_attempt(user, attempt_pk)
     _check_trainable(a.session)
     a.resting_until = None
     a.save(update_fields=["resting_until"])
@@ -182,7 +247,7 @@ def next_set(user, attempt_pk):
 
 @transaction.atomic
 def undo_last(user, attempt_pk):
-    a = SessionExercise.objects.select_for_update().select_related("session").get(pk=attempt_pk, session__user=user)
+    a = _locked_attempt(user, attempt_pk)
     _check_open(a.session)
     last = a.sets.exclude(status="pending").order_by("-logged_at", "-number").first()
     if last is None:
@@ -200,8 +265,9 @@ def undo_last(user, attempt_pk):
 @transaction.atomic
 def edit_set(user, set_pk, actual):
     """Correct a number on the recap. Finished sessions stay editable for 24 hours, then they are history."""
-    s = SetResult.objects.select_for_update().select_related("attempt__session").get(pk=set_pk, attempt__session__user=user)
-    session = s.attempt.session
+    s = SetResult.objects.select_related("attempt").get(pk=set_pk, attempt__session__user=user)
+    session = _lock_session(user, s.attempt.session_id)
+    s = SetResult.objects.select_for_update().select_related("attempt__session").get(pk=set_pk)
     if session.finished_at and timezone.now() - session.finished_at > dt.timedelta(hours=24):
         raise Refused("Sessions can be corrected for 24 hours after finishing.")
     if s.status in ("pending", "skipped", "stopped"):
@@ -219,10 +285,15 @@ def edit_set(user, set_pk, actual):
     return s
 
 
-@transaction.atomic
 def swap(user, attempt_pk, alternative, reason=""):
+    close_stale(user)
+    return _swap(user, attempt_pk, alternative, reason)
+
+
+@transaction.atomic
+def _swap(user, attempt_pk, alternative, reason=""):
     """Use an approved alternative. Sets already logged stay with the original exercise."""
-    a = SessionExercise.objects.select_for_update().select_related("session").get(pk=attempt_pk, session__user=user)
+    a = _locked_attempt(user, attempt_pk)
     _check_trainable(a.session)
     if not a.exercise.alternative_links.filter(alternative=alternative).exists():
         raise Refused("Not an approved alternative.")
@@ -251,11 +322,20 @@ def swap(user, attempt_pk, alternative, reason=""):
     return new
 
 
-@transaction.atomic
 def stop(user, session_pk, reason, current_attempt=None):
+    close_stale(user)
+    return _stop(user, session_pk, reason, current_attempt)
+
+
+@transaction.atomic
+def _stop(user, session_pk, reason, current_attempt=None):
     """pain or unwell: stop every remaining set, pause the plan, go to the recap. time: go to the recap.
     pause: come back today. Unlogged sets are never marked complete."""
-    session = ScheduledSession.objects.select_for_update().get(pk=session_pk, user=user)
+    session = _lock_session(user, session_pk)
+    if reason in ("pain", "unwell") and (session.finished_at is not None or session.status == "skipped"):
+        # A safety stop is never refused: on a session that is already closed it still pauses the plan.
+        planner.pause(user, reason)
+        return "recap"
     _check_open(session)
     now = timezone.now()
     if reason in ("pain", "unwell"):
@@ -291,7 +371,7 @@ def is_complete(session):
 @transaction.atomic
 def finish(user, session_pk, difficulty="", discomfort="", note=""):
     """Idempotent: a second finish (double tap, back button) returns the session unchanged."""
-    session = ScheduledSession.objects.select_for_update().get(pk=session_pk, user=user)
+    session = _lock_session(user, session_pk)
     if session.finished_at is not None:
         return session
     if session.status == "skipped" or session.started_at is None:

@@ -187,17 +187,12 @@ def today(request):
     profile = user.profile
     now_local = profile.local_now()
     today_d = now_local.date()
-    planner.close_stale(user, today_d)
+    workouts.close_stale(user)
     planner.ensure_horizon(user)
     if profile.paused_at:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason}})
-    s = ScheduledSession.objects.filter(user=user, date=today_d).first()
-    state = None
-    if s is None or s.status == "skipped":
-        overdue = ScheduledSession.objects.filter(user=user, status="planned", started_at__isnull=True,
-                                                  date__lt=today_d, date__gte=today_d - dt.timedelta(days=2)).order_by("-date").first()
-        if overdue and not ScheduledSession.objects.filter(user=user, date__gt=overdue.date, date__lt=today_d, started_at__isnull=False).exists():
-            s, state = overdue, "overdue"
+    s, overdue = workouts.todays_session(user, today_d)
+    state = "overdue" if overdue else None
     if s is None:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}})
     if state is None:

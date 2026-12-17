@@ -292,11 +292,3 @@ def resume(user, reduced=False):
     profile.pause_reason = ""
     profile.save(update_fields=["paused_at", "pause_reason"])
     restart(user, reduced=reduced, reason="paused")
-
-
-def close_stale(user, today):
-    """Unfinished sessions from earlier days are closed as partial: unfinished sets never carry over."""
-    for s in ScheduledSession.objects.filter(user=user, date__lt=today, status__in=["in_progress", "paused"]):
-        s.status = "partial"
-        s.finished_at = s.finished_at or timezone.now()
-        s.save(update_fields=["status", "finished_at"])
