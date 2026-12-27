@@ -750,6 +750,7 @@ def progress(request):
         ctx["best_sets"] = best[:6]
     ctx["journey"] = _journey(request.user)
     ctx["ai_links"] = coach_hooks.progress_links(request.user)
+    ctx["measurements_on"] = "measurements" in wellness.enabled(user)
     return render(request, "project12/app/progress.html", ctx)
 
 

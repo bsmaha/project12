@@ -1,0 +1,36 @@
+{% extends "project12/base.html" %}
+{% comment %}One measurement over time. s: services.Series; points: newest first, from services.timeline; chart: charts.trend or None;
+   compare: {first, last, change} within the chosen range; hidden: same-day copies from other apps left out.{% endcomment %}
+{% block title %}{{ s.label }} · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div><a href="{% url 'measurements:home' %}" style="font-weight:700">← Measurements</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px;overflow-wrap:anywhere">{{ s.label }}</h1></div>
+    {% if units|length > 1 %}<form method="post" action="{% url 'measurements:units' %}" class="p12-segment" role="group" aria-label="Show in">{% csrf_token %}<input type="hidden" name="metric" value="{{ s.metric.code }}">{% for u in units %}<button name="unit" value="{{ u }}" aria-pressed="{% if u == unit %}true{% else %}false{% endif %}">{{ u }}</button>{% endfor %}</form>{% endif %}
+    {% if total %}
+    <nav class="p12-segment" aria-label="Period">{% for code, label in ranges %}<a href="?range={{ code }}"{% if code == range %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+    <section class="p12-panel" aria-label="Trend">
+      {% if compare %}<dl class="p12-compare"><div><dt>First<br>{{ compare.first.date|date:"j M Y" }}</dt><dd class="p12-mono">{{ compare.first.text }}</dd></div><div><dt>Latest<br>{{ compare.last.date|date:"j M Y" }}</dt><dd class="p12-mono">{{ compare.last.text }}</dd></div><div><dt>Change<br>{{ unit }}</dt><dd class="p12-mono">{{ compare.change }}</dd></div></dl>{% endif %}
+      {% if chart %}<svg width="100%" viewBox="0 0 340 176" role="img" aria-label="{{ s.label }} in {{ unit }}, {{ chart.from }} to {{ chart.to }}. Every value is listed below.">
+        {% for g in chart.grid %}<line x1="44" x2="328" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--p12-line-soft)"/><text x="38" y="{{ g.ty }}" text-anchor="end" font-size="12" fill="var(--p12-muted)" class="p12-mono">{{ g.v }}</text>{% endfor %}
+        {% for l in chart.lines %}<polyline points="{{ l.points }}" fill="none" stroke="var(--p12-blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"{% if l.dashed %} stroke-dasharray="6 4"{% endif %}/>
+        {% for d in l.dots %}<g><title>{{ d.title }}</title><circle cx="{{ d.x }}" cy="{{ d.y }}" r="{% if chart.small %}2.5{% else %}5{% endif %}" {% if d.synced %}fill="#fff" stroke="var(--p12-blue)"{% else %}fill="var(--p12-blue)" stroke="#fff"{% endif %} stroke-width="{% if chart.small %}1{% else %}2{% endif %}"/><circle cx="{{ d.x }}" cy="{{ d.y }}" r="12" fill="transparent"/></g>{% endfor %}
+        {% if l.label %}<text x="328" y="{{ l.label_y }}" text-anchor="end" font-size="12" font-weight="700" fill="var(--p12-ink-2)">{{ l.label }}</text>{% endif %}{% endfor %}
+        <text x="44" y="172" font-size="12" fill="var(--p12-muted)">{{ chart.from }}</text><text x="328" y="172" text-anchor="end" font-size="12" fill="var(--p12-muted)">{{ chart.to }}</text>
+      </svg>
+      {% if chart.both_sources %}<div style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.9375rem"><span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="var(--p12-blue)"/></svg> Entered by you</span><span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#fff" stroke="var(--p12-blue)" stroke-width="2"/></svg> Health Connect</span></div>{% endif %}
+      {% else %}<p class="p12-lede">{% if points %}One value in this period. The chart appears with the second.{% else %}No values in this period.{% endif %}</p>{% endif %}
+    </section>
+    {% else %}<p class="p12-lede">No value yet.</p>{% endif %}
+    <a class="p12-btn p12-btn--primary" href="{{ add_url }}">Add a value</a>
+    {% if points %}<section class="p12-panel" aria-labelledby="p12-all"><h2 id="p12-all" style="margin:0;font-size:1.1875rem">All values in this period</h2>
+      <ol class="p12-values">{% for p in points %}<li><div><span><strong class="p12-mono">{{ p.text }}</strong> {{ unit }}{% if p.original %} <small style="display:inline">(recorded as {{ p.original }})</small>{% endif %}<small>{{ p.date|date:"D j M Y" }}{% if p.time %}, {{ p.time|time:"H:i" }}{% endif %}{% if p.fasting %} · {{ p.fasting }}{% endif %}</small><small>{{ p.source }}</small>{% if p.reported_range %}<small>Range on the report: {{ p.reported_range }}</small>{% endif %}{% if p.note %}<small>{{ p.note }}</small>{% endif %}</span>{% if p.pk %}<a class="p12-agenda__add" href="{% url 'measurements:edit' p.pk %}" aria-label="Correct {{ p.text }} {{ unit }}, {{ p.date|date:'j M Y' }}">Correct</a>{% endif %}</div></li>{% endfor %}</ol>
+    </section>{% endif %}
+    {% if s.key == "weight" %}<p style="margin:0;color:var(--p12-muted)">Weight copied from your phone is listed as Health Connect and can only be corrected in the app that recorded it.{% if hidden %} {{ hidden }} same-day cop{{ hidden|pluralize:"y,ies" }} from another app {{ hidden|pluralize:"is,are" }} left out.{% endif %} <a href="{% url 'health:overview' %}">Health Connect</a></p>{% endif %}
+    {% if s.custom %}<details class="p12-more"><summary>Rename</summary><form method="post" action="{% url 'measurements:custom_rename' s.custom.pk %}" style="display:grid;gap:12px">{% csrf_token %}<label class="p12-field">Name<input type="text" name="name" maxlength="60" required value="{{ s.custom.name }}"></label><button class="p12-btn">Save name</button></form></details>
+    {% if not total %}<form method="post" action="{% url 'measurements:custom_remove' s.custom.pk %}" style="display:grid">{% csrf_token %}<button class="p12-btn p12-btn--stop">Remove {{ s.label }}</button></form>{% endif %}{% endif %}
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="progress" %}
+</div>
+{% endblock %}

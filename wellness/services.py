@@ -7,6 +7,8 @@ import datetime as dt
 from django.db import transaction
 from django.utils import timezone
 
+from measurements import services as measurements
+
 from .models import DayEntry, ModuleSetting
 from .modules import BY_CODE, CODES, DAY_CODES, MODULES
 
@@ -97,7 +99,8 @@ def row(e, profile, today):
         label = f"Done {at:%H:%M}" if at.date() == e.date else f"Done {at.day} {at:%b}, {at:%H:%M}"
     return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else "Any time", "title": e.title, "kind_label": e.kind_label,
             "note": e.note, "status": "completed" if status == "done" else status, "status_label": label,
-            "open": e.status == "planned", "can_finish": e.date <= today}
+            "open": e.status == "planned", "can_finish": e.date <= today,
+            "takes_values": e.module == measurements.MODULE and e.origin != ""}
 
 
 def agenda(user, day):
@@ -132,13 +135,16 @@ def planned_for_reminder(user, day):
 def stored(user):
     """[(code, label, count)] for every module with stored entries, on or off."""
     found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
-    return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
+    counts = {m.code: found.count(m.code) for m in MODULES}
+    counts[measurements.MODULE] += measurements.stored_count(user)
+    return [(m.code, m.label, counts[m.code]) for m in MODULES if counts[m.code]]
 
 
 def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
-    return DayEntry.objects.filter(user=user, module=code).delete()[0]
+    extra = measurements.delete_all(user) if code == measurements.MODULE else 0
+    return extra + DayEntry.objects.filter(user=user, module=code).delete()[0]
 
 
 def export_rows(user):
@@ -148,4 +154,5 @@ def export_rows(user):
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
                          "title": e.title, "note": e.note or None, "status": e.status,
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual"}
-                        for e in DayEntry.objects.filter(user=user)]}
+                        for e in DayEntry.objects.filter(user=user)],
+            "measurements": measurements.export_rows(user)}

@@ -33,7 +33,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Health Connect", "Records imported by the Android companion, with their source and unit", False),
-    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements and reminders you added", False),
+    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements, reminders, measurements and screening results you added", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}

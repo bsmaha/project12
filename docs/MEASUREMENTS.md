@@ -1,0 +1,29 @@
+# Measurements and screening results
+Issue [#28](https://github.com/bsmaha/project12/issues/28). Code: `measurements/`. The `measurements` module of [optional features](WELLNESS.md): off by default, under Progress when on, 403 everywhere when off.
+
+It records, converts for display and subtracts. It has no targets, scores, normal ranges, diagnosis or advice, and nothing here reaches the training engine, the AI coach, MCP apps or Health Connect.
+
+## Data
+| Model | What it is |
+|---|---|
+| `Reading` | One value as entered: number, unit, local date, optional time, source, note. Screening results also have the range printed on the report, kept as written, and fasting status for cholesterol and glucose |
+| `CustomMeasure` | Something the member named, with the one unit they gave it. Never converted |
+| `Cadence` | How often to be reminded |
+| `DisplayUnits` | The units the member chose to see |
+
+- What can be recorded is in `catalog.py`: weight, waist, chest, hips, upper arm and thigh by side, blood pressure, total/LDL/HDL cholesterol, triglycerides, glucose, HbA1c. Its limits only catch typing mistakes.
+- **Units:** the entered value and unit are never rewritten. Without a choice, a value shows in the unit last entered. A converted value is rounded and the page shows the original beside it.
+- **Missing:** an empty field stores nothing. A missing diastolic shows as "–", never 0.
+- **Sending a form twice** stores it once. Two identical values at the same date and time are therefore one value.
+
+## Weight from Health Connect
+Synced weight stays in `HealthSample` and is read, never copied. It is listed beside manual values with its source and can't be edited here. Record ids already stop one record arriving twice. When several apps reported the same day, only the app with the most records overall is shown and the page says how many copies were left out. (Recovery picks one app per 14 days, so the two pages can differ on a day only the other app reported.) Manual values are never merged, averaged or replaced.
+
+## Reminders
+A `Cadence` writes planned `DayEntry` rows 120 days ahead, with origin `cadence:<id>:<date>`. `send_reminders`, which cron already runs, tops them up; there is no new cron job. Months count from the start date, so the 31st becomes the last day of a shorter month.
+- Changing or stopping one replaces only what is still planned from today on. Recorded and missed days stay.
+- "Add values" on Today opens the right form, and saving it marks that reminder done. "Done" and "Skip" still work without values.
+- Emails need the separate opt-in in Profile → Reminders and only count entries.
+
+## The member's own data
+Included in the "Optional features" export, and deleted under Your data → Optional features, also while the module is off. Synced weight is exported and deleted under Health Connect.

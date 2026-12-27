@@ -1,0 +1,21 @@
+{% extends "project12/base.html" %}
+{% comment %}form: CadenceForm; pk when it exists.{% endcomment %}
+{% block title %}Repeat reminder · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'measurements:home' as u %}{% include "project12/includes/_back.html" with href=u label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Repeat reminder</h1>
+    <p class="p12-lede">Puts a reminder on Today and Plan as often as you choose. Missing one has no effect on anything.</p>
+    <form method="post" style="display:grid;gap:16px">{% csrf_token %}
+      {% include "./_field.html" with f=form.title label="Name" type="text" %}
+      {% include "./_select.html" with f=form.group label="What you'll record" %}
+      <div class="p12-value">{% include "./_field.html" with f=form.every label="Every" type="number" %}{% include "./_select.html" with f=form.unit label="Period" %}</div>
+      {% include "./_field.html" with f=form.start label="Starting" type="date" %}
+      {% include "./_field.html" with f=form.time label="Time (optional)" type="time" %}
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+    {% if pk %}<form method="post" action="{% url 'measurements:cadence_delete' pk %}" style="display:grid">{% csrf_token %}<button class="p12-btn p12-btn--stop">Stop this reminder</button></form>{% endif %}
+  </main>
+</div>
+{% endblock %}

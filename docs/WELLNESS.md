@@ -35,3 +35,5 @@ Export has an "Optional features" part, off unless ticked. Your data → Optiona
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every view with `services.day_modules` or `services.enabled`.
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history.
 3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
+
+Built so far: [measurements](MEASUREMENTS.md).

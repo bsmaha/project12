@@ -1,0 +1,30 @@
+{% extends "project12/base.html" %}
+{% comment %}sections: [(title, rows)], rows from measurements.services.overview plus url. empty: [{label, url}].
+   groups: [(code, label)] of screening forms. cadences: [{c, next}].{% endcomment %}
+{% block title %}Measurements · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div><a href="{% url 'progress' %}" style="font-weight:700">← Progress</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Measurements</h1></div>
+    <a class="p12-btn p12-btn--primary" href="{% url 'measurements:add' 'body' %}">Add measurements</a>
+    {% for title, rows in sections %}<section class="p12-panel" aria-label="{{ title }}">
+      <h2 style="margin:0;font-size:1.1875rem">{{ title }}</h2>
+      {% if rows %}<ul class="p12-values">{% for r in rows %}<li><a href="{{ r.url }}"><span><strong>{{ r.series.label }}</strong><small>{{ r.last.date|date:"j M Y" }}{% if r.previous %} · before: {{ r.previous.text }}{% endif %}</small></span><span class="p12-values__now"><b class="p12-mono">{{ r.last.text }}</b> {{ r.unit }}</span></a></li>{% endfor %}</ul>
+      {% else %}<p class="p12-lede">Nothing recorded yet.</p>{% endif %}
+      {% if not forloop.first %}<div class="p12-chip-row">{% for code, label in groups %}<a href="{% url 'measurements:add' code %}">Add {% if code == "hba1c" %}HbA1c{% else %}{{ label|lower }}{% endif %}</a>{% endfor %}</div>{% endif %}
+    </section>{% endfor %}
+    {% if empty %}<p style="margin:0;color:var(--p12-muted)">No value yet: {% for e in empty %}{% if e.url %}<a href="{{ e.url }}">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    <a class="p12-btn" href="{% url 'measurements:custom_new' %}">Add something else</a>
+    <section class="p12-panel" aria-labelledby="p12-repeat">
+      <h2 id="p12-repeat" style="margin:0;font-size:1.1875rem">Repeat reminders</h2>
+      {% if cadences %}<ul class="p12-values">{% for r in cadences %}<li><a href="{% url 'measurements:cadence' r.c.pk %}"><span><strong>{{ r.c.title }}</strong><small>Every {% if r.c.every == 1 %}{{ r.c.unit|slice:":-1" }}{% else %}{{ r.c.every }} {{ r.c.unit }}{% endif %} · next {{ r.next|date:"j M Y" }}{% if r.c.time %}, {{ r.c.time|time:"H:i" }}{% endif %}</small></span></a></li>{% endfor %}</ul>
+      <p style="margin:0;color:var(--p12-muted)">They show on Today and Plan. Emails about them are {% if emails_on %}on{% else %}off{% endif %}: <a href="{% url 'settings_reminders' %}">Reminders</a>.</p>
+      {% else %}<p class="p12-lede">None. Set one if you want measuring days on Today and Plan.</p>{% endif %}
+      <a class="p12-btn" href="{% url 'measurements:cadence_new' %}">Add a repeat reminder</a>
+    </section>
+    <p style="margin:0;color:var(--p12-muted)">For your own records, not medical advice. Only you see this, and it never changes your training. Talk to your doctor about results.</p>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="progress" %}
+</div>
+{% endblock %}
