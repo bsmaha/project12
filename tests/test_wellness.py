@@ -177,6 +177,10 @@ def test_a_write_waits_for_a_simultaneous_turn_off_or_deletion():
     assert isinstance(_while_locked(lambda: services.delete_entries(u, "nutrition"), lambda: services.record(u, e.pk, "done")),
                       DayEntry.DoesNotExist)
     assert not DayEntry.objects.exists()
+    # and the other way round: deleting waits for a write in progress, then removes what it added
+    assert _while_locked(lambda: services.add(u, "nutrition", title="Oats", date=u.profile.today()),
+                         lambda: services.delete_entries(u, "nutrition")) == 1
+    assert not DayEntry.objects.exists()
 
 
 # ---- the day ---------------------------------------------------------------------------------------------------------
