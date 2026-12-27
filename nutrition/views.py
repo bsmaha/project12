@@ -3,15 +3,17 @@ import functools
 import uuid
 
 from django.contrib import messages
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from training.views import app_view
 from wellness import services as wellness
 from wellness.models import DayEntry
-from wellness.views import OFF, writing_view
+from wellness.views import OFF
 
 from . import hooks, ingredients, services
 from .forms import CopyWeekForm, EatenForm, MealForm, PreferencesForm, RangeForm, RecipeForm
@@ -21,13 +23,18 @@ CHANGED = "That meal changed in the meantime. Nothing was saved; check it and tr
 
 
 def meals_view(view):
-    """An app view that also needs nutrition to be on."""
-    @writing_view
+    """An app view that also needs nutrition to be on, here and again inside every write."""
+    @app_view()
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         if "nutrition" not in wellness.enabled(request.user):
             return HttpResponseForbidden(OFF, content_type="text/plain")
-        return view(request, *args, **kwargs)
+        try:
+            return view(request, *args, **kwargs)
+        except wellness.ModuleOff:
+            return HttpResponseForbidden(OFF, content_type="text/plain")
+        except ObjectDoesNotExist as err:  # deleted meanwhile, or someone else's
+            raise Http404 from err
     return wrapper
 
 

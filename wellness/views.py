@@ -2,10 +2,9 @@ import datetime as dt
 import functools
 
 from django.contrib import messages
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -19,26 +18,17 @@ from .modules import MODULES
 OFF = "That feature is off. Turn it on in Profile, under Optional features."
 
 
-def writing_view(view):
-    """An app view whose writes check again, inside their transaction, that the module is on and the row still exists."""
-    @app_view()
+def entry_view(view):
+    """Turns the services' answers into responses: someone else's or a deleted entry is a 404, a module that is off a 403."""
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         try:
             return view(request, *args, **kwargs)
+        except DayEntry.DoesNotExist:
+            raise Http404
         except services.ModuleOff:
             return HttpResponseForbidden(OFF, content_type="text/plain")
-        except ObjectDoesNotExist as err:
-            raise Http404 from err
     return wrapper
-
-
-def _own(request, pk):
-    """(entry, None) for the member's own entry in a module that is on, else (None, 403). Someone else's is a 404."""
-    e = get_object_or_404(DayEntry, pk=pk, user=request.user)
-    if e.module not in services.day_modules(request.user):
-        return None, HttpResponseForbidden(OFF, content_type="text/plain")
-    return e, None
 
 
 def _back_url(request, day):
@@ -90,7 +80,8 @@ def day(request, day):
         "agenda": agenda, "training": training, "previous": date - dt.timedelta(days=1), "next": date + dt.timedelta(days=1)})
 
 
-@writing_view
+@app_view()
+@entry_view
 def add(request):
     profile = request.user.profile
     modules = services.day_modules(request.user)
@@ -99,26 +90,20 @@ def add(request):
     form = EntryForm(profile, modules, request.POST or None,
                      initial={"module": modules[0], "date": _day(request.GET.get("date")) or profile.today()})
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            services.lock_on(request.user, form.cleaned_data["module"])
-            e = DayEntry.objects.create(user=request.user, **form.cleaned_data)
+        e = services.add(request.user, **form.cleaned_data)
         return _back_to(request, e.date)
     return render(request, "project12/app/wellness/entry.html", {"form": form, "back": _back_url(request, _day(str(form["date"].value())))})
 
 
-@writing_view
+@app_view()
+@entry_view
 def edit(request, pk):
-    e, refused = _own(request, pk)
-    if refused:
-        return refused
-    owner = services.edit_url(e)
-    if owner:
-        return redirect(owner)
     profile = request.user.profile
     with transaction.atomic():
+        e = services.lock_entry(request.user, pk)
+        if services.edit_url(e):
+            return redirect(services.edit_url(e))
         if request.method == "POST":
-            services.lock_on(request.user, e.module)
-            e = get_object_or_404(DayEntry.objects.select_for_update(), pk=pk, user=request.user)
             if request.POST.get("status") != e.status:  # recorded or undone somewhere else since this form was opened
                 messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
                 return redirect("wellness:edit", e.pk)
@@ -140,29 +125,24 @@ def edit(request, pk):
 
 
 @require_POST
-@writing_view
+@app_view()
+@entry_view
 def record(request, pk):
-    e, refused = _own(request, pk)
-    if refused:
-        return refused
-    status = request.POST.get("status")
-    if status not in dict(DayEntry.STATUSES):
-        return HttpResponseBadRequest("Unknown status.")
+    e = DayEntry.objects.get(pk=pk, user=request.user)
     try:
-        services.record(request.user, e.pk, status)
+        services.record(request.user, pk, request.POST.get("status"))
+    except ValueError:
+        return HttpResponseBadRequest("Unknown status.")
     except services.Refused as err:
         messages.info(request, str(err))
     return _back_to(request, e.date)
 
 
 @require_POST
-@writing_view
+@app_view()
+@entry_view
 def delete(request, pk):
-    e, refused = _own(request, pk)
-    if refused:
-        return refused
-    services.delete(request.user, e.pk)
-    return _back_to(request, e.date)
+    return _back_to(request, services.delete(request.user, pk))
 
 
 @require_POST

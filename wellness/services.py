@@ -20,7 +20,7 @@ class Refused(Exception):
 
 
 class ModuleOff(Exception):
-    """The module is off, so nothing in it may change."""
+    """A write to a module this member has not turned on."""
 
 
 # ---- settings -----------------------------------------------------------------------------------------------------
@@ -33,13 +33,6 @@ def enabled(user):
 
 def day_modules(user):
     return [c for c in enabled(user) if c in DAY_CODES]
-
-
-def lock_on(user, code):
-    """For every write in a module: call it first, inside the write's transaction. Raises ModuleOff when the module is off, and
-    otherwise holds its setting, so that turning it off, deleting its data or another write waits for this one."""
-    if ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).first() is None:
-        raise ModuleOff(code)
 
 
 def links(user):
@@ -62,9 +55,17 @@ def set_enabled(user, codes):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
 
 
+def require_on(user, code):
+    """Every write to a module's data starts here, inside its transaction. The setting stays locked until the write
+    commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
+    if not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
+        raise ModuleOff(code)
+
+
+@transaction.atomic
 def set_reminders(user, codes):
     """Reminder choices for the modules that are on; others are left alone."""
-    for s in ModuleSetting.objects.filter(user=user, enabled=True, module__in=DAY_CODES):
+    for s in ModuleSetting.objects.select_for_update().filter(user=user, enabled=True, module__in=DAY_CODES):
         if s.reminders != (s.module in codes):
             s.reminders = s.module in codes
             s.save(update_fields=["reminders", "updated_at"])
@@ -78,9 +79,32 @@ def entries(user, start, end):
 
 
 def lock_entry(user, pk):
-    """The member's own entry, locked, with its module held on."""
-    lock_on(user, DayEntry.objects.get(pk=pk, user=user).module)
+    """The member's own entry, locked, with its module on. Call inside a transaction. Raises DayEntry.DoesNotExist for
+    someone else's entry or one deleted meanwhile, and ModuleOff."""
+    require_on(user, DayEntry.objects.values_list("module", flat=True).get(pk=pk, user=user))
     return DayEntry.objects.select_for_update().get(pk=pk, user=user)
+
+
+def edit_url(e):
+    """Where the module that owns an entry edits it, or "" when the short form does."""
+    return nutrition.edit_url(e) if e.module == "nutrition" else ""
+
+
+@transaction.atomic
+def add(user, module, **fields):
+    require_on(user, module)
+    return DayEntry.objects.create(user=user, module=module, **fields)
+
+
+@transaction.atomic
+def delete(user, pk):
+    e = lock_entry(user, pk)
+    day = e.date
+    if e.module == "nutrition":
+        nutrition.delete(user, pk)
+    else:
+        e.delete()
+    return day
 
 
 @transaction.atomic
@@ -102,21 +126,6 @@ def record(user, pk, status):
     if status == "planned" and e.module == "nutrition":
         nutrition.undone(e)
     return e
-
-
-def edit_url(e):
-    """Where an entry that a module's schedule or form made is edited, or "" for one added with the short form."""
-    return nutrition.edit_url(e) if e.module == "nutrition" else ""
-
-
-@transaction.atomic
-def delete(user, pk):
-    """Delete one entry, through the module it belongs to."""
-    e = lock_entry(user, pk)
-    if e.module == "nutrition":
-        nutrition.delete(user, pk)
-    else:
-        e.delete()
 
 
 def local_moment(profile, day, time):
@@ -192,12 +201,12 @@ def stored(user):
 
 @transaction.atomic
 def delete_entries(user, code):
+    """Delete a module's entries, on or off, and return how many. Takes the same lock as every write (require_on), so
+    something being added to one of these entries is either saved first and deleted too, or refused."""
     if code not in BY_CODE:
         raise ValueError(code)
-    list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))  # wait for a write that is under way
-    rows = DayEntry.objects.filter(user=user, module=code)
-    n = rows.count()  # not delete()'s total, which also counts what hangs on an entry
-    rows.delete()
+    list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
+    n = DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
     return n + (nutrition.delete_all(user) if code == "nutrition" else 0)
 
 

@@ -26,7 +26,7 @@ ENTRY_FIELDS = ["title", "time", "note"]
 
 def lock(user):
     """Raises wellness.ModuleOff when nutrition is off."""
-    wellness.lock_on(user, "nutrition")
+    wellness.require_on(user, "nutrition")
 
 
 def meals(user):
