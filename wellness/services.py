@@ -1,0 +1,151 @@
+"""Optional module settings and the entries they add to the existing Today and Plan pages.
+
+Everything a member sees or gets emailed about goes through `day_modules`, so a module that is off disappears from
+every page and reminder at once while its entries stay stored. Nothing here reads or writes workouts."""
+import datetime as dt
+
+from django.db import transaction
+from django.utils import timezone
+
+from .models import DayEntry, ModuleSetting
+from .modules import BY_CODE, CODES, DAY_CODES, MODULES
+
+
+class Refused(Exception):
+    """Understood, but not possible for this entry as it is now."""
+
+
+# ---- settings -----------------------------------------------------------------------------------------------------
+
+def enabled(user):
+    """Codes of the modules this member has turned on, in display order."""
+    on = set(ModuleSetting.objects.filter(user=user, enabled=True).values_list("module", flat=True))
+    return [c for c in CODES if c in on]
+
+
+def day_modules(user):
+    return [c for c in enabled(user) if c in DAY_CODES]
+
+
+def reminder_modules(user):
+    return list(ModuleSetting.objects.filter(user=user, enabled=True, reminders=True, module__in=DAY_CODES)
+                .values_list("module", flat=True))
+
+
+@transaction.atomic
+def set_enabled(user, codes):
+    """Turn on exactly `codes`. Turning a module off keeps its entries and clears its reminder choice, so turning it
+    back on never restarts emails by itself."""
+    on = set(enabled(user))
+    for code in CODES:
+        if (code in codes) != (code in on):
+            ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
+
+
+def set_reminders(user, codes):
+    """Reminder choices for the modules that are on; others are left alone."""
+    for s in ModuleSetting.objects.filter(user=user, enabled=True, module__in=DAY_CODES):
+        if s.reminders != (s.module in codes):
+            s.reminders = s.module in codes
+            s.save(update_fields=["reminders", "updated_at"])
+
+
+# ---- entries ------------------------------------------------------------------------------------------------------
+
+def entries(user, start, end):
+    """Entries of the modules that are on, from start to end inclusive: by day, then time, any-time ones last."""
+    return DayEntry.objects.filter(user=user, module__in=day_modules(user), date__gte=start, date__lte=end)
+
+
+def _lock(user, pk):
+    return DayEntry.objects.select_for_update().get(pk=pk, user=user)
+
+
+@transaction.atomic
+def record(user, pk, status):
+    """Mark an entry done or skipped, or put it back to planned. Repeating a tap changes nothing, so a retry never
+    moves the recorded time. Changing done to skipped (or back) goes through planned."""
+    e = _lock(user, pk)
+    if e.status == status:
+        return e
+    if status != "planned" and e.status != "planned":
+        raise Refused(f"Already recorded as {e.get_status_display().lower()}. Undo it first to change it.")
+    if status == "done" and e.date > user.profile.today():
+        raise Refused("That's planned for a later day. Move it to today first, or mark it done on the day.")
+    e.status = status
+    e.done_at = timezone.now() if status == "done" else None
+    e.save(update_fields=["status", "done_at", "updated_at"])
+    return e
+
+
+def local_moment(profile, day, time):
+    """The moment a wall-clock time happened, or None when the clocks skipped it. A repeated time is its first pass."""
+    moment = dt.datetime.combine(day, time, tzinfo=profile.tz)
+    back = moment.astimezone(dt.UTC).astimezone(profile.tz)
+    return moment if back.replace(tzinfo=None) == moment.replace(tzinfo=None) else None
+
+
+# ---- what the pages show --------------------------------------------------------------------------------------------
+
+def row(e, profile, today):
+    """An entry as the templates read it. Missed is shown, never stored: the entry can still be recorded late."""
+    status, label = e.status, e.get_status_display()
+    if status == "planned" and e.date < today:
+        status, label = "skipped", "Missed"
+    if e.done_at:
+        at = e.done_at.astimezone(profile.tz)
+        label = f"Done {at:%H:%M}" if at.date() == e.date else f"Done {at.day} {at:%b}, {at:%H:%M}"
+    return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else "Any time", "title": e.title, "kind_label": e.kind_label,
+            "note": e.note, "status": "completed" if status == "done" else status, "status_label": label,
+            "open": e.status == "planned", "can_finish": e.date <= today}
+
+
+def agenda(user, day):
+    """The day's entries for Today and the day page, or None when no module that has entries is on."""
+    if not day_modules(user):
+        return None
+    profile = user.profile
+    today = profile.today()
+    return {"date": day, "rows": [row(e, profile, today) for e in entries(user, day, day)]}
+
+
+def calendar_notes(user, start, end):
+    """{date: "3 more · 1 done"} for the Plan calendar, or None when no module that has entries is on."""
+    if not day_modules(user):
+        return None
+    counts = {}
+    for day, status in entries(user, start, end).values_list("date", "status"):
+        c = counts.setdefault(day, [0, 0])
+        c[0] += 1
+        c[1] += status == "done"
+    return {day: f"{n} {'entry' if n == 1 else 'entries'}" + (f" · {done} done" if done else "")
+            for day, (n, done) in counts.items()}
+
+
+def planned_for_reminder(user, day):
+    """How many still-open entries the daily email may count: only modules that are on with reminders on."""
+    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=reminder_modules(user)).count()
+
+
+# ---- the member's own data: works for modules that are off too ------------------------------------------------------
+
+def stored(user):
+    """[(code, label, count)] for every module with stored entries, on or off."""
+    found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
+
+
+def delete_entries(user, code):
+    if code not in BY_CODE:
+        raise ValueError(code)
+    return DayEntry.objects.filter(user=user, module=code).delete()[0]
+
+
+def export_rows(user):
+    chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user)}
+    return {"modules": [{"module": c, "enabled": c in chosen and chosen[c].enabled, "reminders": c in chosen and chosen[c].reminders}
+                        for c in CODES],
+            "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
+                         "title": e.title, "note": e.note or None, "status": e.status,
+                         "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual"}
+                        for e in DayEntry.objects.filter(user=user)]}

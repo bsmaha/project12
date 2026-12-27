@@ -1,0 +1,37 @@
+# Optional features
+Parent issue [#25](https://github.com/bsmaha/project12/issues/25); this foundation is [#30](https://github.com/bsmaha/project12/issues/30). Code: `wellness/`.
+
+Five modules, each off until the member turns it on in Profile → Optional features: `nutrition`, `supplements`, `measurements`, `photos`, `strength`. With all of them off, every page and email is the same as without them.
+
+## Settings
+`ModuleSetting` holds one member's choice for one module. **No row means off**, so no migration touches existing accounts and new accounts need no setup. `services.enabled(user)` lists what is on; `services.day_modules(user)` lists the ones that add entries to a day (all but `strength`).
+
+Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails.
+
+## Entries
+`DayEntry` is one planned thing on one local day, for every module. Workouts are not entries: `ScheduledSession` stays their only record, and neither moves the other.
+
+| Field | Meaning |
+|---|---|
+| `module` | Which module owns it |
+| `date`, `time` | Planned wall clock in the member's timezone; no time means any time that day. A clock change never moves it |
+| `status` | `planned`, `done` or `skipped`. "Missed" is shown for a past planned entry and never stored |
+| `done_at` | The actual moment (UTC). Set only when the member records it, never by a reminder |
+| `origin` | Empty when added by hand. A schedule writes a stable key, such as `schedule:12:2027-01-04`; the database refuses a second entry with the same key |
+
+`services.record` is the one write for done, skipped and undo. Repeating it changes nothing. After an entry is recorded, only its note and actual time can be corrected; undo it first to change the plan.
+
+## Where it shows
+- **Today**: "Also today" under the workout card, ordered by time, with any-time entries last. It also shows on rest days and while the plan is paused.
+- **Plan**: the same calendar, with an entry count per day. When a module is on, a day opens `/app/day/<date>/`: that day's workout or rest, then its entries.
+
+## Reminders
+`send_reminders` still sends one reminder email a day at most, at the time chosen in Profile → Reminders. Each module needs its own opt-in there. The email names the workout as before and only counts entries: no titles, notes or module names. Unsubscribing turns all of it off. Entries added after that day's email went out are not emailed, and there are no per-entry reminder times yet.
+
+## Data
+Export has an "Optional features" part, off unless ticked. Your data → Optional features deletes a module's entries, also while it is off. Deleting the account deletes everything. Nothing here is shared with the AI coach, MCP apps or Health Connect.
+
+## Building a module on this
+1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every view with `services.day_modules` or `services.enabled`.
+2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history.
+3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.

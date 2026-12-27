@@ -1,0 +1,64 @@
+import datetime as dt
+
+from django import forms
+from django.utils import timezone
+
+from . import services
+from .modules import BY_CODE
+
+RANGE_DAYS = 366
+
+
+class EntryForm(forms.Form):
+    """Add or change a planned entry. The module can't change afterwards."""
+
+    module = forms.ChoiceField(error_messages={"required": "Choose what to add.", "invalid_choice": "Choose one of the options shown."})
+    title = forms.CharField(max_length=80, error_messages={"required": "Give it a short name."})
+    date = forms.DateField(error_messages={"required": "Choose a day.", "invalid": "Choose a day."})
+    time = forms.TimeField(required=False)
+    note = forms.CharField(max_length=300, required=False)
+
+    def __init__(self, profile, modules, *args, editing=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.today = profile.today()
+        self.fields["module"].choices = [(c, BY_CODE[c].entry) for c in modules]
+        if editing:
+            del self.fields["module"]
+
+    def clean_date(self):
+        day = self.cleaned_data["date"]
+        if abs((day - self.today).days) > RANGE_DAYS:
+            raise forms.ValidationError("Choose a day within a year of today.")
+        return day
+
+
+class RecordedForm(forms.Form):
+    """Correct an entry that is already recorded: when it happened, and the note. What was planned stays as it was."""
+
+    note = forms.CharField(max_length=300, required=False)
+    done_date = forms.DateField(error_messages={"required": "Choose a day.", "invalid": "Choose a day."})
+    done_time = forms.TimeField(error_messages={"required": "Choose a time.", "invalid": "Choose a time."})
+
+    def __init__(self, profile, entry, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.profile, self.entry = profile, entry
+        if entry.status != "done":
+            del self.fields["done_date"], self.fields["done_time"]
+
+    def clean(self):
+        data = super().clean()
+        if self.entry.status != "done" or not data.get("done_date") or not data.get("done_time"):
+            return data
+        if abs((data["done_date"] - self.entry.date).days) > RANGE_DAYS:
+            raise forms.ValidationError("Choose a day within a year of the planned day.")
+        before = self.entry.done_at.astimezone(self.profile.tz)
+        if (data["done_date"], data["done_time"]) == (before.date(), dt.time(before.hour, before.minute)):
+            data["done_at"] = self.entry.done_at  # untouched: keep the exact moment, also in a repeated hour
+            return data
+        moment = services.local_moment(self.profile, data["done_date"], data["done_time"])
+        if moment is None:
+            raise forms.ValidationError("The clocks went forward and skipped that time. Choose another.")
+        if moment > timezone.now():
+            raise forms.ValidationError("That time hasn't happened yet.")
+        data["done_at"] = moment
+        return data

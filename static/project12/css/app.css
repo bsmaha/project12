@@ -302,3 +302,17 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-feats h3 .p12-tag { white-space: nowrap; font-size: .8125rem; }
 .p12-feats p { margin: 0; color: var(--p12-ink-2); line-height: 1.5; }
 @media (max-width: 820px) { .p12-feats { grid-template-columns: minmax(0, 1fr); } .p12-feats li { padding: 18px; } .p12-feats-wrap > h2 { padding-top: 48px; } }
+
+/* Optional features: a day's entries on Today and the day page */
+.p12-agenda { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--p12-line-soft); }
+.p12-agenda li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--p12-line-soft); }
+.p12-agenda__time { font-size: var(--p12-small); font-weight: 700; }
+.p12-agenda__what { display: grid; align-content: center; min-height: var(--p12-tap); text-decoration: none; overflow-wrap: anywhere; }
+.p12 .p12-agenda__what { color: var(--p12-ink); }
+.p12-agenda__what small { font-size: var(--p12-small); color: var(--p12-muted); }
+.p12-agenda form { grid-column: 2 / -1; display: flex; gap: 8px; }
+.p12-agenda form .p12-btn { min-height: var(--p12-tap); font-size: 1rem; }
+.p12-agenda form .p12-btn--text { padding: 0; }
+.p12-agenda__add { font-weight: 700; min-height: var(--p12-tap); display: inline-flex; align-items: center; }
+.p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
+.p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }

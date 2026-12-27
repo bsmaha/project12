@@ -3,7 +3,8 @@
 {% block title %}Reminders · Project12{% endblock %}
 {% block fields %}
 <h1 class="p12-h1">Reminders</h1>
-<p class="p12-lede">One email on training days. Off by default, never more than one a day.</p>
-<label class="p12-option"><input type="checkbox" name="email_enabled" {% if form.email_enabled.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Email reminder</span><span class="p12-option__note">Sent to {{ user.email }} · {{ user.profile.timezone }}</span></span></label>
-<label class="p12-field">Time<select name="send_time">{% for v, l in time_choices %}<option value="{{ v }}"{% if v == form.send_time.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+<p class="p12-lede">{% if modules %}One email a day at most, on days with something planned. Off by default.{% else %}One email on training days. Off by default, never more than one a day.{% endif %}</p>
+<label class="p12-option"><input type="checkbox" name="email_enabled" {% if form.email_enabled.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{% if modules %}Workouts and weekly summary{% else %}Email reminder{% endif %}</span><span class="p12-option__note">Sent to {{ user.email }} · {{ user.profile.timezone }}</span></span></label>
+{% for m in modules %}<label class="p12-option"><input type="checkbox" name="modules" value="{{ m.code }}" {% if m.on %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ m.label }}</span><span class="p12-option__note">The email only says how many entries are planned, never what they are.</span></span></label>
+{% endfor %}<label class="p12-field">Time<select name="send_time">{% for v, l in time_choices %}<option value="{{ v }}"{% if v == form.send_time.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
 {% endblock %}

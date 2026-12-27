@@ -3,7 +3,7 @@
 {% block account %}
 {% if state == "ask" %}
 <h1 class="p12-h1">Stop reminder emails?</h1>
-<p class="p12-lede">You'll stop getting session reminders and the weekly summary. Account emails, such as password resets, still arrive.</p>
+<p class="p12-lede">You'll stop getting daily reminders and the weekly summary. Account emails, such as password resets, still arrive.</p>
 <form method="post">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Unsubscribe</button></form>
 {% elif state == "done" %}
 <h1 class="p12-h1">Unsubscribed</h1>

@@ -18,6 +18,7 @@ from django.views.decorators.http import require_POST
 from accounts import terms
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
 from coach import hooks as coach_hooks
+from wellness import services as wellness
 
 from . import adjust, catalog, engine, planner, stages, workouts
 from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
@@ -211,13 +212,16 @@ def today(request):
     today_d = now_local.date()
     workouts.close_stale(user)
     planner.ensure_horizon(user)
+    agenda = wellness.agenda(user, today_d)  # None unless the member turned an optional module on
     if profile.paused_at:
-        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason}})
+        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason},
+                                                            "agenda": agenda})
     s, overdue = workouts.todays_session(user, today_d)
     state = "overdue" if overdue and s.started_at is None else None  # started: resumed or done, like any other
     checkin = _checkin_session(user, today_d)
     if s is None:
-        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}, "checkin": checkin})
+        return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}, "checkin": checkin,
+                                                            "agenda": agenda})
     if state is None:
         if s.status in ("completed", "partial"):
             state = "done"
@@ -234,7 +238,7 @@ def today(request):
            "started_at": s.started_at.astimezone(profile.tz) if s.started_at else None,
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
            "status": s.status}
-    return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin,
+    return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin, "agenda": agenda,
                                                         "ai_links": coach_hooks.today_links(request.user)})
 
 
@@ -574,6 +578,31 @@ def resume_plan(request):
 
 # ---- plan, history, progress ------------------------------------------------------------------------------------------
 
+def calendar_days(user, start, end):
+    """The training side of each day from start up to end: one dict per day, as the Plan calendar shows it."""
+    profile = user.profile
+    today_d = profile.today()
+    by_date = {s.date: s for s in ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end)}
+    moved = {s.original_date: s for s in ScheduledSession.objects.filter(user=user, original_date__gte=start, original_date__lt=end)}
+    days = []
+    for i in range((end - start).days):
+        d = start + dt.timedelta(days=i)
+        s = by_date.get(d)
+        if s is not None:
+            status = calendar_status(s, today_d)
+            url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
+                reverse("today") if d == today_d else f"#d{s.pk}")
+            days.append({"date": d, "kind_label": s.get_kind_display(), "status": status,
+                         "status_label": calendar_label(status, s, today_d), "is_today": d == today_d, "url": url, "session": s})
+        elif d in moved:
+            days.append({"date": d, "kind_label": moved[d].get_kind_display(), "status": "postponed", "status_label": "Postponed",
+                         "is_today": d == today_d, "url": "#"})
+        else:
+            days.append({"date": d, "kind_label": "Rest" if planner.slot_kind(profile, d) == "rest" else "Free",
+                         "status": "rest", "status_label": "Rest", "is_today": d == today_d, "url": "#"})
+    return days
+
+
 @app_view()
 def plan(request):
     user = request.user
@@ -582,34 +611,21 @@ def plan(request):
     planner.ensure_horizon(user)
     start = today_d - dt.timedelta(days=today_d.weekday() + 7)
     end = start + dt.timedelta(days=35)
-    sessions = list(ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end))
-    by_date = {s.date: s for s in sessions}
-    moved = {s.original_date: s for s in ScheduledSession.objects.filter(user=user, original_date__gte=start, original_date__lt=end)}
+    all_days = calendar_days(user, start, end)
+    notes = wellness.calendar_notes(user, start, end - dt.timedelta(days=1))
+    if notes is not None:  # an optional module is on: a day opens with everything planned on it
+        for d in all_days:
+            d["note"] = notes.get(d["date"], "")
+            d["url"] = reverse("wellness:day", args=[d["date"].isoformat()])
     weeks = []
     for w in range(5):
-        days = []
-        for i in range(7):
-            d = start + dt.timedelta(days=w * 7 + i)
-            s = by_date.get(d)
-            if s is not None:
-                status = calendar_status(s, today_d)
-                url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
-                    reverse("today") if d == today_d else f"#d{s.pk}")
-                days.append({"date": d, "kind_label": s.get_kind_display(), "status": status,
-                             "status_label": calendar_label(status, s, today_d), "is_today": d == today_d, "url": url})
-            elif d in moved:
-                days.append({"date": d, "kind_label": moved[d].get_kind_display(), "status": "postponed", "status_label": "Postponed",
-                             "is_today": d == today_d, "url": "#"})
-            else:
-                days.append({"date": d, "kind_label": "Rest" if planner.slot_kind(profile, d) == "rest" else "Free",
-                             "status": "rest", "status_label": "Rest", "is_today": d == today_d, "url": "#"})
         label = "This week" if start + dt.timedelta(days=w * 7) <= today_d < start + dt.timedelta(days=w * 7 + 7) else \
             f"Week of {(start + dt.timedelta(days=w * 7)).strftime('%-d %b')}"
-        weeks.append({"label": label, "days": days})
+        weeks.append({"label": label, "days": all_days[w * 7:w * 7 + 7]})
     version = planner.latest_version(user)
     n = engine.meta_of(version.template, version.stage)["stage"] if version else 1
     stage = catalog.STAGES[n - 1]
-    today_s = by_date.get(today_d)
+    today_s = next((d.get("session") for d in all_days if d["is_today"]), None)
     sugg = adjust.suggestions(user)
     for sg in sugg:
         if sg["kind"] != "restart":

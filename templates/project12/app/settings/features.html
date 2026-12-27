@@ -1,0 +1,11 @@
+{% extends "project12/app/settings/_base.html" %}
+{% comment %}modules: wellness.modules.MODULES; on: [codes].{% endcomment %}
+{% block title %}Optional features · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Optional features</h1>
+<p class="p12-lede">All off unless you turn them on. Your pull-up plan works the same either way. What you add shows on Today and Plan, only to you.</p>
+<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-sr">Optional features</legend>
+  {% for m in modules %}<label class="p12-option"><input type="checkbox" name="modules" value="{{ m.code }}" {% if m.code in on %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ m.label }}</span><span class="p12-option__note">{{ m.note }}</span></span></label>{% endfor %}
+</fieldset>
+<p style="margin:0;color:var(--p12-muted)">Turning a feature off hides it and stops its reminders. Its entries are kept until you delete them under <a href="{% url 'data:home' %}">Your data</a>.</p>
+{% endblock %}
