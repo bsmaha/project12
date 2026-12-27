@@ -29,9 +29,22 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 `send_reminders` still sends one reminder email a day at most, at the time chosen in Profile → Reminders. Each module needs its own opt-in there. The email names the workout as before and only counts entries: no titles, notes or module names. Unsubscribing turns all of it off. Entries added after that day's email went out are not emailed, and there are no per-entry reminder times yet.
 
 ## Data
-Export has an "Optional features" part, off unless ticked. Your data → Optional features deletes a module's entries, also while it is off. Deleting the account deletes everything. Nothing here is shared with the AI coach, MCP apps or Health Connect.
+Export has an "Optional features" part, off unless ticked. Your data → Optional features deletes a module's entries and supplements, also while it is off. Deleting the account deletes everything. Nothing here is shared with the AI coach, MCP apps or Health Connect.
+
+## Supplements ([#32](https://github.com/bsmaha/project12/issues/32))
+Code: `supplements/`. A tracking tool only: it has no suggested amounts, interaction checks or advice on a missed entry, and the pages say so.
+
+- `Supplement` is the product and its schedule. A slot is a clock time or a label such as "With breakfast"; labels have no clock time, so none is shown. Units are shown as entered and never converted.
+- `Dose` belongs to one `DayEntry` and copies the amount, strength and instructions it was planned with. Later edits, or deleting the supplement, never change it. `taken` is the recorded amount; empty on a taken entry means not known.
+- Entries are planned 35 days ahead and extended when a page or the reminder run needs them. `planned_through` only moves forward, so a deleted entry stays deleted.
+- A schedule change replaces unrecorded entries from today, or from tomorrow when something is already recorded today, so a started day is never planned twice.
+- Turning the module off removes unrecorded entries from today on. Turning it on plans again from that day, so days off don't show as not logged.
+- Stock is an estimate: the member's own count, less amounts recorded since. The pace needs a week of records.
+- `services.refills(user)` lists what the member marked for refill, for a shopping list to offer.
+- Reminders are the shared daily email. There are no per-dose reminders.
 
 ## Building a module on this
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every view with `services.day_modules` or `services.enabled`.
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history.
 3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
+4. In `wellness/modules.py`, `done` and `missed` set the module's words, and `home` and `home_label` link its own page from Today and Profile.

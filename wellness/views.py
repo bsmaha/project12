@@ -93,6 +93,8 @@ def edit(request, pk):
     e, refused = _own(request, pk)
     if refused:
         return refused
+    if hasattr(e, "dose"):
+        return redirect("supplements:log", e.pk)
     profile = request.user.profile
     with transaction.atomic():
         if request.method == "POST":
@@ -152,5 +154,5 @@ def delete_stored(request):
         messages.info(request, "Nothing was deleted. Choose a feature and tick the box to confirm.")
     else:
         n = sum(services.delete_entries(request.user, c) for c in codes)
-        messages.info(request, f"Deleted {n} {'entry' if n == 1 else 'entries'}.")
+        messages.info(request, f"Deleted {n} saved {'item' if n == 1 else 'items'}.")
     return redirect("data:home")

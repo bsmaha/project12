@@ -5,7 +5,11 @@ every page and reminder at once while its entries stay stored. Nothing here read
 import datetime as dt
 
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
+
+from supplements import services as supplements, units
+from supplements.models import Supplement
 
 from .models import DayEntry, ModuleSetting
 from .modules import BY_CODE, CODES, DAY_CODES, MODULES
@@ -40,6 +44,8 @@ def set_enabled(user, codes):
     for code in CODES:
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
+            if code == supplements.MODULE:
+                supplements.switched(user, code in codes)
 
 
 def set_reminders(user, codes):
@@ -54,7 +60,10 @@ def set_reminders(user, codes):
 
 def entries(user, start, end):
     """Entries of the modules that are on, from start to end inclusive: by day, then time, any-time ones last."""
-    return DayEntry.objects.filter(user=user, module__in=day_modules(user), date__gte=start, date__lte=end)
+    modules = day_modules(user)
+    if supplements.MODULE in modules:
+        supplements.extend(user)
+    return DayEntry.objects.filter(user=user, module__in=modules, date__gte=start, date__lte=end).select_related("dose")
 
 
 def _lock(user, pk):
@@ -75,6 +84,7 @@ def record(user, pk, status):
     e.status = status
     e.done_at = timezone.now() if status == "done" else None
     e.save(update_fields=["status", "done_at", "updated_at"])
+    supplements.recorded(e)
     return e
 
 
@@ -89,15 +99,22 @@ def local_moment(profile, day, time):
 
 def row(e, profile, today):
     """An entry as the templates read it. Missed is shown, never stored: the entry can still be recorded late."""
+    module, dose = BY_CODE[e.module], getattr(e, "dose", None)
     status, label = e.status, e.get_status_display()
     if status == "planned" and e.date < today:
-        status, label = "skipped", "Missed"
+        status, label = "skipped", module.missed
     if e.done_at:
         at = e.done_at.astimezone(profile.tz)
-        label = f"Done {at:%H:%M}" if at.date() == e.date else f"Done {at.day} {at:%b}, {at:%H:%M}"
-    return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else "Any time", "title": e.title, "kind_label": e.kind_label,
-            "note": e.note, "status": "completed" if status == "done" else status, "status_label": label,
+        label = f"{module.done} {at:%H:%M}" if at.date() == e.date else f"{module.done} {at.day} {at:%b}, {at:%H:%M}"
+    return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else units.short(dose.slot) if dose else "Any time",
+            "title": e.title, "kind_label": e.kind_label, "done_label": module.done,
+            "note": " · ".join(x for x in (dose.detail if dose else "", e.note) if x), "status": "completed" if status == "done" else status, "status_label": label,
             "open": e.status == "planned", "can_finish": e.date <= today}
+
+
+def links(user):
+    """Each module's own page, for the modules that are on and have one."""
+    return [{"label": BY_CODE[c].home_label, "url": reverse(BY_CODE[c].home)} for c in enabled(user) if BY_CODE[c].home]
 
 
 def agenda(user, day):
@@ -106,7 +123,7 @@ def agenda(user, day):
         return None
     profile = user.profile
     today = profile.today()
-    return {"date": day, "rows": [row(e, profile, today) for e in entries(user, day, day)]}
+    return {"date": day, "rows": [row(e, profile, today) for e in entries(user, day, day)], "links": links(user)}
 
 
 def calendar_notes(user, start, end):
@@ -124,7 +141,10 @@ def calendar_notes(user, start, end):
 
 def planned_for_reminder(user, day):
     """How many still-open entries the daily email may count: only modules that are on with reminders on."""
-    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=reminder_modules(user)).count()
+    modules = reminder_modules(user)
+    if supplements.MODULE in modules:
+        supplements.extend(user)
+    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=modules).count()
 
 
 # ---- the member's own data: works for modules that are off too ------------------------------------------------------
@@ -132,13 +152,20 @@ def planned_for_reminder(user, day):
 def stored(user):
     """[(code, label, count)] for every module with stored entries, on or off."""
     found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    found += [supplements.MODULE] * Supplement.objects.filter(user=user).count()
     return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
 
 
 def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
-    return DayEntry.objects.filter(user=user, module=code).delete()[0]
+    with transaction.atomic():
+        own = Supplement.objects.filter(user=user) if code == supplements.MODULE else Supplement.objects.none()
+        rows = DayEntry.objects.filter(user=user, module=code)
+        n = own.count() + rows.count()
+        own.delete()
+        rows.delete()
+    return n
 
 
 def export_rows(user):
@@ -147,5 +174,7 @@ def export_rows(user):
                         for c in CODES],
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
                          "title": e.title, "note": e.note or None, "status": e.status,
-                         "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual"}
-                        for e in DayEntry.objects.filter(user=user)]}
+                         "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual",
+                         **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {})}
+                        for e in DayEntry.objects.filter(user=user).select_related("dose")],
+            "supplements": supplements.export_rows(user)}
