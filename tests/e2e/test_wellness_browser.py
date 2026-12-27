@@ -1,0 +1,95 @@
+"""Optional features in a real browser (#30): off by default, on, a day's entries, off again. Synthetic data only."""
+import datetime as dt
+import re
+
+import pytest
+
+from conftest import due, make_user
+from training import planner
+from training.models import ScheduledSession
+from wellness import services
+from wellness.models import DayEntry
+from wellness.modules import CODES
+
+pytestmark = pytest.mark.django_db(transaction=True)
+DESKTOP = {"viewport": {"width": 1280, "height": 900}, "is_mobile": False, "has_touch": False}
+NARROW = {"viewport": {"width": 320, "height": 640}}
+
+
+def member():
+    from training import catalog as c
+    from training.models import Exercise, ExerciseAlternative
+    u = make_user()
+    c.load_catalog(Exercise, ExerciseAlternative)
+    today = u.profile.today()
+    planner.start_plan(u, today - dt.timedelta(days=today.weekday()))
+    due(ScheduledSession.objects.filter(user=u, kind="strength").order_by("date").first())
+    return u
+
+
+def fits(page):
+    return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+
+
+def test_turn_on_plan_record_and_turn_off(new_page):
+    u = member()
+    page = new_page(u)
+    page.goto("/app/")
+    assert "Also today" not in page.inner_text("main")
+    page.goto("/app/profile/")
+    page.click("text=Nutrition, supplements, measurements and more")
+    assert page.locator("input[name=modules]:checked").count() == 0
+    page.click("text=Nutrition and meal planning")
+    page.click("text=Supplement tracking")
+    page.click("button:has-text('Save')")
+    page.wait_for_url(re.compile(r"/app/profile/$"))
+
+    page.goto("/app/")
+    page.click("text=Add entry")
+    page.fill("[name=title]", "Lentil soup")
+    page.fill("[name=time]", "12:30")
+    page.click("button:has-text('Save')")
+    page.wait_for_url(re.compile(r"/app/$"))
+    page.click("button[aria-label='Done: Lentil soup']")
+    page.wait_for_selector(".p12-agenda .p12-tag--completed")
+    page.click("button[aria-label='Undo: Lentil soup']")
+    page.click("button[aria-label='Skip: Lentil soup']")
+    page.wait_for_selector(".p12-agenda .p12-tag--skipped")
+    assert DayEntry.objects.get().status == "skipped"
+
+    page.click("button:has-text('Start workout')")  # the workout still starts from the same place
+    page.wait_for_url(re.compile(r"/exercise/"))
+
+    page.goto("/app/profile/features/")
+    page.click("text=Nutrition and meal planning")
+    page.click("text=Supplement tracking")
+    page.click("button:has-text('Save')")
+    page.goto("/app/")
+    assert "Lentil soup" not in page.inner_text("main")
+    assert DayEntry.objects.count() == 1
+    assert not page.errors
+
+
+@pytest.mark.parametrize("size", [NARROW, {}, DESKTOP], ids=["narrow", "phone", "desktop"])
+def test_every_module_on_stays_readable(new_page, size):
+    u = member()
+    services.set_enabled(u, CODES)
+    today = u.profile.today()
+    for module, title, time in (("supplements", "Vitamin D with a long descriptive name", "08:00"), ("nutrition", "Lentil soup", "12:30"),
+                                ("measurements", "Waist", None), ("photos", "Front, side and back", None)):
+        for d in (0, 1):
+            DayEntry.objects.create(user=u, module=module, title=title, time=time, date=today + dt.timedelta(days=d))
+    page = new_page(u, **size)
+    for url in ("/app/", "/app/plan/", f"/app/day/{today + dt.timedelta(days=1)}/", "/app/day/add/", "/app/profile/features/",
+                "/app/profile/reminders/", "/app/data/"):
+        page.goto(url)
+        assert fits(page), url
+    page.goto("/app/")
+    assert page.locator(".p12-agenda li").count() == 4
+    for box in [b.bounding_box() for b in page.locator(".p12-agenda button").all()]:
+        assert box["height"] >= 48
+    page.goto("/app/plan/")
+    page.locator(".p12-plan__day.is-today a").click()
+    page.wait_for_url(re.compile(rf"/app/day/{today}/"))
+    assert page.locator(".p12-agenda li").count() == 4
+    assert not page.errors

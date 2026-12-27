@@ -33,6 +33,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Health Connect", "Records imported by the Android companion, with their source and unit", False),
+    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements and reminders you added", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
@@ -84,6 +85,9 @@ def build_export(user, parts):
     if "health" in parts:
         from health.services import export_rows
         out["health"] = {"samples": export_rows(user)}
+    if "wellness" in parts:
+        from wellness.services import export_rows as wellness_rows
+        out["wellness"] = wellness_rows(user)
     if "coach" in parts:
         from coach.models import CoachAnswer, CoachProposal, ConsentRecord
         out["coach"] = {
@@ -293,7 +297,8 @@ def data_home(request, upload_errors=None):
         imp.date = imp.applied_at or imp.created_at
         imp.rollback_url = reverse("data:rollback", args=[imp.base_version]) if imp.status == "applied" and imp.base_version else ""
         recent.append(imp)
-    return render(request, "project12/app/data.html", {
+    from wellness.services import stored
+    return render(request, "project12/app/data.html", {"optional_stored": stored(request.user),
         "export_parts": EXPORT_PARTS, "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
         "schema_url": reverse("data:schema"), "recent_imports": recent, "upload_errors": upload_errors or []},
         status=400 if upload_errors else 200)

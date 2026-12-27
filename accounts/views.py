@@ -13,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from core.ratelimit import client_ip, rate_limited
+from wellness.models import ModuleSetting
 
 from . import emails, terms
 from .forms import AcceptTermsForm, DeleteAccountForm, EmailAuthForm, SignupForm
@@ -189,5 +190,6 @@ def unsubscribe(request, token):
         return render(request, "project12/account/unsubscribe.html", {"state": "invalid"}, status=400)
     if request.method == "POST":
         Profile.objects.filter(pk=profile.pk).update(reminder_enabled=False)
+        ModuleSetting.objects.filter(user_id=pk).update(reminders=False)
         return render(request, "project12/account/unsubscribe.html", {"state": "done"})
     return render(request, "project12/account/unsubscribe.html", {"state": "ask"})

@@ -8,6 +8,9 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
 
+from wellness import services as wellness
+from wellness.modules import BY_CODE
+
 from . import engine, planner, stages
 from .views import MINUTE_CHOICES, _date, _days_label, _int, app_view
 
@@ -41,13 +44,17 @@ def profile(request):
              "url": reverse("settings_schedule")},
             {"label": "Equipment", "value": eq, "url": reverse("settings_equipment")}]},
         {"title": "Reminders", "rows": [{"label": "Email reminder",
-                                         "value": f"On · {p.reminder_time.strftime('%H:%M')}" if p.reminder_enabled else "Off",
+                                         "value": f"On · {p.reminder_time.strftime('%H:%M')}"
+                                         if p.reminder_enabled or wellness.reminder_modules(user) else "Off",
                                          "url": reverse("settings_reminders")}]},
         {"title": "Your data", "rows": [{"label": "Export and import", "value": "JSON or CSV, plan revisions", "url": reverse("data:home")},
                                         {"label": "Delete account", "value": "", "url": reverse("delete_account"), "danger": True}]},
     ]
+    on = [BY_CODE[c].label for c in wellness.enabled(user)]
+    groups.insert(3, {"title": "Optional features", "rows": [
+        {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}]})
     from coach.hooks import profile_group
-    groups.insert(3, profile_group(user))  # between Reminders and Your data
+    groups.insert(4, profile_group(user))  # between Optional features and Your data
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
 
 
@@ -163,6 +170,9 @@ def reminders(request):
         if value in dict(TIME_CHOICES):
             p.reminder_time = dt.time.fromisoformat(value)
         p.save(update_fields=["reminder_enabled", "reminder_time"])
+        wellness.set_reminders(request.user, request.POST.getlist("modules"))
         return redirect("profile")
+    chosen = wellness.reminder_modules(request.user)
     return render(request, "project12/app/settings/reminders.html", {
+        "modules": [{"code": c, "label": BY_CODE[c].label, "on": c in chosen} for c in wellness.day_modules(request.user)],
         "form": Bound(email_enabled=p.reminder_enabled, send_time=p.reminder_time.strftime("%H:%M")), "time_choices": TIME_CHOICES})

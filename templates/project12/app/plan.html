@@ -51,7 +51,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
     {% for w in weeks %}
     <section aria-label="{{ w.label }}"><h2 class="p12-eyebrow p12-plan__week" style="font-size:.9375rem;margin:8px 0">{{ w.label }}</h2>
       <ol class="p12-plan">{% for d in w.days %}<li class="p12-plan__day is-{{ d.status }}{% if d.is_today %} is-today{% endif %}">
-        <a href="{{ d.url }}"{% if d.is_today %} aria-current="date"{% endif %}><span class="p12-mono" style="font-weight:700">{{ d.date|date:"D j" }}</span><span style="font-weight:700">{{ d.kind_label }}</span><span class="p12-tag p12-tag--{{ d.status }}">{{ d.status_label }}</span></a>
+        <a href="{{ d.url }}"{% if d.is_today %} aria-current="date"{% endif %}><span class="p12-mono" style="font-weight:700">{{ d.date|date:"D j" }}</span><span style="font-weight:700">{{ d.kind_label }}{% if d.note %}<small class="p12-plan__note">{{ d.note }}</small>{% endif %}</span><span class="p12-tag p12-tag--{{ d.status }}">{{ d.status_label }}</span></a>
       </li>{% endfor %}</ol>
     </section>
     {% endfor %}

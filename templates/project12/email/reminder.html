@@ -1,9 +1,9 @@
 {% extends "project12/email/base.html" %}
-{% block preheader %}{{ title }}, about {{ minutes }} minutes.{% endblock %}
+{% block preheader %}{% if title %}{{ title }}, about {{ minutes }} minutes.{% else %}{{ entries }} entr{{ entries|pluralize:"y,ies" }} planned for today.{% endif %}{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
-<p style="margin:0 0 4px 0;"><strong>{{ title }}</strong> is planned for today, about {{ minutes }} minutes.</p>
+<p style="margin:0 0 4px 0;">{% if title %}<strong>{{ title }}</strong> is planned for today, about {{ minutes }} minutes.{% if entries %} You also have {{ entries }} other entr{{ entries|pluralize:"y,ies" }} planned.{% endif %}{% else %}You have {{ entries }} entr{{ entries|pluralize:"y,ies" }} planned for today.{% endif %}</p>
 {% include "project12/email/_button.html" with url=link label="Open Today" %}
-<p style="margin:0;color:#4A4F57;">Can't train today? You can postpone or skip from the same screen. No catching up needed.</p>
+{% if title %}<p style="margin:0;color:#4A4F57;">Can't train today? You can postpone or skip from the same screen. No catching up needed.</p>{% endif %}
 {% endblock %}
 {% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

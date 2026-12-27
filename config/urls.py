@@ -8,6 +8,7 @@ from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
 from training import api, exchange, settings_views as sv, views as tv
+from wellness import views as wv
 
 workouts = ([
     path("session/<int:pk>/start/", tv.start, name="start"),
@@ -35,6 +36,13 @@ health = ([path("", hv.overview, name="overview"), path("recovery/", hv.insights
            path("choices/", hv.preferences, name="preferences"),
            path("device/<int:pk>/disconnect/", hv.disconnect, name="disconnect"),
            path("delete/", hv.delete_data, name="delete")], "health")
+wellness = ([
+    path("add/", wv.add, name="add"),
+    path("entry/<int:pk>/", wv.edit, name="edit"),
+    path("entry/<int:pk>/record/", wv.record, name="record"),
+    path("entry/<int:pk>/delete/", wv.delete, name="delete"),
+    path("<str:day>/", wv.day, name="day"),
+], "wellness")
 cv = coach_views
 coach = ([
     path("", cv.home, name="home"),
@@ -149,6 +157,7 @@ urlpatterns = [
     path("app/profile/equipment/", sv.equipment, name="settings_equipment"),
     path("app/profile/schedule/", sv.schedule_settings, name="settings_schedule"),
     path("app/profile/reminders/", sv.reminders, name="settings_reminders"),
+    path("app/profile/features/", wv.features, name="settings_features"),
     path("app/profile/review/", sv.review, name="settings_review"),
     path("app/profile/review/decide/", sv.review_decide, name="settings_review_decide"),
     path("app/profile/delete/", acc.delete_account, name="delete_account"),
@@ -159,6 +168,8 @@ urlpatterns = [
     path("app/coach/", include(coach)),
     path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
+    path("app/day/", include(wellness)),
+    path("app/data/features/delete/", wv.delete_stored, name="features_delete"),
     path("app/data/", include(data)),
     path("app/data/health/", include(health)),
     path("app/support-project12/", include(donations)),
