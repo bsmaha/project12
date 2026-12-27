@@ -15,6 +15,10 @@ class Refused(Exception):
     """Understood, but not possible for this entry as it is now."""
 
 
+class ModuleOff(Exception):
+    """A write to a module this member has not turned on."""
+
+
 # ---- settings -----------------------------------------------------------------------------------------------------
 
 def enabled(user):
@@ -42,9 +46,17 @@ def set_enabled(user, codes):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
 
 
+def require_on(user, code):
+    """Every write to a module's data starts here, inside its transaction. The setting stays locked until the write
+    commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
+    if not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
+        raise ModuleOff(code)
+
+
+@transaction.atomic
 def set_reminders(user, codes):
     """Reminder choices for the modules that are on; others are left alone."""
-    for s in ModuleSetting.objects.filter(user=user, enabled=True, module__in=DAY_CODES):
+    for s in ModuleSetting.objects.select_for_update().filter(user=user, enabled=True, module__in=DAY_CODES):
         if s.reminders != (s.module in codes):
             s.reminders = s.module in codes
             s.save(update_fields=["reminders", "updated_at"])
@@ -57,15 +69,34 @@ def entries(user, start, end):
     return DayEntry.objects.filter(user=user, module__in=day_modules(user), date__gte=start, date__lte=end)
 
 
-def _lock(user, pk):
+def lock_entry(user, pk):
+    """The member's own entry, locked, with its module on. Call inside a transaction. Raises DayEntry.DoesNotExist for
+    someone else's entry or one deleted meanwhile, and ModuleOff."""
+    require_on(user, DayEntry.objects.values_list("module", flat=True).get(pk=pk, user=user))
     return DayEntry.objects.select_for_update().get(pk=pk, user=user)
+
+
+@transaction.atomic
+def add(user, module, **fields):
+    require_on(user, module)
+    return DayEntry.objects.create(user=user, module=module, **fields)
+
+
+@transaction.atomic
+def delete(user, pk):
+    e = lock_entry(user, pk)
+    day = e.date
+    e.delete()
+    return day
 
 
 @transaction.atomic
 def record(user, pk, status):
     """Mark an entry done or skipped, or put it back to planned. Repeating a tap changes nothing, so a retry never
     moves the recorded time. Changing done to skipped (or back) goes through planned."""
-    e = _lock(user, pk)
+    if status not in dict(DayEntry.STATUSES):
+        raise ValueError(status)
+    e = lock_entry(user, pk)
     if e.status == status:
         return e
     if status != "planned" and e.status != "planned":

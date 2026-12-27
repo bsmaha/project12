@@ -2,13 +2,14 @@
 import datetime as dt
 import json
 import re
+import threading
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 import pytest
 from django.core import mail
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -122,6 +123,60 @@ def test_signed_out_and_get_requests_change_nothing(planned_user, client, client
     assert c.get(reverse("wellness:delete", args=[e.pk])).status_code == 405
     e.refresh_from_db()
     assert e.status == "planned"
+
+
+def test_the_services_themselves_check_module_owner_and_status(planned_user):
+    e = entry(planned_user)
+    today = planned_user.profile.today()
+    for write in (lambda: services.record(planned_user, e.pk, "done"), lambda: services.delete(planned_user, e.pk),
+                  lambda: services.add(planned_user, "nutrition", title="x", date=today)):
+        with pytest.raises(services.ModuleOff):
+            write()
+    services.set_enabled(planned_user, ["nutrition"])
+    with pytest.raises(ValueError):
+        services.record(planned_user, e.pk, "eaten")
+    other = make_user("b@example.com")
+    services.set_enabled(other, ["nutrition"])
+    for write in (lambda: services.record(other, e.pk, "done"), lambda: services.delete(other, e.pk)):
+        with pytest.raises(DayEntry.DoesNotExist):
+            write()
+    e.refresh_from_db()
+    assert e.status == "planned" and DayEntry.objects.count() == 1
+
+
+def _while_locked(change, write):
+    """Runs `change` in an open transaction, starts `write` on another connection, then commits. Returns what write did."""
+    out = []
+
+    def run():
+        try:
+            out.append(write())
+        except Exception as err:  # noqa: BLE001 - the outcome under test
+            out.append(err)
+        finally:
+            connection.close()
+    t = threading.Thread(target=run)
+    with transaction.atomic():
+        change()
+        t.start()
+        t.join(0.5)
+        assert t.is_alive()  # waiting for this transaction, not deciding on old data
+    t.join(10)
+    return out[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_write_waits_for_a_simultaneous_turn_off_or_deletion():
+    u = make_user(onboarded_at=timezone.now())
+    services.set_enabled(u, ["nutrition"])
+    e = entry(u)
+    assert isinstance(_while_locked(lambda: services.set_enabled(u, []), lambda: services.record(u, e.pk, "done")), services.ModuleOff)
+    e.refresh_from_db()
+    assert e.status == "planned"
+    services.set_enabled(u, ["nutrition"])
+    assert isinstance(_while_locked(lambda: services.delete_entries(u, "nutrition"), lambda: services.record(u, e.pk, "done")),
+                      DayEntry.DoesNotExist)
+    assert not DayEntry.objects.exists()
 
 
 # ---- the day ---------------------------------------------------------------------------------------------------------
