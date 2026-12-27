@@ -316,3 +316,8 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-agenda__add { font-weight: 700; min-height: var(--p12-tap); display: inline-flex; align-items: center; }
 .p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
 .p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }
+
+/* Full-body training (#29) */
+.p12-weight { margin: 8px 0 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 1.125rem; }
+.p12-weight a { min-height: 48px; display: inline-flex; align-items: center; font-weight: 700; }
+.p12-weights { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }

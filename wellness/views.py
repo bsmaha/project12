@@ -48,10 +48,14 @@ def features(request):
     user = request.user
     if request.method == "POST":
         before = set(services.enabled(user))
+        replanned = user.profile.full_body and "strength" not in request.POST.getlist("modules")
         services.set_enabled(user, request.POST.getlist("modules"))
         if before - set(services.enabled(user)):
             messages.info(request, "Saved. What you turned off is hidden and sends no reminders. Its entries are kept: "
-                                   "turn it back on to see them, or delete them under Your data.")
+                                   "turn it back on to see them, or delete them under Your data." +
+                          (" Your plan is back to pull-ups from today." if replanned else ""))
+        elif "strength" in set(services.enabled(user)) - before:
+            messages.info(request, "Saved. Your plan hasn't changed: choose it under Training, Full-body training.")
         else:
             messages.info(request, "Saved.")
         return redirect("profile")

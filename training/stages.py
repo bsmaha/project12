@@ -13,6 +13,7 @@ Bump RULES_VERSION whenever a number or rule below changes; it is stored with ev
 from django.conf import settings
 
 RULES_VERSION = "rules.2026-12.v1"
+FULL_BODY_VERSION = "full-body.2026-12.v1"  # stored too when the plan includes full-body training (#29)
 
 # One variable at a time: `inc` is the step for the target (reps or seconds); sets change by one.
 # lo/hi bound the target, min_sets/max_sets bound the set count. `evidence` = comfortable comparable sessions
@@ -35,15 +36,29 @@ LIMITS = {
     "assisted-pull-up": dict(lo=3, hi=8, inc=1, min_sets=2, max_sets=3),
     "negative-pull-up": dict(lo=1, hi=4, inc=1, min_sets=2, max_sets=3),
     "pull-up": dict(lo=1, hi=6, inc=1, min_sets=2, max_sets=5, evidence=3),
+    # full-body training (#29), draft. Weighted lifts climb 6 → 12 reps, then take the next listed weight from 6 again.
+    "goblet-squat": dict(lo=6, hi=12, inc=2, min_sets=2, max_sets=3),
+    "romanian-deadlift": dict(lo=6, hi=12, inc=2, min_sets=2, max_sets=3),
+    "dumbbell-floor-press": dict(lo=6, hi=12, inc=2, min_sets=2, max_sets=3),
+    "dumbbell-bench-press": dict(lo=6, hi=12, inc=2, min_sets=2, max_sets=3),
+    "dumbbell-row": dict(lo=6, hi=12, inc=2, min_sets=2, max_sets=3),
+    "split-squat": dict(lo=6, hi=12, inc=1, min_sets=2, max_sets=3),
+    "glute-bridge": dict(lo=6, hi=15, inc=1, min_sets=2, max_sets=3),
+    "band-row": dict(lo=6, hi=15, inc=1, min_sets=2, max_sets=3),
 }
 GENERIC_LIMITS = {"reps": dict(lo=1, hi=15, inc=1, min_sets=1, max_sets=3),
                   "seconds": dict(lo=10, hi=60, inc=5, min_sets=1, max_sets=3)}
 
 # Easier → harder versions of the same movement. A variant change is a step of its own (one variable), and a
-# harder variant is only offered when the current one is at its ceiling and the stage allows it.
+# harder variant is only offered when the current one is at its ceiling and the stage allows it. The first ladder that
+# lists an exercise decides; the weighted steps are usable only in full-body training (engine.usable).
 LADDERS = [
     ["wall-push-up", "incline-push-up", "push-up"],
-    ["sit-to-stand", "squat"],
+    ["sit-to-stand", "squat", "goblet-squat"],
+    ["glute-bridge", "romanian-deadlift"],
+    ["band-row", "dumbbell-row"],
+    ["incline-push-up", "dumbbell-floor-press"],
+    ["incline-push-up", "dumbbell-bench-press"],
 ]
 
 # Day templates. Items are in priority order: when the time budget is short, the last non-required items go first.
@@ -165,11 +180,49 @@ STAGES = {
     },
 }
 
+# Optional full-body training (#29), draft: what joins the pull-up work on each strength day, in priority order. The
+# stage keeps deciding the key lift, required shoulder care, push-up version and gates; see `day_specs`.
+FULL_BODY = {
+    "days3": [
+        {"title": "Pull, squat and push", "items": [_i("goblet-squat", 2, 8), "push", _i("dead-bug", 2, 6)]},
+        {"title": "Hinge, press and row", "items": [_i("romanian-deadlift", 2, 8), _i("dumbbell-bench-press", 2, 8),
+                                                     _i("dumbbell-row", 2, 8), _i("plank", 2, 20)]},
+        {"title": "Pull, legs and push", "items": [_i("split-squat", 2, 6), "push", _i("plank", 2, 20)]},
+    ],
+    "days2": [
+        {"title": "Pull, squat and push", "items": [_i("goblet-squat", 2, 8), "push", _i("plank", 2, 20)]},
+        {"title": "Pull, hinge and press", "items": [_i("romanian-deadlift", 2, 8), _i("dumbbell-bench-press", 2, 8),
+                                                      _i("dead-bug", 2, 6), _i("dumbbell-row", 2, 8)]},
+    ],
+}
+
 MIN_DAYS, MAX_DAYS = 2, 3  # strength days a week; rest between them is enforced by planner.back_to_back
 
 
 def stage(n):
     return STAGES[max(1, min(5, int(n or 1)))]
+
+
+def day_specs(n, freq, full_body=False):
+    """The stage's strength days. With full body, each day keeps the stage's key lift and required items first, then
+    adds the full-body ones; an exercise the stage already prescribes keeps the stage's own numbers."""
+    key = "days2" if freq == 2 else "days3"
+    days = stage(n)[key]
+    if not full_body:
+        return days
+    own = {}
+    for day in days:
+        for it in day["items"]:
+            own.setdefault(it["exercise"], {k: v for k, v in it.items() if k != "from_week"})
+    push = own.get("push-up") or own["incline-push-up"]
+    out = []
+    for day, extra in zip(days, FULL_BODY[key], strict=True):
+        items = [i for i in day["items"] if i.get("main") or i.get("required")]
+        items += [push if i == "push" else own.get(i["exercise"], i) for i in extra["items"]]
+        if n == 1 and extra is FULL_BODY[key][1]:
+            items.append(own["band-external-rotation"])  # optional in Stage 1, required in every later stage
+        out.append({"title": extra["title"], "items": items})
+    return out
 
 
 def limits(slug, unit="reps"):

@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from . import planner
+from . import catalog, loads, planner
 from accounts.models import Profile
 
 from .models import ClientReceipt, ScheduledSession, SessionExercise, SetResult
@@ -213,8 +213,9 @@ def _log_set_locked(user, set_pk, actual, skipped):
             raise ValueError("actual out of range")
         target.actual = actual  # zero is stored as zero, never as null
         target.status = "completed" if actual >= target.target else "partial"
+        target.load = attempt.weight
     target.logged_at = now
-    target.save(update_fields=["status", "actual", "logged_at"])
+    target.save(update_fields=["status", "actual", "logged_at", "load"])
     _mark_started(session, now)
     has_pending = attempt.sets.filter(status="pending").exists()
     attempt.resting_until = now + dt.timedelta(seconds=attempt.rest_seconds) if has_pending and not skipped else None
@@ -264,8 +265,8 @@ def undo_last(user, attempt_pk):
     if last.is_extra:
         last.delete()
     else:
-        last.status, last.actual, last.logged_at, last.started_at = "pending", None, None, None
-        last.save(update_fields=["status", "actual", "logged_at", "started_at"])
+        last.status, last.actual, last.logged_at, last.started_at, last.load = "pending", None, None, None, ""
+        last.save(update_fields=["status", "actual", "logged_at", "started_at", "load"])
     a.resting_until = None
     a.save(update_fields=["resting_until"])
     return a
@@ -294,6 +295,35 @@ def edit_set(user, set_pk, actual):
     return s
 
 
+def weight_options(attempt, profile):
+    """The listed weights the member may use here. A planned weight is a ceiling: lighter is always fine, heavier comes
+    from an accepted suggestion."""
+    listed = loads.options(attempt.exercise.slug, profile.strength_gear)
+    return [o for o in listed if not attempt.load or not loads.is_heavier(o, attempt.load)]
+
+
+def choose_weight(user, attempt_pk, label):
+    close_stale(user)
+    return _choose_weight(user, attempt_pk, label)
+
+
+@transaction.atomic
+def _choose_weight(user, attempt_pk, label):
+    """The weight for the sets still to do. Sets already logged keep the weight they were done with."""
+    a = _locked_attempt(user, attempt_pk)
+    _check_trainable(a.session)
+    if a.exercise.slug not in catalog.LOADED or label not in weight_options(a, Profile.objects.get(user=user)):
+        raise Refused("Choose one of the weights shown.")
+    a.load_chosen = label
+    a.save(update_fields=["load_chosen"])
+    return a
+
+
+def carry_weight(attempt, alternative, profile):
+    """(load, load_chosen) when another exercise takes over: kept only where that one can use the same weight."""
+    return tuple(loads.carry(alternative.slug, x, profile.strength_gear) for x in (attempt.load, attempt.load_chosen))
+
+
 def swap(user, attempt_pk, alternative, reason=""):
     close_stale(user)
     return _swap(user, attempt_pk, alternative, reason)
@@ -314,7 +344,9 @@ def _swap(user, attempt_pk, alternative, reason=""):
     pending = list(a.sets.filter(status="pending").order_by("number"))
     if not pending:
         raise Refused("Every set of this exercise is already logged.")
+    load, chosen = carry_weight(a, alternative, Profile.objects.get(user=user))
     if len(pending) == a.sets.count():
+        a.load, a.load_chosen = load, chosen
         a.substituted_from = original
         a.exercise = alternative
         a.unit = alternative.unit
@@ -325,7 +357,8 @@ def _swap(user, attempt_pk, alternative, reason=""):
     SessionExercise.objects.filter(session=a.session, order__gt=a.order).update(order=F("order") + 1)
     new = SessionExercise.objects.create(
         session=a.session, order=a.order + 1, exercise=alternative, substituted_from=original, substitution_reason=reason[:12],
-        sets_planned=len(pending), target=a.target, unit=alternative.unit, rest_seconds=a.rest_seconds)
+        sets_planned=len(pending), target=a.target, unit=alternative.unit, rest_seconds=a.rest_seconds,
+        load=load, load_chosen=chosen)
     for i, s in enumerate(pending, start=1):
         s.delete()
         SetResult.objects.create(attempt=new, number=i, target=a.target)

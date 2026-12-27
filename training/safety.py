@@ -10,9 +10,11 @@ A path may be stricter, never looser. Rules: docs/TRAINING-ENGINE.md.
   required items at their minimum sets (the engine never cuts those). Which items are key or required comes from the
   stage definitions, never from an uploaded file. A mobility day holds only mobility exercises and fits
   MOBILITY_BUDGET_S, so strength work can't land on a recovery day.
+- Full-body exercises (#29) only while the member's focus includes them. A weight is one the member listed; a file or an
+  old plan can't make it heavier than the current plan's, since heavier weights come from logged sessions.
 - Swaps: an alternative takes the same unit, and the dose being carried over fits its own limits.
 """
-from . import engine
+from . import catalog, engine, loads
 from . import stages as S
 
 
@@ -68,8 +70,23 @@ def same_unit(a, b):
     return (a.get("unit", "reps") if isinstance(a, dict) else a.unit) == (b.get("unit", "reps") if isinstance(b, dict) else b.unit)
 
 
-def check_template(template, profile, stage):
-    """Errors (plain language) for a template under the member's current settings and stage. Empty = safe."""
+def _load_error(it, e, inp, current):
+    load, slug = it["load"], e["slug"]
+    if slug not in catalog.LOADED:
+        return f"{e['name']} doesn't take a weight."
+    if load not in loads.options(slug, inp.get("gear")):
+        return f"{e['name']}: \"{str(load)[:40]}\" isn't one of the weights you listed for it."
+    now = engine.load_of(current, slug)
+    if not now:
+        return f"{e['name']}: your plan has no working weight for it yet. Log a session with one first, and leave it out here."
+    if loads.is_heavier(load, now):
+        return f"{e['name']}: {load} is heavier than your current {now}. Heavier weights come only from your logged sessions."
+    return None
+
+
+def check_template(template, profile, stage, current=None):
+    """Errors (plain language) for a template under the member's current settings and stage. Empty = safe.
+    `current` is the template in use now, which any weight is compared with."""
     errors = []
     inp = engine.inputs(profile)
     meta = {"stage": stage, "inputs": inp}
@@ -91,6 +108,15 @@ def check_template(template, profile, stage):
                     errors.append(f"{e['name']} is a stage {e['stage']} movement. Your plan is at stage {stage}, and later "
                                   "stages are only prescribed after they have been reviewed and unlocked.")
                     continue
+                if e["slug"] in catalog.FULL_BODY and not inp.get("full_body"):
+                    errors.append(f"{e['name']} is part of full-body training, which your plan doesn't include. Choose it in "
+                                  "Profile first.")
+                    continue
+                if it.get("load"):
+                    why = _load_error(it, e, inp, current)
+                    if why:
+                        errors.append(why)
+                        continue
                 if e.get("overhead") and inp["overhead_restricted"]:
                     errors.append(f"{e['name']}: your plan has a gentle start without hanging or overhead pulling.")
                     continue

@@ -40,6 +40,9 @@ def set_enabled(user, codes):
     for code in CODES:
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
+    if "strength" in on and "strength" not in codes:
+        from training import planner
+        planner.stop_full_body(user)
 
 
 def set_reminders(user, codes):
@@ -132,12 +135,17 @@ def planned_for_reminder(user, day):
 def stored(user):
     """[(code, label, count)] for every module with stored entries, on or off."""
     found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    from training import loads
+    found += ["strength"] * loads.count(user.profile.strength_gear)  # its own data is the list of weights
     return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
 
 
 def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
+    if code == "strength":
+        from training import planner
+        return planner.forget_gear(user)
     return DayEntry.objects.filter(user=user, module=code).delete()[0]
 
 

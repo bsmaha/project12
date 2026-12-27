@@ -52,6 +52,7 @@ EQUIPMENT_CHOICES = [
     ("step", "Sturdy step or box for foot support"),
 ]
 EQUIPMENT_LABELS = dict(EQUIPMENT_CHOICES)
+FOCUS_CHOICES = [("pullups", "Pull-ups"), ("full_body", "Pull-ups and full body")]
 EXPERIENCE_CHOICES = [("new", "New to strength training"), ("returning", "Returning after a break"),
                       ("regular", "Train regularly now")]
 WEEKDAYS = [("mon", "Mon"), ("tue", "Tue"), ("wed", "Wed"), ("thu", "Thu"), ("fri", "Fri"), ("sat", "Sat"), ("sun", "Sun")]
@@ -72,6 +73,9 @@ class Profile(models.Model):
     gentle_start = models.BooleanField(default=False)
     # Optional, private, never exported unless the person asks for "notes and limitations".
     safety_answers = models.JSONField(default=dict, blank=True)
+    # Optional full-body training (#29). "pullups" is the original plan; the other needs the `strength` module on.
+    training_focus = models.CharField(max_length=10, default="pullups", choices=FOCUS_CHOICES)
+    strength_gear = models.JSONField(default=dict, blank=True)  # listed weights and bench: training/loads.py
     onboarded_at = models.DateTimeField(null=True, blank=True)
     # Pain or illness pauses progression until the person reviews and resumes.
     paused_at = models.DateTimeField(null=True, blank=True)
@@ -101,8 +105,13 @@ class Profile(models.Model):
         return [d for d in self.strength_days.split(",") if d in WEEKDAY_CODES]
 
     @property
+    def full_body(self):
+        return self.training_focus == "full_body"
+
+    @property
     def has(self):
-        return set(self.equipment or [])
+        from training import loads
+        return set(self.equipment or []) | (loads.codes(self.strength_gear) if self.full_body else set())
 
 
 class EmailDelivery(models.Model):

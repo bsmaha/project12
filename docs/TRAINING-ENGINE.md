@@ -332,3 +332,45 @@ Simulations test the algorithm on synthetic data. **They are not predictions abo
 - Only one program (pull-ups) exists; goals are counts of strict pull-ups.
 - The AI Coach and MCP read `stage_status` through the shared coaching context. Their proposals for stage moves use
   the same `adjust.decide()` path once the #5/#6 branches merge with this one.
+
+## 12. Optional full-body training (#29)
+
+**Draft content awaiting review by a qualified exercise professional**, like Stages 2–5. There is no server switch for it:
+a member gets it only by turning on the `strength` module **and** choosing "Pull-ups and full body" in Profile →
+Full-body training, through the usual Now / After preview. Without that choice every plan is built exactly as before.
+
+**Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in
+`stages.FULL_BODY`. An exercise the stage already prescribes keeps the stage's numbers. Stage gates, exits, days, session
+length, evidence rules, approval and pain pauses are unchanged. The rationale states the weekly sets next to the pull-up
+plan's; a new plan has at most 1.5 times as many, in the
+same minutes. (With no bar and no band the pull-up plan is mostly empty, about 12 sets a week; full body then has up to 20.)
+
+| Slot | First choice | Without that equipment |
+|---|---|---|
+| Squat | goblet squat | bodyweight squat |
+| Hinge | Romanian deadlift | glute bridge |
+| Press | dumbbell bench press (pair and bench) | floor press (pair), then incline push-up |
+| Row | one-arm row | band row, or left out |
+| One leg | supported split squat | none needed |
+
+There is no overhead press: overhead loading waits for the professional review.
+
+**Weights** (`training/loads.py`). `Profile.strength_gear` lists dumbbell pairs, single dumbbells, kettlebells and a bench,
+in kg or lb. Nothing is estimated from age, sex or body size. An unlisted weight is never prescribed.
+
+1. *Baseline.* A weighted exercise starts without a weight. In the session the member picks a listed one that feels easy
+   with 3+ reps to spare. There is no max test.
+2. *Working weight.* After that session, one suggestion: keep that weight if it was comfortable, or the next lighter one if
+   it was hard or under target. Never a heavier one.
+3. *Progress.* Two comfortable sessions at the same sets, reps and weight → +2 reps, from 6 up to 12. At 12, the next listed weight,
+   back at 6 reps. When there is none, or it is more than 50% and more than 2.5 kg (5 lb) heavier, a set is added instead.
+4. *Reduce.* Two sessions under target → fewer reps, then fewer sets, then a lighter weight, then the version without weights.
+5. *Pain.* Any pain or illness in the last 14 days holds every step up of the full-body exercises, on top of the plan pause.
+
+During a workout the member can switch to a lighter listed weight, never above the planned one. Each set stores the weight
+it was done with, and mixed or different weights are not evidence. Imports and rollbacks cannot raise a weight.
+
+Changing focus keeps progress on shared exercises. Exercises that return within 28 days keep theirs too; later they start over.
+
+**Design assumptions needing review:** the exercise selection, the 6–12 range with steps of 2, the 50% limit, and the
+1.5 times workload.

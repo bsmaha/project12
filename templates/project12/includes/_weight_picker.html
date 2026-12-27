@@ -1,0 +1,6 @@
+{# weights: the listed weights allowed here, lightest first; picked: the one selected. #}
+<fieldset class="p12-weights"><legend class="p12-legend">Which weight are you using?</legend>
+  <p style="margin:0">Pick one that feels easy, with 3 or more reps to spare. Stop if anything hurts.</p>
+  {% for w in weights %}<label class="p12-option"><input type="radio" name="weight" value="{{ w }}" {% if w == picked %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ w }}</span></span></label>{% endfor %}
+  <p style="margin:0;color:var(--p12-muted)">All too heavy? Use Swap exercise for a version without weights.</p>
+</fieldset>

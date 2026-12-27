@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from accounts.models import WEEKDAY_CODES
 
+from . import catalog, loads
 from .models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
 
 HORIZON_DAYS = 28
@@ -85,6 +86,8 @@ def resolve_exercise(slug, profile, exercises, stage=1):
     for c in candidates:
         if not safety.stage_allowed(c.stage, stage):
             continue
+        if c.slug in catalog.FULL_BODY and not profile.full_body:
+            continue
         if profile.gentle_start and c.overhead:
             continue
         if c.usable_with(profile.has):
@@ -135,7 +138,8 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
     for order, (ex, it) in enumerate(resolved, start=1):
         a = SessionExercise.objects.create(
             session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
-            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds))
+            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds),
+            load=loads.carry(ex.slug, it.get("load"), profile.strength_gear))
         SetResult.objects.bulk_create([SetResult(attempt=a, number=n, target=a.target) for n in range(1, a.sets_planned + 1)])
     return s
 
@@ -202,6 +206,27 @@ def regenerate(user, version, from_date):
     extend(user, start=from_date)
 
 
+def is_full_body(version):
+    from . import engine
+    return bool((engine.meta_of(version.template).get("inputs") or {}).get("full_body"))
+
+
+def _carry(user, prev, profile):
+    """The template whose progress a rebuilt plan keeps. Changing focus drops exercises, so progress on them is looked
+    up in the last plan of the other focus while it is still recent enough to count as evidence."""
+    from . import engine
+    if is_full_body(prev) == profile.full_body:
+        return prev.template
+    after = prev
+    for v in PlanVersion.objects.filter(user=user, number__lt=prev.number).order_by("-number"):
+        if is_full_body(v) == profile.full_body:
+            if (profile.today() - after.effective_date).days <= engine.WINDOW_DAYS:
+                return {"strength": [*prev.template.get("strength", []), *v.template.get("strength", [])]}
+            break
+        after = v
+    return prev.template
+
+
 def rebuilt_template(user, profile=None):
     """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
     from . import engine
@@ -220,7 +245,7 @@ def rebuilt_template(user, profile=None):
         if test is None or test.count < inp["goal"]:
             mode = "build"  # a new, higher goal: building again, from the progress already earned
             reasons.append(f"Your new goal of {inp['goal']} is above your last recorded check, so the plan builds again.")
-    t = engine.build(inp, n=n, mode=mode, carry=prev.template)
+    t = engine.build(inp, n=n, mode=mode, carry=_carry(user, prev, profile))
     t["meta"]["reasons"] = reasons + t["meta"].get("reasons", [])
     return t
 
@@ -235,6 +260,32 @@ def revise_from_settings(user, rationale="Settings changed"):
     v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
     regenerate(user, v, today)
     return v
+
+
+@transaction.atomic
+def stop_full_body(user):
+    """The strength module was turned off: future sessions go back to the pull-up plan. Listed weights are kept."""
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if not profile.full_body:
+        return
+    profile.training_focus = "pullups"
+    profile.save(update_fields=["training_focus"])
+    user.profile = profile
+    revise_from_settings(user, "Full-body training turned off")
+
+
+@transaction.atomic
+def forget_gear(user):
+    """Delete the listed weights. A full-body plan continues with the versions that need none."""
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if not profile.strength_gear:
+        return 0
+    n, profile.strength_gear = loads.count(profile.strength_gear), {}
+    profile.save(update_fields=["strength_gear"])
+    user.profile = profile
+    if profile.full_body:
+        revise_from_settings(user, "Listed weights deleted")
+    return n
 
 
 # ---- can't train today ---------------------------------------------------------------------------------------------
