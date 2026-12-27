@@ -16,7 +16,7 @@ MODULES = [
            "Supplement"),
     Module("measurements", "Body measurements and health screenings", "Plan when to measure or book a check. Recording values comes later.",
            "Measurement"),
-    Module("photos", "Progress photographs", "Plan a photo check-in. Adding photos comes later.", "Photo check-in"),
+    Module("photos", "Progress photographs", "Add dated front, side and back photos and compare two dates. Only you can see them.", "Photo check-in"),
     Module("strength", "Full-body strength training", "Coming later. Turning it on saves your choice and changes nothing in your pull-up plan."),
 ]
 BY_CODE = {m.code: m for m in MODULES}

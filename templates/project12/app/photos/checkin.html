@@ -1,0 +1,36 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}entry: the DayEntry; row: wellness.services.row; shots: its photos; missing: standard views without one; later: planned for a later day.{% endcomment %}
+{% block title %}{{ entry.date|date:"j M Y" }} · Progress photos · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'photos:journal' as u %}{% include "project12/includes/_back.html" with href=u label="Progress photos" %}</header>
+  <main class="p12-screen__body">
+    <div><h1 class="p12-h1">{{ entry.date|date:"j F Y" }}</h1><p class="p12-lede" style="margin-top:6px;overflow-wrap:anywhere">{{ entry.title }}{% if entry.note %} · {{ entry.note }}{% endif %}</p></div>
+    {% if shots %}<div class="p12-photos p12-photos--large">{% for p in shots %}<figure>
+      <a href="{% url 'photos:image' p.pk %}"><img src="{% url 'photos:thumb' p.pk %}" width="{{ p.width }}" height="{{ p.height }}" alt="{{ p.view }}, {{ entry.date|date:'j F Y' }}"></a>
+      <figcaption>{{ p.view }}</figcaption>
+      <details class="p12-more"><summary>Delete<span class="p12-sr"> {{ p.view }} photo</span></summary><form method="post" action="{% url 'photos:delete_photo' p.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--stop p12-btn--block">Delete for good</button></form></details>
+    </figure>{% endfor %}</div>{% endif %}
+    {% if later %}<p class="p12-lede">Planned for a later day. You can add photos then.</p>
+    {% else %}
+    <p class="p12-lede">Every view is optional. The same spot, light and distance make dates easier to compare.</p>
+    {% for v in missing %}{% include "project12/app/photos/_add.html" with view=v %}{% endfor %}
+    {% include "project12/app/photos/_add.html" with view="" %}
+    <p style="margin:0;color:var(--p12-muted);font-size:var(--p12-small)">JPEG, PNG or WebP, up to 12 MB. We keep a smaller copy without location or camera details.</p>
+    {% endif %}
+    <details class="p12-more"{% if form.errors %} open{% endif %}><summary>Change day, name or note</summary>
+      <form method="post" style="display:grid;gap:16px">{% csrf_token %}
+        <label class="p12-field">Day<input type="date" name="date" required value="{{ form.date.value|date:'Y-m-d'|default:form.date.value }}">{% for e in form.date.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+        <label class="p12-field">Name<input type="text" name="title" maxlength="80" required value="{{ form.title.value|default_if_none:'' }}">{% for e in form.title.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+        <label class="p12-field">Note (optional)<input type="text" name="note" maxlength="300" value="{{ form.note.value|default_if_none:'' }}">{% for e in form.note.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+        <button class="p12-btn">Save</button>
+      </form></details>
+    <details class="p12-more"><summary style="color:var(--p12-stop)">Delete this check-in</summary>
+      <form method="post" action="{% url 'photos:delete_checkin' entry.pk %}" style="display:grid;gap:8px">{% csrf_token %}
+        <p class="p12-lede">{% if shots %}Its {{ shots|length }} photo{{ shots|length|pluralize }} will be deleted too. {% endif %}This can't be undone.</p>
+        <button class="p12-btn p12-btn--stop">Delete for good</button></form></details>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="progress" %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/photos.js' %}" defer></script>{% endblock %}

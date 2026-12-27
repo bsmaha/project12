@@ -31,6 +31,19 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 ## Data
 Export has an "Optional features" part, off unless ticked. Your data → Optional features deletes a module's entries, also while it is off. Deleting the account deletes everything. Nothing here is shared with the AI coach, MCP apps or Health Connect.
 
+## Progress photos
+[#31](https://github.com/bsmaha/project12/issues/31). Code: `photos/`. A check-in is a `DayEntry` (module `photos`); `ProgressPhoto` adds at most one photo per view to it: Front, Side, Back or the member's own name. Any set of views is fine, including none. Adding the first photo marks the check-in done. Its date is the day the photos were taken, so unlike other entries it can be corrected after it is done.
+
+- **Comparing** puts two dates side by side in the same view, as they are. There is no alignment, overlay, score or estimate.
+- **Repeating:** `PhotoSchedule` plans ordinary entries about half a year ahead (`services.top_up`, when the member opens their photos). Changing it replaces only planned days from today on. Emails use the shared opt-in.
+- **Uploads:** JPEG, PNG or WebP, up to 12 MB and 12.5 megapixels (WebP 8, because it takes more memory to decode). The limit applies while the upload arrives (`core/uploads.py`). The server decodes one at a time and copies only the pixels into two new JPEGs (1600 px and 360 px), so EXIF, GPS and other metadata never reach the disk. The original is not kept. In the browser, `photos.js` shrinks the photo before sending; the server does not rely on it.
+- **Storage:** files in `P12_PHOTOS_DIR`, named by random id, never under static or a media URL. At most 300 photos a member. Backups and retention: [deploy/DEPLOY.md](../deploy/DEPLOY.md#progress-photo-files).
+- **Access:** only through `photos.views.image`, for the signed-in owner while the feature is on, with `Cache-Control: no-store, private`. Someone else gets a 404. There is no service worker and no shared cache.
+- **Export:** separate buttons under Your data give zips of up to 40 photos with a `photos.json`. The normal export has the check-ins but never photos. It also works while the feature is off.
+- **Deleting** a photo, a check-in, the module's entries or the account removes the files as soon as the database commits. If that fails it is logged, and `manage.py sweep_photos` finds the leftovers.
+- **Writes** all go through `photos/services.py`. Each takes `wellness.services.require_on` first, so turning the feature off waits for a write in progress and refuses the next one.
+- **AI:** photos are not in the coach's context or in MCP, whatever a member agreed to share. Using them there would need its own design and consent.
+
 ## Building a module on this
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every page with `services.day_modules` or `services.enabled`, and start every write, inside its transaction, with `services.require_on(user, code)`. It locks the setting, so a simultaneous turn-off can't slip past it. For an entry, `services.lock_entry` does that and checks the owner.
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history. Edit, undo and deletion of a generated entry go through the module that owns it, so a logged amount is never lost or counted twice.

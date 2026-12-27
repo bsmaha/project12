@@ -1,0 +1,32 @@
+{% extends "project12/base.html" %}
+{% comment %}page: check-ins, each with .shots (photos in view order); schedule: PhotoSchedule or None; upcoming: next planned check-in or None.{% endcomment %}
+{% block title %}Progress photos · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <div><a href="{% url 'progress' %}" style="font-weight:700">← Progress</a><h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Progress photos</h1>
+      <p class="p12-lede" style="margin-top:6px">Only you can see these.</p></div>
+    <form class="p12-panel" method="post" action="{% url 'photos:new' %}">{% csrf_token %}
+      <label class="p12-field">Day<input type="date" name="date" required max="{{ today|date:'Y-m-d' }}" value="{{ today|date:'Y-m-d' }}"></label>
+      <button class="p12-btn p12-btn--primary">Add photos</button>
+    </form>
+    {% if can_compare %}<a class="p12-btn" href="{% url 'photos:compare' %}">Compare two dates</a>{% endif %}
+    {% for e in page %}<section class="p12-panel" aria-labelledby="p12-day-{{ e.pk }}">
+      <h2 id="p12-day-{{ e.pk }}" style="margin:0;font-size:1.1875rem"><a class="p12-agenda__add" href="{% url 'photos:checkin' e.pk %}">{{ e.date|date:"j F Y" }}</a></h2>
+      {% if e.shots %}<div class="p12-photos">{% for p in e.shots %}<figure><img src="{% url 'photos:thumb' p.pk %}" width="{{ p.width }}" height="{{ p.height }}" loading="lazy" alt="{{ p.view }}, {{ e.date|date:'j F Y' }}"><figcaption>{{ p.view }}</figcaption></figure>{% endfor %}</div>
+      {% else %}<p class="p12-lede">No photos.</p>{% endif %}
+      {% if e.note %}<p class="p12-lede" style="overflow-wrap:anywhere">{{ e.note }}</p>{% endif %}
+    </section>{% empty %}<p class="p12-lede">No photos yet. Front, side and back are suggestions; add only the ones you want.</p>{% endfor %}
+    {% if page.has_other_pages %}<nav aria-label="More check-ins" style="display:flex;justify-content:space-between">
+      {% if page.has_previous %}<a class="p12-agenda__add" href="?page={{ page.previous_page_number }}">← Newer</a>{% else %}<span></span>{% endif %}
+      {% if page.has_next %}<a class="p12-agenda__add" href="?page={{ page.next_page_number }}">Older →</a>{% endif %}</nav>{% endif %}
+    <section class="p12-panel" aria-labelledby="p12-repeat">
+      <h2 id="p12-repeat" style="margin:0;font-size:1.1875rem">Repeat</h2>
+      <p class="p12-lede">{% if schedule %}Every {% if schedule.weeks == 1 %}week{% else %}{{ schedule.weeks }} weeks{% endif %}.{% else %}Not set.{% endif %}{% if upcoming %} Next: <a href="{% url 'photos:checkin' upcoming.pk %}">{{ upcoming.date|date:"j F Y" }}</a>.{% endif %}</p>
+      <a class="p12-btn" href="{% url 'photos:schedule' %}">Change</a>
+    </section>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="progress" %}
+</div>
+{% endblock %}

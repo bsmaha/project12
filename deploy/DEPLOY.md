@@ -42,6 +42,14 @@ Adapt `deploy/project12.service` to your chosen service account and filesystem l
 only letters, numbers, `/`, `.`, `_` or `-`; other characters are rejected to avoid cron/shell interpretation. Run it with `--dry-run` first, as the service
 account. If you override paths, add the same variables to the cron lines. Reminder, backup and video jobs go through `deploy/cron_run.sh` to coordinate with updates. Configure encrypted backups and off-machine copies, then test restores into an isolated database. Do not place real backups under the web root.
 
+## Progress photo files
+
+Photos members add (an optional feature, see [docs/WELLNESS.md](../docs/WELLNESS.md#progress-photos)) are files in `P12_PHOTOS_DIR`, by default `project12-photos/` beside the checkout. Create it before the first release that has the feature, owned by the service account with mode 700, and never inside a web root. The systemd unit makes the home directory read-only, so add the `ReadWritePaths` line from `deploy/project12.service` with your path, then run `systemctl daemon-reload`. Until both are done, adding a photo fails with a message and changes nothing.
+
+- **Space:** at most 300 photos a member, about 120 MB. Each nightly backup holds a full copy, so plan for up to 30 times that per member at the default retention, or lower `P12_BACKUP_KEEP_DAYS`.
+- **Backup:** `deploy/backup.sh` writes `project12-<time>.photos.tar` beside each dump, encrypted, copied off-machine and removed after `P12_BACKUP_KEEP_DAYS` (30) like the dump. Give the off-machine copy the same retention: the script never deletes there, and members are told that deleted photos leave the backups within 30 days.
+- **Restore:** extract the tar that belongs to the dump into `P12_PHOTOS_DIR`. `update.sh` and `rollback.sh --with-db` only handle the database. After restoring an older database, photos added since are files without an owner and photos deleted since have no file. `deploy/manage.sh sweep_photos` lists the first kind; `--delete` removes them. Run it only once you are sure you will keep that database.
+
 ## Update and rollback
 
 Use a reviewed full release SHA, not a moving branch. Make sure your actual paths and service commands are configured, the checkout is clean, and the account has permission to stop/start only its own Project12 unit.

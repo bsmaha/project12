@@ -101,6 +101,8 @@ def edit(request, pk):
     profile = request.user.profile
     with transaction.atomic():
         e = services.lock_entry(request.user, pk)
+        if e.module == "photos":  # its own page, with the photos
+            return redirect("photos:checkin", e.pk)
         if request.method == "POST":
             if request.POST.get("status") != e.status:  # recorded or undone somewhere else since this form was opened
                 messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
@@ -140,6 +142,8 @@ def record(request, pk):
 @app_view()
 @entry_view
 def delete(request, pk):
+    if DayEntry.objects.filter(pk=pk, user=request.user, module="photos").exists():  # deleted there, where its photos are shown
+        return redirect("photos:checkin", pk)
     return _back_to(request, services.delete(request.user, pk))
 
 

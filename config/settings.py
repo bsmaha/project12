@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "coach",
     "oauth2_provider",
     "connector",
+    "photos",
 ]
 
 MIDDLEWARE = [
@@ -110,6 +111,8 @@ STATIC_URL = "/static/"
 STATIC_ROOT = env("P12_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 # The Android companion APK and its release file (health/downloads.py). Outside the checkout; never under static.
 P12_DOWNLOADS_DIR = env("P12_DOWNLOADS_DIR", str(BASE_DIR.parent / "project12-downloads"))
+# Members' private progress photos (photos/storage.py). Outside the checkout and the web root; never under static.
+P12_PHOTOS_DIR = env("P12_PHOTOS_DIR", str(BASE_DIR.parent / "project12-photos"))
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -135,6 +138,12 @@ SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 512 * 1024
+P12_MAX_UPLOAD_BYTES = 12 * 1024 * 1024  # all files of one request together
+FILE_UPLOAD_HANDLERS = [
+    "core.uploads.BoundedUploadHandler",
+    "django.core.files.uploadhandler.MemoryFileUploadHandler",
+    "django.core.files.uploadhandler.TemporaryFileUploadHandler",
+]
 
 # Email: console in development; Resend over HTTPS (anymail) in production. HTTPS, not SMTP: a blocked or slow
 # port 587 hangs in connect() (Dogear's production finding).
