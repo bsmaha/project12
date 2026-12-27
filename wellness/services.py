@@ -171,13 +171,17 @@ def stored(user):
     return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
 
 
+@transaction.atomic
 def delete_entries(user, code):
+    """Delete a module's entries, on or off, and return how many. Takes the same lock as every write (require_on), so
+    something being added to one of these entries is either saved first and deleted too, or refused."""
     if code not in BY_CODE:
         raise ValueError(code)
+    list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)
-    return DayEntry.objects.filter(user=user, module=code).delete()[0]
+    return DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 
 def export_rows(user):
