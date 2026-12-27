@@ -8,10 +8,13 @@ class Module:
     label: str
     note: str
     entry: str = ""  # what one dated entry is called; empty = this module puts nothing in the day
+    home: str = ""  # URL name of the module's own page, linked from the day; empty = it has none
+    home_label: str = ""
 
 
 MODULES = [
-    Module("nutrition", "Nutrition and meal planning", "Plan meals on a day and mark them eaten or skipped.", "Meal"),
+    Module("nutrition", "Nutrition and meal planning", "Plan meals and repeats, keep recipes and make a shopping list. No calorie targets.", "Meal",
+           "nutrition:week", "Meals, recipes and shopping list"),
     Module("supplements", "Supplement tracking", "Plan what you already take and mark it taken or skipped. It never suggests a dose.",
            "Supplement"),
     Module("measurements", "Body measurements and health screenings", "Plan when to measure or book a check. Recording values comes later.",

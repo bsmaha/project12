@@ -1,0 +1,2 @@
+{# f: a bound field. Shown as the app's own label, input, help and errors. #}
+<label class="p12-field">{{ f.label }}{{ f }}{% if f.help_text %}<span class="p12-help">{{ f.help_text }}</span>{% endif %}{% for e in f.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>

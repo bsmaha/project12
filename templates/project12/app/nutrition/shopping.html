@@ -1,0 +1,32 @@
+{% extends "project12/base.html" %}{% load static %}
+{# list: ShoppingList or None; groups: [(code, label, items)]; changed: meals differ from the list; without: meals with no ingredients. #}
+{% block title %}Shopping list · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <h1 class="p12-h1" style="font-size:2.125rem">Shopping list</h1>
+    {% include "project12/app/nutrition/_nav.html" with active="shopping" %}
+    {% if list %}<p class="p12-lede">For meals from {{ list.start|date:"D j M" }} to {{ list.end|date:"D j M" }}.</p>
+    {% if changed %}<p class="p12-support p12-noprint" style="margin:0">Your meals changed since this list was made. Update it below; ticks and your own items stay.</p>{% endif %}
+    {% if without %}<p class="p12-noprint" style="margin:0;color:var(--p12-muted)">{{ without }} meal{{ without|pluralize }} in these days {{ without|pluralize:"has,have" }} no ingredients, so nothing was added for {{ without|pluralize:"it,them" }}.</p>{% endif %}
+    {% for code, label, items in groups %}
+    <section aria-labelledby="c-{{ code }}"><h2 id="c-{{ code }}" class="p12-legend">{{ label }}</h2>
+      <ul class="p12-shop">{% for i in items %}<li id="i{{ i.pk }}" class="is-{{ i.state }}">
+        <form method="post" action="{% url 'nutrition:item' i.pk %}">{% csrf_token %}<button class="p12-shop__tick" name="state" value="{% if i.state == 'need' %}bought{% else %}need{% endif %}" aria-pressed="{% if i.state == 'need' %}false{% else %}true{% endif %}"><span class="p12-shop__box" aria-hidden="true">{% if i.state != "need" %}✓{% endif %}</span><span class="p12-shop__what"><strong>{{ i.name }}</strong><small>{{ i.amount_text }}{% if i.covered_text %} · you have {{ i.covered_text }} of it{% endif %}{% if i.state == "have" %}{% if i.amount_text %} · {% endif %}already have{% endif %}</small></span></button></form>
+        <details class="p12-noprint"><summary aria-label="More for {{ i.name }}">More</summary><div class="p12-shop__more">
+          {% if i.state != "have" %}<form method="post" action="{% url 'nutrition:item' i.pk %}">{% csrf_token %}<button class="p12-btn" name="state" value="have">Already have it</button></form>{% endif %}
+          <form method="post" action="{% url 'nutrition:item' i.pk %}" style="display:grid;gap:8px">{% csrf_token %}<label class="p12-field">Category<select name="category">{% for c, l in categories %}<option value="{{ c }}"{% if c == code %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><button class="p12-btn">Move</button></form>
+          {% if i.manual %}<form method="post" action="{% url 'nutrition:item' i.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--stop" name="remove" value="1">Remove</button></form>{% endif %}
+        </div></details></li>{% endfor %}</ul></section>
+    {% empty %}<p style="margin:0;color:var(--p12-muted)">Nothing on the list. Plan meals with recipes for these days, or add your own items.</p>{% endfor %}{% endif %}
+    <form class="p12-noprint" method="post" action="{% url 'nutrition:item_add' %}" style="display:grid;gap:8px">{% csrf_token %}<label class="p12-field">Add your own item<input type="text" name="item" maxlength="120" required placeholder="2 packs napkins"></label><button class="p12-btn">Add</button></form>
+    <section class="p12-card p12-noprint" aria-labelledby="p12-range"><h2 id="p12-range" style="margin:0;font-size:1.1875rem">{% if list %}Update from your meals{% else %}Make a list from your meals{% endif %}</h2>
+      {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+      <form method="post" style="display:grid;gap:12px">{% csrf_token %}{% include "project12/app/nutrition/_field.html" with f=form.start %}{% include "project12/app/nutrition/_field.html" with f=form.end %}
+        <button class="p12-btn p12-btn--primary">{% if list %}Update list{% else %}Make list{% endif %}</button></form></section>
+    {% if list %}<button class="p12-btn p12-noprint" type="button" data-p12-print hidden>Print</button>{% endif %}
+  </main>
+  <div class="p12-noprint" style="position:sticky;bottom:0">{% include "project12/includes/_tabbar.html" with active="plan" %}</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/print.js' %}" defer></script>{% endblock %}

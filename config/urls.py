@@ -7,6 +7,7 @@ from connector import mcp as connector_mcp, oauth as connector_oauth
 from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
+from nutrition import views as nv
 from training import api, exchange, settings_views as sv, views as tv
 from wellness import views as wv
 
@@ -43,6 +44,25 @@ wellness = ([
     path("entry/<int:pk>/delete/", wv.delete, name="delete"),
     path("<str:day>/", wv.day, name="day"),
 ], "wellness")
+nutrition = ([
+    path("", nv.week, name="week"),
+    path("week/<str:day>/", nv.week, name="week_of"),
+    path("copy/", nv.copy_week, name="copy_week"),
+    path("add/", nv.add, name="add"),
+    path("<int:pk>/", nv.meal, name="meal"),
+    path("<int:pk>/edit/", nv.edit, name="edit"),
+    path("<int:pk>/record/", nv.record, name="record"),
+    path("<int:pk>/delete/", nv.delete, name="delete"),
+    path("recipes/", nv.recipes, name="recipes"),
+    path("recipes/add/", nv.recipe_edit, name="recipe_add"),
+    path("recipes/<int:pk>/", nv.recipe, name="recipe"),
+    path("recipes/<int:pk>/edit/", nv.recipe_edit, name="recipe_edit"),
+    path("recipes/<int:pk>/delete/", nv.recipe_delete, name="recipe_delete"),
+    path("shopping/", nv.shopping, name="shopping"),
+    path("shopping/add/", nv.item_add, name="item_add"),
+    path("shopping/<int:pk>/", nv.item, name="item"),
+    path("preferences/", nv.preferences, name="preferences"),
+], "nutrition")
 cv = coach_views
 coach = ([
     path("", cv.home, name="home"),
@@ -169,6 +189,7 @@ urlpatterns = [
     path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
     path("app/day/", include(wellness)),
+    path("app/meals/", include(nutrition)),
     path("app/data/features/delete/", wv.delete_stored, name="features_delete"),
     path("app/data/", include(data)),
     path("app/data/health/", include(health)),

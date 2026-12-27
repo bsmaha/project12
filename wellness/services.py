@@ -3,9 +3,13 @@
 Everything a member sees or gets emailed about goes through `day_modules`, so a module that is off disappears from
 every page and reminder at once while its entries stay stored. Nothing here reads or writes workouts."""
 import datetime as dt
+from collections import Counter
 
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
+
+from nutrition import hooks as nutrition
 
 from .models import DayEntry, ModuleSetting
 from .modules import BY_CODE, CODES, DAY_CODES, MODULES
@@ -25,6 +29,11 @@ def enabled(user):
 
 def day_modules(user):
     return [c for c in enabled(user) if c in DAY_CODES]
+
+
+def links(user):
+    """The own pages of the modules that are on, for the day and the Plan page."""
+    return [{"label": BY_CODE[c].home_label, "url": reverse(BY_CODE[c].home)} for c in enabled(user) if BY_CODE[c].home]
 
 
 def reminder_modules(user):
@@ -75,6 +84,8 @@ def record(user, pk, status):
     e.status = status
     e.done_at = timezone.now() if status == "done" else None
     e.save(update_fields=["status", "done_at", "updated_at"])
+    if status == "planned" and e.module == "nutrition":
+        nutrition.undone(e)
     return e
 
 
@@ -97,22 +108,32 @@ def row(e, profile, today):
         label = f"Done {at:%H:%M}" if at.date() == e.date else f"Done {at.day} {at:%b}, {at:%H:%M}"
     return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else "Any time", "title": e.title, "kind_label": e.kind_label,
             "note": e.note, "status": "completed" if status == "done" else status, "status_label": label,
-            "open": e.status == "planned", "can_finish": e.date <= today}
+            "open": e.status == "planned", "can_finish": e.date <= today, "url": reverse("wellness:edit", args=[e.pk])}
 
 
 def agenda(user, day):
     """The day's entries for Today and the day page, or None when no module that has entries is on."""
-    if not day_modules(user):
+    on = day_modules(user)
+    if not on:
         return None
+    if "nutrition" in on:
+        nutrition.prepare(user, day)
     profile = user.profile
     today = profile.today()
-    return {"date": day, "rows": [row(e, profile, today) for e in entries(user, day, day)]}
+    found = list(entries(user, day, day))
+    rows = [row(e, profile, today) for e in found]
+    if "nutrition" in on:
+        nutrition.describe(user, found, rows)
+    return {"date": day, "rows": rows, "links": links(user)}
 
 
 def calendar_notes(user, start, end):
     """{date: "3 more · 1 done"} for the Plan calendar, or None when no module that has entries is on."""
-    if not day_modules(user):
+    on = day_modules(user)
+    if not on:
         return None
+    if "nutrition" in on:
+        nutrition.prepare(user, end)
     counts = {}
     for day, status in entries(user, start, end).values_list("date", "status"):
         c = counts.setdefault(day, [0, 0])
@@ -124,21 +145,29 @@ def calendar_notes(user, start, end):
 
 def planned_for_reminder(user, day):
     """How many still-open entries the daily email may count: only modules that are on with reminders on."""
-    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=reminder_modules(user)).count()
+    modules = reminder_modules(user)
+    if "nutrition" in modules:
+        nutrition.prepare(user, day)
+    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=modules).count()
 
 
 # ---- the member's own data: works for modules that are off too ------------------------------------------------------
 
 def stored(user):
-    """[(code, label, count)] for every module with stored entries, on or off."""
-    found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
-    return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
+    """[(code, label, count)] for every module with stored entries or other data of its own, on or off."""
+    found = Counter(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    found["nutrition"] += nutrition.stored(user)
+    return [(m.code, m.label, found[m.code]) for m in MODULES if found[m.code]]
 
 
+@transaction.atomic
 def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
-    return DayEntry.objects.filter(user=user, module=code).delete()[0]
+    rows = DayEntry.objects.filter(user=user, module=code)
+    n = rows.count()  # not delete()'s total, which also counts what hangs on an entry
+    rows.delete()
+    return n + (nutrition.delete_all(user) if code == "nutrition" else 0)
 
 
 def export_rows(user):
@@ -148,4 +177,5 @@ def export_rows(user):
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
                          "title": e.title, "note": e.note or None, "status": e.status,
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual"}
-                        for e in DayEntry.objects.filter(user=user)]}
+                        for e in DayEntry.objects.filter(user=user)],
+            "nutrition": nutrition.export(user)}
