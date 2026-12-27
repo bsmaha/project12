@@ -120,16 +120,8 @@ class EatenForm(RecordedForm):
     def figures(self):
         return [self[f] for f in self.FIGURES if f in self.fields]
 
-    def save(self):
-        entry, data = self.entry, self.cleaned_data
-        entry.note = data["note"]
-        entry.done_at = data.get("done_at", entry.done_at)
-        entry.save()
-        if entry.status == "done":
-            meal = services.meal_of(entry)
-            for f in ["instead", *self.FIGURES]:
-                setattr(meal, f, data[f])
-            meal.save()
+    def actual(self):
+        return {f: self.cleaned_data[f] for f in ["instead", *self.FIGURES] if f in self.fields}
 
 
 class RecipeForm(forms.ModelForm):

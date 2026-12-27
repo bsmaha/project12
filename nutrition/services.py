@@ -1,7 +1,8 @@
 """Planning meals on the shared day entries, and the shopping list made from them.
 
 What is written once stays: a repeat writes one entry per day, and changing or stopping it only touches later days that are
-still planned and weren't edited on their own. Every write takes the member's lock, so two tabs can't write a day twice."""
+still planned and weren't edited on their own. Every write first takes `lock`: it refuses while nutrition is off, and two tabs
+can't write a day twice. Every row is looked up by its owner here, whatever the view already checked."""
 import datetime as dt
 from collections import Counter
 from decimal import Decimal
@@ -10,7 +11,6 @@ from fractions import Fraction
 from django.db import transaction
 from django.db.models import Q
 
-from accounts.models import Profile
 from wellness import services as wellness
 from wellness.models import DayEntry
 
@@ -19,12 +19,14 @@ from .models import FoodPreferences, ItemCategory, Meal, MealFields, MealRepeat,
 
 AHEAD_DAYS = 42  # past the five weeks the Plan calendar shows
 MAX_AHEAD_DAYS = 366
+MAX_ITEMS = 300
 MEAL_FIELDS = [f.name for f in MealFields._meta.get_fields()]
 ENTRY_FIELDS = ["title", "time", "note"]
 
 
 def lock(user):
-    Profile.objects.select_for_update().get(user=user)
+    """Raises wellness.ModuleOff when nutrition is off."""
+    wellness.lock_on(user, "nutrition")
 
 
 def meals(user):
@@ -115,6 +117,11 @@ def _extend(repeat, today, to, skip=()):
     repeat.save(update_fields=["written_to"])
 
 
+def _own_recipe(user, recipe):
+    if recipe is not None and recipe.user_id != user.pk:
+        raise Recipe.DoesNotExist
+
+
 def ensure(user, day):
     """Make sure repeats have written their entries up to `day` (at most a year ahead). Cheap when they have."""
     today = user.profile.today()
@@ -122,10 +129,13 @@ def ensure(user, day):
     behind = MealRepeat.objects.filter(user=user, written_to__lt=day).filter(Q(until__isnull=True) | Q(until__gt=today))
     if day < today or not behind.exists():
         return
-    with transaction.atomic():
-        lock(user)
-        for repeat in behind:
-            _extend(repeat, today, max(day, today + dt.timedelta(days=AHEAD_DAYS)))
+    try:
+        with transaction.atomic():
+            lock(user)
+            for repeat in behind:
+                _extend(repeat, today, max(day, today + dt.timedelta(days=AHEAD_DAYS)))
+    except wellness.ModuleOff:
+        pass  # turned off while the page was loading: write nothing
 
 
 def _start_repeat(user, entry, meal, every, to=None, skip=()):
@@ -152,6 +162,7 @@ def _split(data):
 @transaction.atomic
 def add_meal(user, data, every=0, form_key=None):
     lock(user)
+    _own_recipe(user, data.get("recipe"))
     if form_key:
         sent = meals(user).filter(meal__form_key=form_key).first()
         if sent:
@@ -170,6 +181,7 @@ def edit_meal(user, pk, data, every=0, later=False):
     planned. A repeat that moves to other days or another rhythm is ended the day before and a new one starts, so its past
     stays as it was; days recorded or edited on their own stay too."""
     lock(user)
+    _own_recipe(user, data.get("recipe"))
     entry = DayEntry.objects.select_for_update().get(pk=pk, user=user, module="nutrition")
     if entry.status != "planned":
         return None
@@ -233,11 +245,29 @@ def delete_meal(user, pk, later=False):
 @transaction.atomic
 def record_meal(user, pk, status, instead=""):
     """Eaten, skipped or back to planned, through the shared record. `instead` is what was eaten in its place."""
+    lock(user)
     before = DayEntry.objects.select_for_update().get(pk=pk, user=user, module="nutrition").status
     entry = wellness.record(user, pk, status)
     if status == "done" and before == "planned" and instead:
         meal = meal_of(entry)
         meal.instead = instead
+        meal.save()
+    return entry
+
+
+@transaction.atomic
+def correct_meal(user, pk, note, done_at=None, actual=None):
+    """Correct a recorded meal's note, time and what was eaten. Returns None when it is no longer recorded that way."""
+    lock(user)
+    entry = DayEntry.objects.select_for_update().get(pk=pk, user=user, module="nutrition")
+    if entry.status != ("done" if done_at else "skipped"):
+        return None
+    entry.note, entry.done_at = note, done_at
+    entry.save(update_fields=["note", "done_at", "updated_at"])
+    if actual:
+        meal = meal_of(entry)
+        for k, v in actual.items():
+            setattr(meal, k, v)
         meal.save()
     return entry
 
@@ -284,6 +314,19 @@ def copy_week(user, start, target, weeks=1):
 
 def preferences(user):
     return FoodPreferences.objects.filter(user=user).first()
+
+
+@transaction.atomic
+def set_preferences(user, on=True, **values):
+    """Opt in, change what is written, or (on=False) opt out and delete it. Values are only kept once opted in."""
+    lock(user)
+    rows = FoodPreferences.objects.filter(user=user)
+    if not on:
+        rows.delete()
+    elif values:
+        rows.update(**values)
+    else:
+        FoodPreferences.objects.get_or_create(user=user)
 
 
 def avoided_in(prefs, title, recipe):
@@ -369,14 +412,39 @@ def out_of_date(shopping):
 
 @transaction.atomic
 def set_item(user, item, state):
+    if state not in dict(ShoppingItem.STATES):
+        raise ValueError(state)
     lock(user)
-    item = ShoppingItem.objects.get(pk=item.pk)
+    item = ShoppingItem.objects.get(pk=item.pk, list__user=user)
     if state != item.state:
         item.state, item.covered = state, item.amount if state != "need" else None
         item.save(update_fields=["state", "covered"])
 
 
-def add_item(user, shopping, line):
+@transaction.atomic
+def move_item(user, item, category):
+    if category not in ingredients.CATEGORY_LABELS:
+        raise ValueError(category)
+    lock(user)
+    item = ShoppingItem.objects.get(pk=item.pk, list__user=user)
+    ItemCategory.objects.update_or_create(user=user, key=item.key, defaults={"category": category})
+
+
+@transaction.atomic
+def remove_item(user, item):
+    """Only the member's own additions: the others come from the meals."""
+    lock(user)
+    ShoppingItem.objects.filter(pk=item.pk, list__user=user, manual=True).delete()
+
+
+@transaction.atomic
+def add_item(user, line):
+    """Returns None when the list is full."""
+    lock(user)
+    today = user.profile.today()
+    shopping, _ = ShoppingList.objects.get_or_create(user=user, defaults={"start": today, "end": today})
+    if shopping.items.count() >= MAX_ITEMS:
+        return None
     return ShoppingItem.objects.create(list=shopping, key=line.key, group=line.group, name=line.name, amount=_stored(line.amount),
                                        manual=True)
 

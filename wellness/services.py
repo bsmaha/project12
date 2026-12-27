@@ -19,6 +19,10 @@ class Refused(Exception):
     """Understood, but not possible for this entry as it is now."""
 
 
+class ModuleOff(Exception):
+    """The module is off, so nothing in it may change."""
+
+
 # ---- settings -----------------------------------------------------------------------------------------------------
 
 def enabled(user):
@@ -29,6 +33,13 @@ def enabled(user):
 
 def day_modules(user):
     return [c for c in enabled(user) if c in DAY_CODES]
+
+
+def lock_on(user, code):
+    """For every write in a module: call it first, inside the write's transaction. Raises ModuleOff when the module is off, and
+    otherwise holds its setting, so that turning it off, deleting its data or another write waits for this one."""
+    if ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).first() is None:
+        raise ModuleOff(code)
 
 
 def links(user):
@@ -66,7 +77,9 @@ def entries(user, start, end):
     return DayEntry.objects.filter(user=user, module__in=day_modules(user), date__gte=start, date__lte=end)
 
 
-def _lock(user, pk):
+def lock_entry(user, pk):
+    """The member's own entry, locked, with its module held on."""
+    lock_on(user, DayEntry.objects.get(pk=pk, user=user).module)
     return DayEntry.objects.select_for_update().get(pk=pk, user=user)
 
 
@@ -74,7 +87,9 @@ def _lock(user, pk):
 def record(user, pk, status):
     """Mark an entry done or skipped, or put it back to planned. Repeating a tap changes nothing, so a retry never
     moves the recorded time. Changing done to skipped (or back) goes through planned."""
-    e = _lock(user, pk)
+    if status not in dict(DayEntry.STATUSES):
+        raise ValueError(status)
+    e = lock_entry(user, pk)
     if e.status == status:
         return e
     if status != "planned" and e.status != "planned":
@@ -87,6 +102,21 @@ def record(user, pk, status):
     if status == "planned" and e.module == "nutrition":
         nutrition.undone(e)
     return e
+
+
+def edit_url(e):
+    """Where an entry that a module's schedule or form made is edited, or "" for one added with the short form."""
+    return nutrition.edit_url(e) if e.module == "nutrition" else ""
+
+
+@transaction.atomic
+def delete(user, pk):
+    """Delete one entry, through the module it belongs to."""
+    e = lock_entry(user, pk)
+    if e.module == "nutrition":
+        nutrition.delete(user, pk)
+    else:
+        e.delete()
 
 
 def local_moment(profile, day, time):
@@ -164,6 +194,7 @@ def stored(user):
 def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
+    list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))  # wait for a write that is under way
     rows = DayEntry.objects.filter(user=user, module=code)
     n = rows.count()  # not delete()'s total, which also counts what hangs on an entry
     rows.delete()

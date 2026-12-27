@@ -9,22 +9,20 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from training.views import app_view
 from wellness import services as wellness
 from wellness.models import DayEntry
-from wellness.views import OFF
+from wellness.views import OFF, writing_view
 
 from . import hooks, ingredients, services
 from .forms import CopyWeekForm, EatenForm, MealForm, PreferencesForm, RangeForm, RecipeForm
-from .models import FoodPreferences, ItemCategory, Recipe, ShoppingItem, ShoppingList
+from .models import Recipe, ShoppingItem, ShoppingList
 
 CHANGED = "That meal changed in the meantime. Nothing was saved; check it and try again."
-MAX_ITEMS = 300
 
 
 def meals_view(view):
     """An app view that also needs nutrition to be on."""
-    @app_view()
+    @writing_view
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         if "nutrition" not in wellness.enabled(request.user):
@@ -140,7 +138,8 @@ def meal(request, pk):
 def edit(request, pk):
     user = request.user
     with transaction.atomic():
-        services.lock(user)
+        if request.method == "POST":
+            services.lock(user)
         entry = _entry(request, pk)
         back = reverse("nutrition:meal", args=[pk])
         if request.method == "POST" and request.POST.get("status") != entry.status:
@@ -149,7 +148,8 @@ def edit(request, pk):
         if entry.status != "planned":
             form = EatenForm(user.profile, entry, request.POST or None)
             if request.method == "POST" and form.is_valid():
-                form.save()
+                d = form.cleaned_data
+                services.correct_meal(user, pk, d["note"], d.get("done_at", entry.done_at), form.actual())
                 return redirect(back)
             return render(request, "project12/app/nutrition/eaten_edit.html", {"form": form, "entry": entry, "back": back})
         later = request.POST.get("scope") == "later" and entry.date >= user.profile.today()
@@ -252,12 +252,10 @@ def item_add(request):
     if line is None or not line.key:
         messages.info(request, "Say what to add.")
         return redirect("nutrition:shopping")
-    today = user.profile.today()
-    current, _ = ShoppingList.objects.get_or_create(user=user, defaults={"start": today, "end": today})
-    if current.items.count() >= MAX_ITEMS:
+    item = services.add_item(user, line)
+    if item is None:
         messages.info(request, "The list is full. Remove something first.")
         return redirect("nutrition:shopping")
-    item = services.add_item(user, current, line)
     return redirect(f"{reverse('nutrition:shopping')}#i{item.pk}")
 
 
@@ -266,13 +264,13 @@ def item_add(request):
 def item(request, pk):
     i = get_object_or_404(ShoppingItem, pk=pk, list__user=request.user)
     if "remove" in request.POST and i.manual:
-        i.delete()
+        services.remove_item(request.user, i)
         return redirect("nutrition:shopping")
     state, category = request.POST.get("state"), request.POST.get("category")
     if state in dict(ShoppingItem.STATES):
         services.set_item(request.user, i, state)
     elif category in ingredients.CATEGORY_LABELS:
-        ItemCategory.objects.update_or_create(user=request.user, key=i.key, defaults={"category": category})
+        services.move_item(request.user, i, category)
     else:
         return HttpResponseBadRequest("Unknown change.")
     return redirect(f"{reverse('nutrition:shopping')}#i{i.pk}")
@@ -287,17 +285,17 @@ def preferences(request):
     prefs = services.preferences(user)
     action = request.POST.get("action")
     if request.method == "POST" and action == "start":
-        FoodPreferences.objects.get_or_create(user=user)
+        services.set_preferences(user)
         return redirect("nutrition:preferences")
     if request.method == "POST" and action == "stop":
-        FoodPreferences.objects.filter(user=user).delete()
+        services.set_preferences(user, on=False)
         messages.info(request, "Turned off, and what you wrote is deleted.")
         return redirect("nutrition:preferences")
     form = None
     if prefs:
         form = PreferencesForm(request.POST or None, initial={"avoid": prefs.avoid, "likes": prefs.likes})
         if request.method == "POST" and form.is_valid():
-            FoodPreferences.objects.filter(user=user).update(**form.cleaned_data)
+            services.set_preferences(user, **form.cleaned_data)
             messages.info(request, "Saved.")
             return redirect("nutrition:week")
     return render(request, "project12/app/nutrition/preferences.html", {"form": form})

@@ -1,6 +1,7 @@
 """Meals, repeats, recipes and the shopping list (#26). Synthetic data only."""
 import datetime as dt
 import json
+import threading
 import uuid
 from decimal import Decimal
 from fractions import Fraction
@@ -8,7 +9,9 @@ from unittest import mock
 
 import pytest
 from django.core import mail
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.management import call_command
+from django.db import connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -125,6 +128,67 @@ def test_another_member_sees_and_changes_nothing(member, today, client_for):
         assert "Lentil soup" not in body(c.get(reverse(f"nutrition:{name}")))
     page = body(c.post(reverse("nutrition:add"), form(today, recipe=r.pk)))  # someone else's recipe
     assert "Choose one of your recipes" in page and not DayEntry.objects.filter(user=other).exists()
+
+
+def test_services_refuse_writes_while_off_or_for_someone_else(member, today):
+    r = recipe(member)
+    e = add(member, today, every=1, recipe=r)
+    item = services.make_list(member, today, today).items.first()
+    other = make_user("b@example.com", onboarded_at=timezone.now())
+    wellness.set_enabled(other, ["nutrition"])
+    line, week = ingredients.parse_line("2 eggs"), today - dt.timedelta(days=today.weekday())
+    owned = [lambda u: services.record_meal(u, e.pk, "done"), lambda u: wellness.record(u, e.pk, "done"), lambda u: wellness.delete(u, e.pk),
+             lambda u: services.delete_meal(u, e.pk, later=True), lambda u: services.correct_meal(u, e.pk, "x"), lambda u: change(u, e, title="x"),
+             lambda u: services.save_recipe(u, r, {"title": "x"}), lambda u: services.delete_recipe(u, r), lambda u: add(u, today, recipe=r),
+             lambda u: services.set_item(u, item, "bought"), lambda u: services.move_item(u, item, "dry")]
+    for write in owned:
+        with pytest.raises(ObjectDoesNotExist):
+            write(other)
+    services.remove_item(other, item)
+    wellness.set_enabled(member, [])
+    before = [list(m.objects.order_by("pk").values()) for m in (DayEntry, Meal, MealRepeat, Recipe, ShoppingItem, ShoppingList)]
+    for write in [*owned, lambda u: services.make_list(u, today, today), lambda u: services.add_item(u, line), services.set_preferences,
+                  lambda u: services.copy_week(u, week, week + 7 * DAY), lambda u: services.remove_item(u, item)]:
+        with pytest.raises(wellness.ModuleOff):
+            write(member)
+    services.ensure(member, today + 90 * DAY)  # a page still loading writes nothing, quietly
+    assert before == [list(m.objects.order_by("pk").values()) for m in (DayEntry, Meal, MealRepeat, Recipe, ShoppingItem, ShoppingList)]
+    wellness.set_enabled(member, ["nutrition"])
+    for bad in (lambda: wellness.record(member, e.pk, "eaten"), lambda: services.set_item(member, item, "x"), lambda: services.move_item(member, item, "x")):
+        with pytest.raises(ValueError):
+            bad()
+
+
+def test_a_page_that_passed_its_check_is_still_refused_after_turning_off(member, today, client_for):
+    e = add(member, today)
+    plain = DayEntry.objects.create(user=member, module="nutrition", date=today, title="Oats")
+    c = client_for(member)
+    wellness.set_enabled(member, [])
+    data = {"module": "nutrition", "title": "x", "date": today.isoformat(), "status": "planned"}
+    # the view's own check saw the module on; the write has to notice
+    with mock.patch("wellness.services.enabled", return_value=["nutrition"]):
+        for name, args in (("wellness:add", []), ("wellness:edit", [plain.pk]), ("wellness:delete", [plain.pk]), ("nutrition:delete", [e.pk])):
+            assert c.post(reverse(name, args=args), data).status_code == 403
+        for name in ("wellness:record", "nutrition:record"):
+            assert c.post(reverse(name, args=[e.pk]), {"status": "done"}).status_code == 403
+        assert c.post(reverse("nutrition:add"), form(today)).status_code == 403
+        assert c.post(reverse("nutrition:edit", args=[e.pk]), form(today, status="planned")).status_code == 403
+    assert sorted(DayEntry.objects.values_list("title", "status")) == [("Lentil soup", "planned"), ("Oats", "planned")]
+
+
+def test_shared_routes_hand_repeating_meals_to_nutrition(member, today, client_for):
+    add(member, today, every=1)
+    c = client_for(member)
+    for day in (today, today + DAY):
+        url = reverse("wellness:edit", args=[on(day).pk])
+        r = c.post(url, {"title": "x", "date": today.isoformat(), "status": "planned"})
+        assert r["Location"] == reverse("nutrition:edit", args=[on(day).pk]) and on(day).title == "Lentil soup"
+    c.post(reverse("wellness:record", args=[on(today).pk]), {"status": "done"})
+    change(member, on(today + DAY), every=7, later=True)  # the logged day stays, once
+    c.post(reverse("wellness:delete", args=[on(today + DAY).pk]))
+    services.ensure(member, today + 90 * DAY)
+    found = dates(member)
+    assert on(today).status == "done" and today + DAY not in found and today + 8 * DAY in found and len(found) == len(set(found))
 
 
 # ---- planning ----------------------------------------------------------------------------------------------------------------
@@ -536,3 +600,32 @@ def test_deleting_the_account_deletes_it_all(member, today):
     services.make_list(member, today, today)
     delete_user(member)
     assert not any(m.objects.exists() for m in (Recipe, MealRepeat, Meal, ShoppingItem))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("closing", ["off", "delete"])
+def test_turning_off_or_deleting_waits_for_a_write_and_wins(closing):
+    """A real second connection: the write holds the module's setting until it commits, then the other side goes through."""
+    u = make_user(onboarded_at=timezone.now())
+    wellness.set_enabled(u, ["nutrition"])
+    day, done = u.profile.today(), threading.Event()
+
+    def close():
+        try:
+            wellness.set_enabled(u, []) if closing == "off" else wellness.delete_entries(u, "nutrition")
+        finally:
+            connection.close()
+            done.set()
+    other = threading.Thread(target=close)
+    with transaction.atomic():
+        add(u, day, every=1)
+        other.start()
+        assert not done.wait(0.5)
+    other.join(10)
+    assert done.is_set()
+    if closing == "off":
+        with pytest.raises(wellness.ModuleOff):
+            add(u, day)
+        assert DayEntry.objects.filter(date=day).count() == 1
+    else:
+        assert not DayEntry.objects.exists() and not MealRepeat.objects.exists()

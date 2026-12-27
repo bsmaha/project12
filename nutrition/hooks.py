@@ -34,6 +34,15 @@ def describe(user, entries, rows):
     return rows
 
 
+def edit_url(entry):
+    """Only entries with a meal of their own; the short form handles the rest."""
+    return reverse("nutrition:edit", args=[entry.pk]) if services.meal_of(entry).pk else ""
+
+
+def delete(user, pk):
+    services.delete_meal(user, pk)
+
+
 def undone(entry):
     services.undone(entry)
 
