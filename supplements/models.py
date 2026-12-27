@@ -32,6 +32,8 @@ class Supplement(models.Model):
     slots = models.JSONField(default=list)  # "08:00" or a units.LABELS code
     planned_through = models.DateField()  # entries exist up to this day; planning only ever moves forward from it
 
+    deleted_on = models.DateField(null=True, blank=True)  # the last day an entry of that same day was deleted: don't plan it again
+
     stock = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)  # as counted at stock_at
     stock_at = models.DateTimeField(null=True, blank=True)
     refill = models.BooleanField(default=False)  # the member put it on their refill list

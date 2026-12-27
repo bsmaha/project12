@@ -343,6 +343,147 @@ def test_refill_list(member, client_for):
     assert services.refills(member) == []
 
 
+# ---- the services refuse too, not only the pages ------------------------------------------------------------------------------------
+
+def off_calls(user, s, e):
+    now = timezone.now()
+    return [lambda: wellness.record(user, e.pk, "done"), lambda: wellness.delete(user, e.pk), lambda: wellness.lock_entry(user, e.pk),
+            lambda: wellness.add(user, "supplements", date=e.date, title="x"), lambda: services.create(user, uuid.uuid4(), {}),
+            lambda: services.change(user, s.pk, {}), lambda: services.remove(user, s.pk), lambda: services.set_refill(user, s.pk, True),
+            lambda: services.log(user, e.pk, "planned", "done", now, Decimal(1))]
+
+
+def test_services_refuse_while_off_and_across_accounts(member, client_for):
+    today = member.profile.today()
+    s = add(client_for(member), member, time_2="20:00")
+    e, later = DayEntry.objects.filter(date=today)
+    wellness.record(member, e.pk, "done")
+    Supplement.objects.update(planned_through=today)
+    from wellness.models import ModuleSetting
+    ModuleSetting.objects.update(enabled=False)
+    n = DayEntry.objects.count()
+    for call in off_calls(member, s, later):
+        with pytest.raises(wellness.ModuleOff):
+            call()
+    services.extend(member)
+    assert DayEntry.objects.count() == n
+    ModuleSetting.objects.update(enabled=True)
+    other = make_user("b@example.com", onboarded_at=timezone.now())
+    wellness.set_enabled(other, ["supplements"])
+    for i, call in enumerate(off_calls(other, s, later)):
+        if i not in (3, 4):  # adding their own is theirs to do
+            with pytest.raises((DayEntry.DoesNotExist, Supplement.DoesNotExist)):
+                call()
+    later.refresh_from_db()
+    assert later.status == "planned"
+
+
+def test_services_refuse_a_status_that_cannot_be(member, client_for):
+    today = member.profile.today()
+    add(client_for(member), member)
+    e, tomorrow = DayEntry.objects.filter(date__lte=today + DAY)
+    now = timezone.now()
+    with pytest.raises(ValueError):
+        wellness.record(member, e.pk, "eaten")
+    for args in (("eaten", None), ("done", None), ("skipped", now), ("done", now + DAY), ("done", now, Decimal(0))):
+        with pytest.raises(ValueError):
+            services.log(member, e.pk, "planned", *args)
+    with pytest.raises(ValueError):
+        services.log(member, tomorrow.pk, "planned", "done", now)
+    e.refresh_from_db()
+    assert e.status == "planned"
+
+
+@pytest.mark.parametrize("again", ["edit", "off and on"])
+def test_a_deleted_entry_of_today_does_not_come_back(member, client_for, again):
+    c, today = client_for(member), member.profile.today()
+    s = add(c, member)
+    e = DayEntry.objects.get(date=today)
+    wellness.record(member, e.pk, "done")
+    assert c.post(reverse("wellness:delete", args=[e.pk])).status_code == 302
+    if again == "edit":
+        change(c, s, time_1="20:00")
+    else:
+        wellness.set_enabled(member, [])
+        wellness.set_enabled(member, ["supplements"])
+    assert min(days(s)) == today + DAY
+
+
+def together(first, second):
+    """Run `first` and hold its transaction open while `second` runs in another connection. Returns what second raised."""
+    import threading
+
+    from django.db import connection, transaction
+    raised, started = [], threading.Event()
+
+    def run():
+        started.set()
+        try:
+            second()
+        except Exception as err:  # noqa: BLE001
+            raised.append(type(err).__name__)
+        finally:
+            connection.close()
+    t = threading.Thread(target=run)
+    with transaction.atomic():
+        first()
+        t.start()
+        started.wait()
+        t.join(0.5)
+        assert t.is_alive(), "the second write did not wait"
+    t.join(10)
+    assert not t.is_alive()
+    return raised
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first,raised", [
+    (lambda u, s, e: wellness.set_enabled(u, []), ["ModuleOff"]),
+    (lambda u, s, e: wellness.delete_entries(u, "supplements"), ["DoesNotExist"]),
+    (lambda u, s, e: wellness.delete(u, e.pk), ["DoesNotExist"]),
+    (lambda u, s, e: services.change(u, s.pk, {**CHANGE, "slots": ["20:00"]}), ["DoesNotExist"]),
+], ids=["off", "delete all", "delete one", "new schedule"])
+@pytest.mark.parametrize("write", [lambda u, e: wellness.record(u, e.pk, "done"),
+                                   lambda u, e: services.log(u, e.pk, "planned", "done", timezone.now(), Decimal(1))], ids=["tap", "log"])
+def test_recording_at_the_same_moment_is_refused_cleanly(first, raised, write):
+    u, s, e = concurrent_member()
+    assert together(lambda: first(u, s, e), lambda: write(u, e)) == raised
+    assert not DayEntry.objects.filter(status="done").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("second", [
+    lambda u, s, e: wellness.set_enabled(u, []),
+    lambda u, s, e: services.change(u, s.pk, {**CHANGE, "slots": ["20:00"]}),
+    lambda u, s, e: services.remove(u, s.pk)], ids=["off", "new schedule", "delete supplement"])
+def test_what_was_recorded_first_survives(second):
+    u, s, e = concurrent_member()
+    assert together(lambda: wellness.record(u, e.pk, "done"), lambda: second(u, s, e)) == []
+    [kept] = DayEntry.objects.filter(date=e.date)  # one entry today: not lost, not planned a second time
+    assert (kept.pk, kept.status, kept.dose.taken) == (e.pk, "done", 1)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_pages_extending_together_plan_each_day_once():
+    u, s, _e = concurrent_member()
+    DayEntry.objects.all().delete()
+    Supplement.objects.update(planned_through=u.profile.today() - DAY)
+    assert together(lambda: services.extend(u), lambda: services.extend(u)) == []
+    assert len(days(s)) == len(set(days(s))) == services.HORIZON_DAYS + 1
+
+
+CHANGE = {"name": "Sample D", "form": "capsule", "strength": None, "strength_unit": "", "quantity": Decimal(1), "instructions": "", "notes": "",
+          "repeat": "daily", "weekdays": [], "every": None, "end_date": None, "slots": ["08:00"], "stock": None}
+
+
+def concurrent_member():
+    u = make_user(onboarded_at=timezone.now())
+    CHANGE["start_date"] = u.profile.today()
+    wellness.set_enabled(u, ["supplements"])
+    s = services.create(u, uuid.uuid4(), CHANGE)
+    return u, s, DayEntry.objects.get(date=u.profile.today())
+
+
 # ---- access, export, deletion --------------------------------------------------------------------------------------------------------
 
 def test_another_member_sees_and_changes_nothing(member, client_for):

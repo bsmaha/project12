@@ -36,7 +36,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 
 - `Supplement` is the product and its schedule. A slot is a clock time or a label such as "With breakfast"; labels have no clock time, so none is shown. Units are shown as entered and never converted.
 - `Dose` belongs to one `DayEntry` and copies the amount, strength and instructions it was planned with. Later edits, or deleting the supplement, never change it. `taken` is the recorded amount; empty on a taken entry means not known.
-- Entries are planned 35 days ahead and extended when a page or the reminder run needs them. `planned_through` only moves forward, so a deleted entry stays deleted.
+- Entries are planned 35 days ahead and extended when a page or the reminder run needs them. `planned_through` only moves forward, so a deleted entry stays deleted. Deleting one of today's entries also makes a later schedule change start tomorrow (`deleted_on`).
 - A schedule change replaces unrecorded entries from today, or from tomorrow when something is already recorded today, so a started day is never planned twice.
 - Turning the module off removes unrecorded entries from today on. Turning it on plans again from that day, so days off don't show as not logged.
 - Stock is an estimate: the member's own count, less amounts recorded since. The pace needs a week of records.
@@ -44,7 +44,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 - Reminders are the shared daily email. There are no per-dose reminders.
 
 ## Building a module on this
-1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every view with `services.day_modules` or `services.enabled`.
-2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history.
+1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every page with `services.day_modules` or `services.enabled`, and start every write, inside its transaction, with `services.require_on(user, code)`. It locks the setting, so a simultaneous turn-off can't slip past it. For an entry, `services.lock_entry` does that and checks the owner.
+2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history. Edit, undo and deletion of a generated entry go through the module that owns it, so a logged amount is never lost or counted twice.
 3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
 4. In `wellness/modules.py`, `done` and `missed` set the module's words, and `home` and `home_label` link its own page from Today and Profile.

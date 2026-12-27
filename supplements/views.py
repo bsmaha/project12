@@ -3,8 +3,7 @@ import functools
 import uuid
 
 from django.contrib import messages
-from django.db import transaction
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -12,7 +11,7 @@ from django.views.decorators.http import require_POST
 from training.views import app_view
 from wellness import services as wellness
 from wellness.models import DayEntry
-from wellness.views import OFF, _back_url
+from wellness.views import OFF, _back_url, entry_view
 
 from . import services, units
 from .forms import WEEKDAYS, LogForm, SupplementForm, initial
@@ -24,11 +23,15 @@ HISTORY_DAYS = 60
 def supplement_view(view):
     """A signed-in member's page, refused while their supplement module is off."""
     @app_view()
+    @entry_view
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         if services.MODULE not in wellness.enabled(request.user):
             return HttpResponseForbidden(OFF, content_type="text/plain")
-        return view(request, *args, **kwargs)
+        try:
+            return view(request, *args, **kwargs)
+        except Supplement.DoesNotExist as err:  # deleted since the page was loaded
+            raise Http404 from err
     return wrapper
 
 
@@ -75,8 +78,7 @@ def edit(request, pk=None):
 @require_POST
 @supplement_view
 def refill(request, pk):
-    s = get_object_or_404(Supplement, pk=pk, user=request.user)
-    Supplement.objects.filter(pk=s.pk).update(refill=request.POST.get("refill") == "on")
+    services.set_refill(request.user, pk, request.POST.get("refill") == "on")
     return redirect("supplements:home")
 
 
@@ -106,22 +108,22 @@ def history(request):
 def log(request, pk):
     """What happened with one planned dose: taken (when, how much), skipped, or not logged. The plan itself is not editable here."""
     user, profile = request.user, request.user.profile
-    with transaction.atomic():
-        e = get_object_or_404(DayEntry.objects.select_for_update(of=("self",)).select_related("dose"), pk=pk, user=user, dose__isnull=False)
-        if request.method == "POST" and request.POST.get("was") != e.status:  # recorded or undone since this page was opened
+    e = get_object_or_404(DayEntry.objects.select_related("dose"), pk=pk, user=user, dose__isnull=False)
+    at = (e.done_at or timezone.now()).astimezone(profile.tz)
+    form = LogForm(profile, e, request.POST or None, initial={
+        "status": e.status if e.status != "planned" else "", "done_date": at.date(), "done_time": at.time(), "note": e.note,
+        "taken": units.number(e.dose.taken if e.status == "done" else e.dose.quantity)})
+    if request.method == "POST":
+        try:
+            if request.POST.get("was") != e.status:
+                raise services.Changed
+            if form.is_valid():
+                d = form.cleaned_data
+                services.log(user, e.pk, e.status, d["status"], d["done_at"], d["taken"], d["note"])
+                return redirect(_back_url(request, e.date))
+        except services.Changed:
             messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
             return redirect("supplements:log", e.pk)
-        at = (e.done_at or timezone.now()).astimezone(profile.tz)
-        form = LogForm(profile, e, request.POST or None, initial={
-            "status": e.status if e.status != "planned" else "", "done_date": at.date(), "done_time": at.time(), "note": e.note,
-            "taken": units.number(e.dose.taken if e.status == "done" else e.dose.quantity)})
-        if request.method == "POST" and form.is_valid():
-            d = form.cleaned_data
-            e.status, e.done_at, e.note = d["status"], d["done_at"], d["note"]
-            e.save(update_fields=["status", "done_at", "note", "updated_at"])
-            e.dose.taken = d["taken"]
-            e.dose.save(update_fields=["taken"])
-            return redirect(_back_url(request, e.date))
     return render(request, "project12/app/supplements/log.html", {
         "form": form, "entry": e, "row": wellness.row(e, profile, profile.today()), "back": _back_url(request, e.date),
         "later": e.date > profile.today(), "unit": units.unit(e.dose.form, None)})

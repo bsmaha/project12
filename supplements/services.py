@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
-from accounts.models import User
+from wellness import services as wellness  # each imports the other; used only inside functions
 from wellness.models import DayEntry
 
 from . import units
@@ -58,19 +58,26 @@ def _fill(s, through):
     s.save(update_fields=["planned_through"])
 
 
-@transaction.atomic
 def extend(user):
     """Keep every schedule planned up to the horizon. Safe to call on every page view and reminder run."""
     through = user.profile.today() + dt.timedelta(days=HORIZON_DAYS)
-    for s in Supplement.objects.select_for_update().filter(user=user, planned_through__lt=through).order_by("pk"):
-        _fill(s, through)
+    due = Supplement.objects.filter(user=user, planned_through__lt=through)
+    if not due.exists():
+        return
+    try:
+        with transaction.atomic():
+            wellness.require_on(user, MODULE)
+            for s in due.select_for_update().order_by("pk"):
+                _fill(s, through)
+    except wellness.ModuleOff:  # turned off since the page started loading
+        pass
 
 
 def _clear_ahead(s, today):
-    """Remove what is planned and not recorded, from today, or from tomorrow when something is already recorded today:
+    """Remove what is planned and not recorded, from today, or from tomorrow when something is already recorded or deleted today:
     replacing the rest of a started day could plan the same thing twice. Returns the first day that is open again."""
     recorded = DayEntry.objects.filter(dose__supplement=s, date=today).exclude(status="planned").exists()
-    first = today + ONE_DAY if recorded else today
+    first = today + ONE_DAY if recorded or s.deleted_on == today else today
     # Lock before deleting, so an entry being recorded right now is either seen as recorded or waits for this.
     ahead = DayEntry.objects.select_for_update().filter(user_id=s.user_id, module=MODULE, status="planned", date__gte=first,
                                                         origin__startswith=f"supplement:{s.pk}:")
@@ -95,7 +102,7 @@ def _apply(s, data):
 @transaction.atomic
 def create(user, key, data):
     """Add a supplement and plan it from today. The same form sent twice returns the first one."""
-    User.objects.select_for_update().get(pk=user.pk)
+    wellness.require_on(user, MODULE)  # also makes a second copy of the same form wait for the first
     old = Supplement.objects.filter(user=user, key=key).first()
     if old:
         return old
@@ -111,6 +118,7 @@ def create(user, key, data):
 def change(user, pk, data):
     """Save the supplement. Returns the first day the new schedule applies to, or None when the schedule is the same.
     Everything before that day, and everything recorded, stays as it was."""
+    wellness.require_on(user, MODULE)
     s = Supplement.objects.select_for_update().get(pk=pk, user=user)
     replan = any(getattr(s, k) != data[k] for k in SCHEDULE_FIELDS)
     _apply(s, data)
@@ -126,9 +134,18 @@ def change(user, pk, data):
 @transaction.atomic
 def remove(user, pk):
     """Delete the product and what is still planned. Its log stays, with the details it was planned with."""
+    wellness.require_on(user, MODULE)
     s = Supplement.objects.select_for_update().get(pk=pk, user=user)
     _clear_ahead(s, user.profile.today())
     s.delete()
+
+
+@transaction.atomic
+def set_refill(user, pk, on):
+    wellness.require_on(user, MODULE)
+    s = Supplement.objects.select_for_update().get(pk=pk, user=user)
+    s.refill = on
+    s.save(update_fields=["refill"])
 
 
 @transaction.atomic
@@ -149,6 +166,35 @@ def recorded(entry):
     if dose:
         dose.taken = dose.quantity if entry.status == "done" else None
         dose.save(update_fields=["taken"])
+
+
+class Changed(Exception):
+    """The entry was recorded, undone or skipped since the page was opened."""
+
+
+@transaction.atomic
+def log(user, pk, was, status, done_at=None, taken=None, note=""):
+    """Record or correct what happened with one dose. `was` is the status the page showed, so a stale or repeated form
+    changes nothing. What was planned is never touched."""
+    wellness.require_on(user, MODULE)
+    e = DayEntry.objects.select_for_update(of=("self",)).select_related("dose").get(pk=pk, user=user, dose__isnull=False)
+    if e.status != was:
+        raise Changed
+    if status not in dict(DayEntry.STATUSES) or (status == "done") != (done_at is not None):
+        raise ValueError(status)
+    if status == "done" and (done_at > timezone.now() or e.date > user.profile.today() or (taken is not None and taken <= 0)):
+        raise ValueError("not something that has happened")
+    e.status, e.done_at, e.note = status, done_at, note
+    e.save(update_fields=["status", "done_at", "note", "updated_at"])
+    e.dose.taken = taken if status == "done" else None
+    e.dose.save(update_fields=["taken"])
+    return e
+
+
+def entry_deleted(entry):
+    """Called just before one entry is deleted. A deleted entry of today must not come back when the schedule changes."""
+    if entry.date == entry.user.profile.today():
+        Supplement.objects.filter(pk=entry.dose.supplement_id).update(deleted_on=entry.date)
 
 
 # ---- what the pages show ------------------------------------------------------------------------------------------------
@@ -203,6 +249,17 @@ def refills(user):
 
 
 # ---- the member's own data ------------------------------------------------------------------------------------------------
+
+def count(user):
+    return Supplement.objects.filter(user=user).count()
+
+
+def delete_all(user):
+    """Delete every product, also while the module is off. The caller deletes the entries."""
+    mine = [s.pk for s in Supplement.objects.select_for_update().filter(user=user).order_by("pk")]
+    Supplement.objects.filter(pk__in=mine).delete()
+    return len(mine)
+
 
 def export_rows(user):
     return [{"name": s.name, "form": s.form, "strength": units.number(s.strength) or None, "strength_unit": s.strength_unit or None,
