@@ -23,6 +23,8 @@ Synced weight stays in `HealthSample` and is read, never copied. It is listed be
 A `Cadence` writes planned `DayEntry` rows 120 days ahead, with origin `cadence:<id>:<date>`. `send_reminders`, which cron already runs, tops them up; there is no new cron job. Months count from the start date, so the 31st becomes the last day of a shorter month.
 - Changing or stopping one replaces only what is still planned from today on. Recorded and missed days stay.
 - "Add values" on Today opens the right form, and saving it marks that reminder done. "Done" and "Skip" still work without values.
+- Undoing a reminder keeps its values. Opening "Add values" again lists them with a Correct link and only offers what is still missing, so nothing is lost or stored twice.
+- A reminder deleted by the member doesn't come back when the repeat is changed. One moved to another day does go back to the schedule then.
 - Emails need the separate opt-in in Profile → Reminders and only count entries.
 
 ## The member's own data

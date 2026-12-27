@@ -34,6 +34,7 @@ Export has an "Optional features" part, off unless ticked. Your data → Optiona
 ## Building a module on this
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every view with `services.day_modules` or `services.enabled`.
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history.
-3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
+3. Every write calls `wellness.services.lock_on(user, module)` first, inside its transaction. It refuses when the module is off, and turning it off or deleting its data waits for the write. Services also look rows up by owner and check the status themselves; the views' checks are not enough. `wellness.services.delete` tells the owning module when one of its generated entries is deleted.
+4. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
 
 Built so far: [measurements](MEASUREMENTS.md).

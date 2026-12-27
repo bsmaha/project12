@@ -3,7 +3,7 @@ import datetime as dt
 import functools
 
 from django.contrib import messages
-from django.db import IntegrityError, transaction
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,7 +28,12 @@ def module_view(view):
     def wrapper(request, *args, **kwargs):
         if services.MODULE not in wellness.enabled(request.user):
             return HttpResponseForbidden(OFF, content_type="text/plain")
-        return view(request, *args, **kwargs)
+        try:
+            return view(request, *args, **kwargs)
+        except wellness.ModuleOff:  # turned off while this was being saved
+            return HttpResponseForbidden(OFF, content_type="text/plain")
+        except ObjectDoesNotExist as e:  # deleted while this was being saved
+            raise Http404 from e
     return wrapper
 
 
@@ -105,20 +110,22 @@ def _reminder(request):
 def _add(request, title, series_list, back):
     user = request.user
     entry = _reminder(request)
-    form = ValuesForm(user.profile, series_list, services.display_units(user), request.POST or None)
+    kept = list(entry.readings.select_related("custom")) if entry else []  # left from before an undo
+    done = {_of(r) for r in kept}
+    form = ValuesForm(user.profile, [s for s in series_list if s not in done], services.display_units(user), request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            saved = services.save_new(user, form.values(), form.common())
-            if entry:
-                try:
-                    wellness.record(user, entry.pk, "done")
-                except (wellness.Refused, DayEntry.DoesNotExist):
-                    pass  # recorded or deleted somewhere else meanwhile; the values still count
+        try:
+            saved = services.save_new(user, form.values(), form.common(), entry and entry.pk)
+        except wellness.Refused as err:
+            messages.info(request, str(err))
+            return redirect(request.get_full_path())
         messages.info(request, "Saved.")
         if entry:
             return redirect("today")
         return redirect(_series_url(_of(saved[0])) if len(saved) == 1 else reverse("measurements:home"))
-    return render(request, "project12/app/measurements/values.html", {"title": title, "form": form, "entry": entry, "back": back})
+    return render(request, "project12/app/measurements/values.html", {
+        "title": title, "form": form, "entry": entry, "back": back,
+        "kept": [{"label": _of(r).label, "text": services.value_text(r), "pk": r.pk} for r in kept]})
 
 
 @module_view
@@ -150,14 +157,7 @@ def custom_new(request):
     form = CustomForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
-        same = {"user": request.user, "unit": d["unit"], "screening": bool(d["screening"])}
-        found = CustomMeasure.objects.filter(name__iexact=d["name"], **same).first()
-        if found is None:
-            try:
-                with transaction.atomic():
-                    found = CustomMeasure.objects.create(name=d["name"], **same)
-            except IntegrityError:  # the same form sent twice at once
-                found = CustomMeasure.objects.get(name__iexact=d["name"], **same)
+        found = services.add_custom(request.user, d["name"], d["unit"], bool(d["screening"]))
         return redirect("measurements:custom_add", found.pk)
     return render(request, "project12/app/measurements/custom.html", {"form": form})
 
@@ -166,14 +166,10 @@ def custom_new(request):
 @module_view
 def custom_rename(request, pk):
     s = _custom(request, pk)
-    form = RenameForm(request.POST, instance=CustomMeasure.objects.get(pk=s.custom.pk))
+    form = RenameForm(request.POST)
     if not form.is_valid():
         messages.info(request, "Not renamed. Use a name of up to 60 characters.")
-        return redirect(_series_url(s))
-    try:
-        with transaction.atomic():
-            form.save()
-    except IntegrityError:
+    elif not services.rename_custom(request.user, pk, form.cleaned_data["name"]):
         messages.info(request, "Not renamed. You already have one with that name and unit.")
     return redirect(_series_url(s))
 
@@ -182,10 +178,9 @@ def custom_rename(request, pk):
 @module_view
 def custom_remove(request, pk):
     s = _custom(request, pk)
-    if s.custom.readings.exists():
+    if not services.remove_custom(request.user, pk):
         messages.info(request, "It still has values. Delete them first.")
         return redirect(_series_url(s))
-    s.custom.delete()
     return redirect("measurements:home")
 
 
@@ -195,9 +190,7 @@ def edit(request, pk):
     s = _of(reading)
     form = ValuesForm(request.user.profile, [s], services.display_units(request.user), request.POST or None, reading=reading)
     if request.method == "POST" and form.is_valid():
-        for k, v in {**form.values()[0], **form.common()}.items():
-            setattr(reading, k, v)
-        reading.save()
+        services.update_reading(request.user, pk, {**form.values()[0], **form.common()})
         messages.info(request, "Saved.")
         return redirect(_series_url(s))
     return render(request, "project12/app/measurements/values.html", {
@@ -209,7 +202,7 @@ def edit(request, pk):
 def delete(request, pk):
     reading = get_object_or_404(Reading, pk=pk, user=request.user)
     s = _of(reading)
-    reading.delete()
+    services.delete_reading(request.user, pk)
     messages.info(request, "Deleted.")
     return redirect(_series_url(s))
 
@@ -232,7 +225,7 @@ def cadence(request, pk=None):
         user=request.user, title="Body measurements", group=catalog.BODY, every=2, unit="weeks", start=request.user.profile.today())
     form = CadenceForm(request.POST or None, instance=c)
     if request.method == "POST" and form.is_valid():
-        services.save_cadence(form.save(commit=False))
+        services.save_cadence(request.user, form.save(commit=False))
         messages.info(request, "Saved. The reminders are on Today and Plan.")
         return redirect("measurements:home")
     return render(request, "project12/app/measurements/cadence.html", {"form": form, "pk": pk})
@@ -241,6 +234,6 @@ def cadence(request, pk=None):
 @require_POST
 @module_view
 def cadence_delete(request, pk):
-    services.delete_cadence(get_object_or_404(Cadence, pk=pk, user=request.user))
+    services.delete_cadence(request.user, pk)
     messages.info(request, "Stopped. Upcoming reminders are gone; past ones are kept.")
     return redirect("measurements:home")

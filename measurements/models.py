@@ -38,6 +38,8 @@ class Reading(models.Model):
     note = models.CharField(max_length=300, blank=True)
     fasting = models.CharField(max_length=3, blank=True, choices=FASTING)
     reported_range = models.CharField(max_length=80, blank=True)  # copied from the report as written, never interpreted
+    # The reminder this value answered. Undoing or deleting the reminder never touches the value.
+    entry = models.ForeignKey("wellness.DayEntry", on_delete=models.SET_NULL, null=True, blank=True, related_name="readings")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -65,7 +67,8 @@ class Cadence(models.Model):
     unit = models.CharField(max_length=6, choices=UNITS)
     start = models.DateField()
     time = models.TimeField(null=True, blank=True)
-    generated_to = models.DateField(null=True, blank=True)  # entries exist up to here, so a deleted one never comes back
+    generated_to = models.DateField(null=True, blank=True)  # entries exist up to here, so a day is written once
+    removed = models.JSONField(default=list)  # days whose entry the member deleted: never written again
 
     class Meta:
         ordering = ["title", "pk"]

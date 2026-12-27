@@ -3,7 +3,7 @@ import datetime as dt
 from django import forms
 
 from . import catalog
-from .models import Cadence, CustomMeasure, Reading
+from .models import Cadence, Reading
 
 EARLIEST = dt.date(1920, 1, 1)
 WIDEST = 999_999  # custom measures: only what the column holds; negative values are allowed
@@ -108,11 +108,8 @@ class CustomForm(forms.Form):
     screening = forms.ChoiceField(choices=[("", "Body measurement"), ("yes", "Screening result")], required=False)
 
 
-class RenameForm(forms.ModelForm):
-    class Meta:
-        model = CustomMeasure
-        fields = ["name"]
-        error_messages = {"name": {"required": "Give it a short name."}}
+class RenameForm(forms.Form):
+    name = forms.CharField(max_length=60)
 
 
 class CadenceForm(forms.ModelForm):

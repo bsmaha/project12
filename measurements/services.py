@@ -8,11 +8,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
 from health.models import HealthSample
+from wellness import services as wellness
 from wellness.models import DayEntry, ModuleSetting
 
 from . import catalog
@@ -66,6 +66,7 @@ def display_units(user):
 def set_display_unit(user, key, unit):
     if unit not in catalog.UNIT_CHOICES.get(key, []):
         raise ValueError(unit)
+    wellness.require_on(user, MODULE)
     DisplayUnits.objects.get_or_create(user=user)
     row = DisplayUnits.objects.select_for_update().get(user=user)
     row.units = {**row.units, key: unit}
@@ -90,12 +91,17 @@ def _value_text(value, value2, paired):
     return f"{catalog.text(value)}/{catalog.text(value2)}" if paired else catalog.text(value)
 
 
+def value_text(r):
+    """A reading as it was entered."""
+    return f"{_value_text(r.value, r.value2, r.metric == 'blood_pressure')} {r.unit}"
+
+
 def _manual_point(r, series, unit):
     value, value2 = r.value, r.value2
     if series.metric:
         value, value2 = (catalog.convert(series.metric, v, r.unit, unit) for v in (value, value2))
     return {"date": r.date, "time": r.time, "value": value, "value2": value2, "text": _value_text(value, value2, series.paired),
-            "original": "" if r.unit == unit else f"{_value_text(r.value, r.value2, series.paired)} {r.unit}", "synced": False,
+            "original": "" if r.unit == unit else value_text(r), "synced": False,
             "source": f"Entered by you{f', {r.source}' if r.source else ''}", "note": r.note,
             "fasting": r.get_fasting_display() if r.fasting else "", "reported_range": r.reported_range, "pk": r.pk}
 
@@ -152,11 +158,74 @@ def overview(user):
 
 # ---- recording ------------------------------------------------------------------------------------------------------
 
+# Every write below checks for itself that the module is on and the row is the member's own (else ModuleOff or
+# DoesNotExist). The module's lock also puts one member's writes in a row, so a form sent twice at once is stored once.
+
 @transaction.atomic
-def save_new(user, values, common):
-    """Store the values of one form. Sending the same form twice stores them once. Returns the readings."""
-    get_user_model().objects.select_for_update().get(pk=user.pk)
-    return [Reading.objects.get_or_create(user=user, **v, **common)[0] for v in values]
+def save_new(user, values, common, entry_pk=None):
+    """Store the values of one form. Sending the same form twice stores them once. With `entry_pk`, the values answer
+    that reminder and mark it done; after an undo, what it already has is neither stored again nor replaced."""
+    wellness.require_on(user, MODULE)
+    for v in values:
+        if v["custom"]:
+            CustomMeasure.objects.get(pk=v["custom"].pk, user=user)
+    entry = None
+    if entry_pk:  # deleted or recorded somewhere else meanwhile: the values still count, on their own
+        entry = DayEntry.objects.select_for_update().filter(pk=entry_pk, user=user, module=MODULE, status="planned").first()
+    if entry and any((r.metric, r.custom_id) in {(v["metric"], v["custom"] and v["custom"].pk) for v in values}
+                     for r in entry.readings.all()):
+        raise wellness.Refused("This reminder already has that value. Correct it instead of adding it again.")
+    saved = [Reading.objects.get_or_create(user=user, **v, **common, defaults={"entry": entry})[0] for v in values]
+    if entry:
+        wellness.record(user, entry.pk, "done")
+    return saved
+
+
+@transaction.atomic
+def update_reading(user, pk, fields):
+    wellness.require_on(user, MODULE)
+    r = Reading.objects.select_for_update().get(pk=pk, user=user)
+    for k in ("value", "value2", "unit", "date", "time", "source", "note", "fasting", "reported_range"):
+        setattr(r, k, fields[k])
+    r.save()
+    return r
+
+
+@transaction.atomic
+def delete_reading(user, pk):
+    wellness.require_on(user, MODULE)
+    Reading.objects.get(pk=pk, user=user).delete()
+
+
+@transaction.atomic
+def add_custom(user, name, unit, screening):
+    """The member's measure with that name and unit: the existing one, or a new one."""
+    wellness.require_on(user, MODULE)
+    same = {"user": user, "unit": unit, "screening": screening}
+    return CustomMeasure.objects.filter(name__iexact=name, **same).first() or CustomMeasure.objects.create(name=name, **same)
+
+
+@transaction.atomic
+def rename_custom(user, pk, name):
+    """False when the member already has another one with that name and unit."""
+    wellness.require_on(user, MODULE)
+    c = CustomMeasure.objects.get(pk=pk, user=user)
+    if CustomMeasure.objects.filter(user=user, name__iexact=name, unit=c.unit, screening=c.screening).exclude(pk=pk).exists():
+        return False
+    c.name = name
+    c.save(update_fields=["name"])
+    return True
+
+
+@transaction.atomic
+def remove_custom(user, pk):
+    """False while it still has values."""
+    wellness.require_on(user, MODULE)
+    c = CustomMeasure.objects.get(pk=pk, user=user)
+    if c.readings.exists():
+        return False
+    c.delete()
+    return True
 
 
 # ---- repeat reminders -----------------------------------------------------------------------------------------------
@@ -184,14 +253,15 @@ def _prefix(c):
 
 
 @transaction.atomic
-def extend(pk, today):
-    """Write planned entries up to AHEAD_DAYS from today. A date already written is never written again."""
-    c = Cadence.objects.select_for_update().get(pk=pk)
+def extend(user, pk, today):
+    """Write planned entries up to AHEAD_DAYS from today. A date already written or removed is never written again."""
+    wellness.require_on(user, MODULE)
+    c = Cadence.objects.select_for_update().get(pk=pk, user=user)
     first = max(today, c.generated_to + dt.timedelta(days=1)) if c.generated_to else today
     last = today + dt.timedelta(days=AHEAD_DAYS)
     DayEntry.objects.bulk_create([
         DayEntry(user_id=c.user_id, module=MODULE, date=d, time=c.time, title=c.title, origin=f"{_prefix(c)}{d.isoformat()}")
-        for d in occurrences(c, first, last)], ignore_conflicts=True)
+        for d in occurrences(c, first, last) if d.isoformat() not in c.removed], ignore_conflicts=True)
     c.generated_to = max(last, c.generated_to or last)
     c.save(update_fields=["generated_to"])
 
@@ -201,30 +271,53 @@ def extend_due():
     soon = timezone.now().date() + dt.timedelta(days=TOP_UP_DAYS)
     on = ModuleSetting.objects.filter(module=MODULE, enabled=True).values("user")
     for c in Cadence.objects.filter(user__in=on, generated_to__lt=soon).select_related("user__profile"):
-        extend(c.pk, c.user.profile.today())
+        try:
+            extend(c.user, c.pk, c.user.profile.today())
+        except (wellness.ModuleOff, Cadence.DoesNotExist):  # turned off or stopped since the query
+            continue
 
 
 def _clear_planned(c, today):
-    """Remove what is still planned from today on. Recorded entries and missed days are history and stay."""
-    DayEntry.objects.filter(user_id=c.user_id, module=MODULE, status="planned", date__gte=today,
+    """Remove what is still planned from today on. Recorded entries, missed days and undone ones that have values stay."""
+    DayEntry.objects.filter(user_id=c.user_id, module=MODULE, status="planned", date__gte=today, readings=None,
                             origin__startswith=_prefix(c)).delete()
 
 
 @transaction.atomic
-def save_cadence(c):
-    today = c.user.profile.today()
+def save_cadence(user, c):
+    wellness.require_on(user, MODULE)
+    today = user.profile.today()
+    c.user = user
     if c.pk:
-        Cadence.objects.select_for_update().get(pk=c.pk)
+        c.removed = Cadence.objects.select_for_update().get(pk=c.pk, user=user).removed
         _clear_planned(c, today)
     c.generated_to = None
     c.save()
-    extend(c.pk, today)
+    extend(user, c.pk, today)
 
 
 @transaction.atomic
-def delete_cadence(c):
-    _clear_planned(c, c.user.profile.today())
+def delete_cadence(user, pk):
+    wellness.require_on(user, MODULE)
+    c = Cadence.objects.select_for_update().get(pk=pk, user=user)
+    _clear_planned(c, user.profile.today())
     c.delete()
+
+
+def _origin(entry):
+    """(cadence pk, day it was written for) of an entry a cadence wrote, else (None, None)."""
+    parts = entry.origin.split(":")
+    return (int(parts[1]), parts[2]) if parts[0] == "cadence" else (None, None)
+
+
+def entry_deleted(entry):
+    """Called by wellness.services.delete, in its transaction. The day is remembered, so changing the repeat later doesn't
+    bring it back. Values that answered it stay."""
+    pk, day = _origin(entry)
+    c = Cadence.objects.select_for_update().filter(pk=pk, user=entry.user_id).first()
+    if c and day not in c.removed:
+        c.removed = [*c.removed, day]
+        c.save(update_fields=["removed"])
 
 
 def next_date(c, today):
@@ -237,10 +330,7 @@ def next_date(c, today):
 
 def group_of(entry):
     """The form a reminder opens, or None for an entry added by hand or whose cadence is gone."""
-    parts = entry.origin.split(":")
-    if parts[0] != "cadence":
-        return None
-    return Cadence.objects.filter(pk=parts[1], user=entry.user_id).values_list("group", flat=True).first()
+    return Cadence.objects.filter(pk=_origin(entry)[0], user=entry.user_id).values_list("group", flat=True).first()
 
 
 # ---- the member's own data (called by wellness.services) ------------------------------------------------------------

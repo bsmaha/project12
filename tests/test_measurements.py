@@ -270,7 +270,7 @@ def all_urls(r, custom, cad, e):
 @pytest.fixture
 def filled(member):
     cad = Cadence(user=member, title="Tape day", group="body", every=1, unit="weeks", start=day(member))
-    services.save_cadence(cad)
+    services.save_cadence(cad.user, cad)
     custom = CustomMeasure.objects.create(user=member, name="Neck", unit="cm")
     return reading(member), custom, cad, DayEntry.objects.first()
 
@@ -319,7 +319,7 @@ def test_another_account_sees_and_changes_nothing(member, filled, client_for):
 
 def cadence(user, **kw):
     cad = Cadence(**{"user": user, "title": "Waist", "group": "body", "every": 2, "unit": "weeks", "start": day(user), **kw})
-    services.save_cadence(cad)
+    services.save_cadence(cad.user, cad)
     return cad
 
 
@@ -428,3 +428,149 @@ def test_deleting_the_account_deletes_everything(member, filled):
     delete_user(member)
     for m in (Reading, CustomMeasure, Cadence, DayEntry):
         assert not m.objects.exists()
+
+
+# ---- MA's safeguards: the services themselves refuse, and nothing recorded is lost or doubled --------------------------------------
+
+def values(metric="waist", value="80", unit="cm", custom=None):
+    return [{"metric": metric, "custom": custom, "value": D(value), "value2": None, "unit": unit, "reported_range": "", "fasting": ""}]
+
+
+def when(user):
+    return {"date": day(user), "time": None, "source": "", "note": ""}
+
+
+def writes(user, r, custom, cad, e):
+    """Every service write, called without a view."""
+    return {
+        "save_new": lambda: services.save_new(user, values(), when(user)),
+        "save_custom": lambda: services.save_new(user, values("", unit="cm", custom=custom), when(user)),
+        "update_reading": lambda: services.update_reading(user, r.pk, {**values()[0], **when(user)}),
+        "delete_reading": lambda: services.delete_reading(user, r.pk),
+        "add_custom": lambda: services.add_custom(user, "Wrist", "cm", False),
+        "rename_custom": lambda: services.rename_custom(user, custom.pk, "X"),
+        "remove_custom": lambda: services.remove_custom(user, custom.pk),
+        "save_cadence": lambda: services.save_cadence(user, Cadence.objects.get(pk=cad.pk)),
+        "delete_cadence": lambda: services.delete_cadence(user, cad.pk),
+        "extend": lambda: services.extend(user, cad.pk, day(user)),
+        "set_display_unit": lambda: services.set_display_unit(user, "length", "in"),
+        "record": lambda: wellness.record(user, e.pk, "done"),
+        "delete_entry": lambda: wellness.delete(user, e.pk)}
+
+
+def snapshot():
+    return [list(m.objects.order_by("pk").values()) for m in (Reading, CustomMeasure, Cadence, DisplayUnits, DayEntry)]
+
+
+def test_services_refuse_while_off(member, filled):
+    wellness.set_enabled(member, [])
+    before = snapshot()
+    for name, write in writes(member, *filled).items():
+        with pytest.raises(wellness.ModuleOff):
+            write()
+        assert snapshot() == before, name
+
+
+def test_services_refuse_someone_elses_rows(member, filled):
+    other = make_user("b@example.com", onboarded_at=timezone.now())
+    wellness.set_enabled(other, ["measurements"])
+    before = snapshot()
+    for name, write in writes(other, *filled).items():
+        if name not in ("save_new", "add_custom", "set_display_unit"):  # these name no existing row
+            with pytest.raises((Reading.DoesNotExist, CustomMeasure.DoesNotExist, Cadence.DoesNotExist, DayEntry.DoesNotExist)):
+                write()
+            assert snapshot() == before, name
+    e = filled[3]
+    services.save_new(other, values(), when(other), e.pk)
+    e.refresh_from_db()
+    assert e.status == "planned" and Reading.objects.get(user=other).entry is None
+
+
+def test_an_unknown_status_is_refused_by_the_service(member, filled):
+    with pytest.raises(ValueError):
+        wellness.record(member, filled[3].pk, "eaten")
+
+
+def test_a_lost_race_answers_403_or_404_not_500(member, c, monkeypatch):
+    r = reading(member)
+    url, data = reverse("measurements:edit", args=[r.pk]), {"waist": "80", "waist_unit": "cm", "date": day(member).isoformat()}
+    real = services.update_reading
+    monkeypatch.setattr(services, "update_reading", lambda *a: (wellness.set_enabled(member, []), real(*a)))
+    assert c.post(url, data).status_code == 403
+    wellness.set_enabled(member, ["measurements"])
+    monkeypatch.setattr(services, "update_reading", lambda *a: (Reading.objects.all().delete(), real(*a)))
+    assert c.post(url, data).status_code == 404
+
+
+def test_undo_keeps_values_and_adding_again_never_doubles_them(member, c):
+    cad = cadence(member, every=1)
+    e = DayEntry.objects.get(date=day(member))
+    add(c, "body", member, waist="80", query=f"?entry={e.pk}")
+    c.post(reverse("wellness:record", args=[e.pk]), {"status": "planned"})
+    assert Reading.objects.get().entry_id == e.pk
+    page = body(c.get(reverse("measurements:add", args=["body"]) + f"?entry={e.pk}"))
+    assert "Already recorded" in page and "80 cm" in page and 'name="waist"' not in page and 'name="weight"' in page
+    with pytest.raises(wellness.Refused):  # a form opened before the first save
+        services.save_new(member, values(value="79"), when(member), e.pk)
+    c.post(reverse("measurements:cadence", args=[cad.pk]), {"title": "New", "group": "body", "every": "1", "unit": "weeks", "start": day(member).isoformat()})
+    assert DayEntry.objects.filter(date=day(member)).get().pk == e.pk  # kept with its value, not replaced
+    add(c, "body", member, weight="81", query=f"?entry={e.pk}")
+    e.refresh_from_db()
+    assert e.status == "done" and set(e.readings.values_list("metric", flat=True)) == {"waist", "weight"}
+
+
+def test_a_fully_answered_reminder_can_just_be_marked_done(member, c):
+    cadence(member, group="blood-pressure", every=1)
+    e = DayEntry.objects.get(date=day(member))
+    add(c, "blood-pressure", member, blood_pressure="120", query=f"?entry={e.pk}")
+    wellness.record(member, e.pk, "planned")
+    page = body(c.get(reverse("measurements:add", args=["blood-pressure"]) + f"?entry={e.pk}"))
+    assert "Mark as done" in page and "120/–" in page and 'name="blood_pressure"' not in page
+
+
+def test_deleting_a_reminder_keeps_its_values_and_it_stays_deleted(member, c):
+    cad = cadence(member, every=1)
+    e = DayEntry.objects.get(date=day(member))
+    add(c, "body", member, waist="80", query=f"?entry={e.pk}")
+    c.post(reverse("wellness:delete", args=[e.pk]))
+    c.post(reverse("wellness:delete", args=[DayEntry.objects.get(date=day(member, -7)).pk]))
+    assert Reading.objects.get().entry is None
+    c.post(reverse("measurements:cadence", args=[cad.pk]), {"title": "New", "group": "body", "every": "1", "unit": "weeks", "start": day(member).isoformat()})
+    assert list(DayEntry.objects.values_list("date", flat=True)[:1]) == [day(member, -14)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_turning_off_waits_for_a_write_and_same_forms_at_once_store_once():
+    import threading
+    from django.db import close_old_connections, connection, transaction
+    u = make_user(onboarded_at=timezone.now())
+    wellness.set_enabled(u, ["measurements"])
+    results = []
+
+    def run(fn):
+        def go():
+            close_old_connections()
+            try:
+                fn()
+                results.append("ok")
+            except Exception as e:  # noqa: BLE001
+                results.append(type(e).__name__)
+            finally:
+                connection.close()
+        t = threading.Thread(target=go)
+        t.start()
+        return t
+    both = [run(lambda: services.save_new(u, values(), when(u))) for _ in range(2)]
+    for t in both:
+        t.join(10)
+    assert results == ["ok", "ok"] and Reading.objects.count() == 1
+    with transaction.atomic():
+        wellness.require_on(u, "measurements")
+        off = run(lambda: wellness.set_enabled(u, []))
+        off.join(0.5)
+        assert off.is_alive()  # waits for the write that is under way
+    off.join(10)
+    assert wellness.enabled(u) == []
+    late = run(lambda: services.save_new(u, values(value="70"), when(u)))
+    late.join(10)
+    assert results[-1] == "ModuleOff" and Reading.objects.count() == 1
