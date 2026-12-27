@@ -270,15 +270,18 @@ class Refused(Exception):
 def apply_settings(user, changes, base, reason, gear=None):
     """Save previewed settings and rebuild the plan. Everything is re-checked under the member's lock, which turning a
     module off and deleting its weights also take, so an old preview can't bring either back."""
-    from wellness.services import enabled
+    from wellness.services import ModuleOff, require_on
+    strength = bool(changes.keys() & {"training_focus", "strength_gear"})
+    if strength:  # before the profile, the order `wellness.services.set_enabled` locks in
+        try:
+            require_on(user, "strength")
+        except ModuleOff:
+            raise Refused("Full-body training was turned off since this preview. Nothing was changed.") from None
     profile = type(user.profile).objects.select_for_update().get(user=user)
     if latest_version(user).number != base:
         raise Refused("Your plan changed since this preview. Nothing was changed; try again.")
-    if changes.keys() & {"training_focus", "strength_gear"}:
-        if "strength" not in enabled(user):
-            raise Refused("Full-body training was turned off since this preview. Nothing was changed.")
-        if (profile.strength_gear or {}) != (gear or {}):
-            raise Refused("Your listed weights changed since this preview. Nothing was changed; try again.")
+    if strength and (profile.strength_gear or {}) != (gear or {}):
+        raise Refused("Your listed weights changed since this preview. Nothing was changed; try again.")
     for k, v in changes.items():
         setattr(profile, k, dt.date.fromisoformat(v) if k == "target_date" and v else v)
     profile.save()

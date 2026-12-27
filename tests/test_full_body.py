@@ -4,9 +4,11 @@ import datetime as dt
 import itertools
 import json
 import pathlib
+import threading
 
 import pytest
 from django.core.management import call_command
+from django.db import connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -537,3 +539,32 @@ def test_load_catalog_adds_the_exercises_to_an_existing_site(planned_user):
     n = Exercise.objects.count()
     call_command("load_catalog")
     assert Exercise.objects.count() == n == len(cat.EXERCISES)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_applying_a_preview_while_the_module_is_turned_off_never_leaves_full_body_on(catalog):
+    """Another connection turns the module off in the middle of the apply: it waits, then puts the pull-up plan back."""
+    u = make_user()
+    planner.start_plan(u, u.profile.today())
+    services.set_enabled(u, ["strength"])
+    base, errors = planner.latest_version(u).number, []
+
+    def turn_off():
+        try:
+            services.set_enabled(type(u).objects.get(pk=u.pk), [])
+        except Exception as e:  # noqa: BLE001 - reported by the assertion below
+            errors.append(e)
+        finally:
+            connection.close()
+
+    t = threading.Thread(target=turn_off)
+    with transaction.atomic():
+        planner.apply_settings(u, {"training_focus": "full_body", "strength_gear": GEAR}, base, "x", gear={})
+        t.start()
+        t.join(1)
+        assert t.is_alive()  # waiting for this write
+    t.join(20)
+    assert not t.is_alive() and errors == []
+    fresh = type(u).objects.get(pk=u.pk)
+    assert services.enabled(fresh) == [] and not fresh.profile.full_body
+    assert not set(slugs(planner.latest_version(fresh).template)) & cat.FULL_BODY
