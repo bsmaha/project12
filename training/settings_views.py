@@ -1,7 +1,6 @@
 import datetime as dt
 
 from django.contrib import messages
-from django.db import transaction
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -83,7 +82,8 @@ def _propose(request, changes, reason):
     changes = {k: v for k, v in changes.items() if k in PLAN_FIELDS and current.get(k) != v}
     if not changes:
         return redirect("profile")
-    request.session[PENDING] = {"changes": changes, "reason": reason, "base": planner.latest_version(request.user).number}
+    request.session[PENDING] = {"changes": changes, "reason": reason, "base": planner.latest_version(request.user).number,
+                                "gear": p.strength_gear or {}}
     return redirect("settings_review")
 
 
@@ -118,18 +118,11 @@ def review_decide(request):
         messages.info(request, "Kept your plan and settings as they were.")
         return redirect("profile")
     user = request.user
-    with transaction.atomic():
-        profile = type(user.profile).objects.select_for_update().get(pk=user.profile.pk)
-        if planner.latest_version(user).number != pending["base"]:
-            messages.info(request, "Your plan changed since this preview. Nothing was changed; try again.")
-            return redirect("profile")
-        if pending["changes"].keys() & {"training_focus", "strength_gear"} and "strength" not in wellness.enabled(user):
-            messages.info(request, "Full-body training was turned off since this preview. Nothing was changed.")
-            return redirect("profile")
-        _apply_to(profile, pending["changes"])
-        profile.save()
-        user.profile = profile
-        planner.revise_from_settings(user, pending["reason"])
+    try:
+        planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
+    except planner.Refused as e:
+        messages.info(request, str(e))
+        return redirect("profile")
     messages.info(request, "Saved. Your plan is updated from today; past sessions are unchanged.")
     return redirect("plan")
 

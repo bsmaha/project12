@@ -380,6 +380,48 @@ def test_a_preview_left_open_is_refused_after_the_module_goes_off(planned_user, 
 
 
 @pytest.mark.django_db
+def test_the_service_itself_refuses_a_module_that_is_off_and_deleted_weights(planned_user):
+    u = planned_user
+    base, full = planner.latest_version(u).number, {"training_focus": "full_body", "strength_gear": GEAR}
+    with pytest.raises(planner.Refused, match="turned off"):
+        planner.apply_settings(u, full, base, "x")
+    services.set_enabled(u, ["strength"])
+    u.profile.strength_gear = {"unit": "kg", "singles": [4]}
+    u.profile.save()
+    services.delete_entries(u, "strength")  # the preview was made before this
+    with pytest.raises(planner.Refused, match="weights changed"):
+        planner.apply_settings(u, full, base, "x", gear={"unit": "kg", "singles": [4]})
+    u.profile.refresh_from_db()
+    assert not u.profile.full_body and u.profile.strength_gear == {} and planner.latest_version(u).number == base
+    assert planner.apply_settings(u, full, base, "x", gear={}).number == base + 1
+
+
+@pytest.mark.django_db
+def test_turning_it_off_never_offers_a_missed_full_body_day(lifter, clock):
+    u = lifter
+    missed = ScheduledSession.objects.get(user=u, date=clock.day)
+    clock.day += dt.timedelta(days=1)
+    services.set_enabled(u, [])
+    missed.refresh_from_db()
+    assert (missed.status, missed.status_reason) == ("skipped", "plan changed")
+    offered = workouts.todays_session(u, clock.day)[0]
+    assert offered is None or not offered.attempts.filter(exercise__slug__in=cat.FULL_BODY).exists()
+
+
+@pytest.mark.django_db
+def test_turning_it_off_mid_workout_keeps_the_logged_sets(lifter, clock):
+    u = lifter
+    a = SessionExercise.objects.get(session__user=u, session__date=clock.day, exercise__slug="goblet-squat")
+    workouts.start(u, a.session_id)
+    workouts.choose_weight(u, a.pk, "8 kg dumbbell")
+    one, two = a.sets.all()
+    workouts.log_set(u, one.pk, actual=8)
+    services.set_enabled(u, [])
+    workouts.log_set(u, two.pk, actual=7)
+    assert list(a.sets.values_list("actual", "load")) == [(8, "8 kg dumbbell"), (7, "8 kg dumbbell")]
+
+
+@pytest.mark.django_db
 def test_pull_up_progress_survives_a_change_of_focus(catalog, clock):
     u = make_user(session_minutes=20, equipment=["low_bar", "band"])
     planner.start_plan(u, clock.day)

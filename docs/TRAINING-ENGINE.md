@@ -370,6 +370,10 @@ in kg or lb. Nothing is estimated from age, sex or body size. An unlisted weight
 During a workout the member can switch to a lighter listed weight, never above the planned one. Each set stores the weight
 it was done with, and mixed or different weights are not evidence. Imports and rollbacks cannot raise a weight.
 
+Turning the module off also marks missed full-body days as skipped, so none is offered late. A workout already started
+can still be finished and recorded. `planner.apply_settings` re-checks the module, the plan version and the listed
+weights under the member's lock.
+
 Changing focus keeps progress on shared exercises. Exercises that return within 28 days keep theirs too; later they start over.
 
 **Design assumptions needing review:** the exercise selection, the 6–12 range with steps of 2, the 50% limit, and the

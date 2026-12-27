@@ -262,6 +262,30 @@ def revise_from_settings(user, rationale="Settings changed"):
     return v
 
 
+class Refused(Exception):
+    """A settings change that no longer applies. The message is safe to show; nothing was changed."""
+
+
+@transaction.atomic
+def apply_settings(user, changes, base, reason, gear=None):
+    """Save previewed settings and rebuild the plan. Everything is re-checked under the member's lock, which turning a
+    module off and deleting its weights also take, so an old preview can't bring either back."""
+    from wellness.services import enabled
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if latest_version(user).number != base:
+        raise Refused("Your plan changed since this preview. Nothing was changed; try again.")
+    if changes.keys() & {"training_focus", "strength_gear"}:
+        if "strength" not in enabled(user):
+            raise Refused("Full-body training was turned off since this preview. Nothing was changed.")
+        if (profile.strength_gear or {}) != (gear or {}):
+            raise Refused("Your listed weights changed since this preview. Nothing was changed; try again.")
+    for k, v in changes.items():
+        setattr(profile, k, dt.date.fromisoformat(v) if k == "target_date" and v else v)
+    profile.save()
+    user.profile = profile
+    return revise_from_settings(user, reason)
+
+
 @transaction.atomic
 def stop_full_body(user):
     """The strength module was turned off: future sessions go back to the pull-up plan. Listed weights are kept."""
@@ -271,6 +295,11 @@ def stop_full_body(user):
     profile.training_focus = "pullups"
     profile.save(update_fields=["training_focus"])
     user.profile = profile
+    # a missed full-body day could still be offered late on Today: it stays in history as skipped instead
+    ScheduledSession.objects.filter(
+        user=user, date__lt=profile.today(), status="planned", started_at__isnull=True,
+        pk__in=SessionExercise.objects.filter(session__user=user, exercise__slug__in=catalog.FULL_BODY).values("session"),
+    ).update(status="skipped", status_reason="plan changed")
     revise_from_settings(user, "Full-body training turned off")
 
 
