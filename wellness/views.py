@@ -162,8 +162,10 @@ def delete_stored(request):
     if request.POST.get("confirm") != "delete" or not codes:
         messages.info(request, "Nothing was deleted. Choose a feature and tick the box to confirm.")
     else:
+        from photos.drive import parting_words
+        parting_words()
         n = sum(services.delete_entries(request.user, c) for c in codes)
-        messages.info(request, f"Deleted {n} saved {'item' if n == 1 else 'items'}.")
+        messages.info(request, f"Deleted {n} saved {'item' if n == 1 else 'items'}. {parting_words()}".strip())
     return redirect("data:home")
 
 

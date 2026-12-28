@@ -32,6 +32,16 @@ class CheckInForm(DayForm):
     note = forms.CharField(max_length=300, required=False)
 
 
+class PhotoForm(forms.Form):
+    """What photos.js says about a photo it has put in Drive."""
+
+    view = forms.CharField(max_length=200, required=False)  # services.add_photo explains an empty one
+    drive_id = forms.RegexField(r"^[A-Za-z0-9_-]{10,128}\Z")
+    key = forms.UUIDField()
+    width = forms.IntegerField(min_value=100, max_value=1600)
+    height = forms.IntegerField(min_value=100, max_value=1600)
+
+
 class ScheduleForm(forms.Form):
     weeks = forms.TypedChoiceField(choices=REPEATS, coerce=int, error_messages={"required": "Choose how often."})
     start = forms.DateField(error_messages=DAY)

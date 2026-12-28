@@ -1,26 +1,18 @@
-"""deploy/backup.sh and restore_drill.sh against a real PostgreSQL and real GPG, with drawn pictures (#31).
+"""deploy/backup.sh and restore_drill.sh against a real PostgreSQL and real GPG.
 
 rclone is the real one with a local folder as the remote when it is installed, otherwise a small stand-in."""
-import datetime as dt
-import io
 import os
 import shutil
 import signal
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from PIL import Image
 
 from conftest import make_user
-from photos import services, storage
-from photos.models import ProgressPhoto
-from wellness import services as days
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 pytestmark = [pytest.mark.django_db(transaction=True),
@@ -55,28 +47,24 @@ def keys():
 
 class Server:
     def __init__(self, root, keys):
-        self.root, self.out, self.remote, self.photos, self.bin = (root, *(root / n for n in ("out", "remote", "photos", "bin")))
-        for d in (self.out, self.remote, self.photos, self.bin):
+        self.root, self.out, self.remote, self.bin = (root, *(root / n for n in ("out", "remote", "bin")))
+        for d in (self.out, self.remote, self.bin):
             d.mkdir()
         if not shutil.which("rclone"):
             self.program("rclone", RCLONE)
         db = connection.settings_dict
         self.pg = {"PGHOST": db["HOST"], "PGPORT": str(db["PORT"]), "PGUSER": db["USER"], "PGPASSWORD": db["PASSWORD"]}
         self.vars = {"P12_DB_HOST": db["HOST"], "P12_DB_PORT": db["PORT"], "P12_DB_USER": db["USER"], "P12_DB_PASSWORD": db["PASSWORD"],
-                     "P12_DB_NAME": db["NAME"], "P12_PHOTOS_DIR": self.photos, "P12_BACKUP_DIR": self.out,
+                     "P12_DB_NAME": db["NAME"], "P12_BACKUP_DIR": self.out,
                      "P12_BACKUP_GPG_RECIPIENT": "backup@example.test", "P12_BACKUP_RCLONE_REMOTE": self.remote}
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("P12_")}
         self.env |= {"PATH": f"{self.bin}:{os.environ['PATH']}", "GNUPGHOME": keys, "TMPDIR": str(root)}
-        self.free_mb(50_000)
 
     def program(self, name, text):
         """Put a program in front of the real one. {real} is the real one's path."""
         p = self.bin / name
         p.write_text(text.replace("{real}", shutil.which(name) or ""))
         p.chmod(0o700)
-
-    def free_mb(self, mb):
-        self.program("df", f"#!/bin/sh\necho Avail\necho {mb * 1048576}\n")
 
     def start(self, **extra):
         f = self.root / "env"
@@ -98,11 +86,11 @@ class Server:
         return r.stdout + r.stderr
 
     def nothing_left_behind(self):
-        assert not (self.out / ".backup-work").exists() and not (self.photos / ".backup-snapshot").exists()
+        assert not (self.out / ".backup-work").exists()
         for folder in (self.out, self.remote):
             for p in folder.glob("project12-*"):
-                assert ".photos." not in p.name or p.name.endswith(".photos.tar.gpg")
-                assert b"JFIF" not in p.read_bytes() and p.stat().st_mode & 0o077 == 0 or folder == self.remote
+                assert not p.name.endswith(".gpg") or b"member@example.test" not in p.read_bytes()
+                assert p.stat().st_mode & 0o077 == 0 or folder == self.remote
 
     @staticmethod
     def kinds(folder):
@@ -110,188 +98,72 @@ class Server:
 
 
 @pytest.fixture
-def server(tmp_path, keys, settings):
-    s = Server(tmp_path, keys)
-    settings.P12_PHOTOS_DIR = str(s.photos)
-    return s
+def server(tmp_path, keys):
+    return Server(tmp_path, keys)
 
 
 @pytest.fixture
 def member():
-    u = make_user()
-    days.set_enabled(u, ["photos"])
-    return u
+    return make_user("member@example.test")
 
 
-def add(user, view="Front", ago=0):
-    out = io.BytesIO()
-    Image.new("RGB", (300, 400), "steelblue").save(out, "JPEG")
-    entry = services.open_day(user, user.profile.today() - dt.timedelta(days=ago))
-    return services.add_photo(user, entry.pk, view, SimpleUploadedFile("x.jpg", out.getvalue()))
-
-
-PAIR = ["dump.gpg", "photos.tar.gpg"]
-
-
-def test_a_pair_is_encrypted_copied_and_restorable(server, member):
-    add(member)
-    add(member, "Side")
-    orphan = server.photos / "00000000-0000-0000-0000-000000000000-full.jpg"
-    orphan.write_bytes(b"deleted but left behind")
+def test_a_backup_is_encrypted_copied_and_restorable(server, member):
     server.backup()
-    assert server.kinds(server.out) == server.kinds(server.remote) == PAIR
-    assert "photos 2, each with its files" in server.drill()  # exactly the rows' files, so the orphan is not in there
-    assert "photos 2" in server.drill(server.remote)
-    next(server.remote.glob("*.photos.tar.gpg")).unlink()
-    assert "but no " in server.drill(server.remote, ok=False)
+    assert server.kinds(server.out) == server.kinds(server.remote) == ["dump.gpg"]
+    assert "accounts_user 1" in server.drill() and "accounts_user 1" in server.drill(server.remote)
+    [f] = server.remote.glob("*")
+    f.write_bytes(f.read_bytes()[:2000])
+    server.drill(server.remote, ok=False)
 
 
-def test_without_photos_only_the_database_is_backed_up(server, member):
-    server.backup()
-    assert server.kinds(server.out) == ["dump.gpg"] and "photos 0" in server.drill()
-
-
-def test_without_a_key_photos_are_refused_and_nothing_leaves_the_machine(server, member):
+def test_without_a_key_nothing_leaves_the_machine(server, member):
     server.backup(ok=False, P12_BACKUP_GPG_RECIPIENT=None)
     assert server.kinds(server.out) == ["dump"] and not server.kinds(server.remote)
-    server.backup(P12_BACKUP_GPG_RECIPIENT=None, P12_BACKUP_RCLONE_REMOTE=None)  # a local, database-only setup still works
-    add(member)
-    text = server.backup(ok=False, P12_BACKUP_GPG_RECIPIENT=None, P12_BACKUP_RCLONE_REMOTE=None)
-    assert "only backed up encrypted" in text and "dbonly.dump" in server.kinds(server.out)
-    assert not list(server.out.glob("*.photos.*"))
+    time.sleep(1.1)  # its own time stamp
+    server.backup(P12_BACKUP_GPG_RECIPIENT=None, P12_BACKUP_RCLONE_REMOTE=None)  # a local setup without encryption still works
+    assert "accounts_user 1" in server.drill()
 
 
-@pytest.mark.parametrize("name,script", [
-    ("gpg", "#!/bin/sh\nhead -c 100\nexit 2\n"),  # fails after writing something
-    ("gpg", "#!/bin/sh\ncase \"$*\" in *photos.tar*) exit 2;; esac\nexec {real} \"$@\"\n"),
-    ("tar", "#!/bin/sh\n{real} \"$@\"\nexit 1\n"),  # "file changed as we read it"
-])
-def test_a_failed_encryption_or_archive_leaves_no_photos_behind(server, member, name, script):
-    add(member)
-    server.program(name, script)
-    assert "FAILED" in server.backup(ok=False)
-    for folder in (server.out, server.remote):
-        assert not list(folder.glob("*.photos.*")) and set(server.kinds(folder)) <= {"dbonly.dump.gpg"}
-
-
-def test_an_unknown_key_writes_nothing(server, member):
-    add(member)
+def test_a_failed_encryption_or_unknown_key_writes_nothing(server, member):
     server.backup(ok=False, P12_BACKUP_GPG_RECIPIENT="nobody@example.test")
+    server.program("gpg", "#!/bin/sh\nhead -c 100\nexit 2\n")  # fails after reading something
+    assert "FAILED" in server.backup(ok=False)
+    server.program("pg_dump", "#!/bin/sh\necho half\nexit 1\n")
+    (server.bin / "gpg").unlink()
+    server.backup(ok=False)
     assert not server.kinds(server.out) and not server.kinds(server.remote)
 
 
-def test_a_failed_copy_is_reported_and_only_encrypted_files_remain(server, member):
-    add(member)
+def test_a_failed_copy_is_reported_and_the_encrypted_file_stays(server, member):
     server.program("rclone", '#!/bin/sh\n[ "$1" != size ] || echo \'{"bytes":0}\'\n[ "$1" != copy ]\n')
     assert "off-machine copy of" in server.backup(ok=False)
-    assert server.kinds(server.out) == PAIR and "photos 1" in server.drill()
+    assert server.kinds(server.out) == ["dump.gpg"] and "accounts_user 1" in server.drill()
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGKILL])
 def test_an_interrupted_backup_leaves_nothing_readable(server, member, sig):
-    add(member)
     server.program("gpg", f"#!/bin/sh\ntouch {server.root}/encrypting\nsleep 30\n")
     p = server.start()
     try:
         deadline = time.time() + 20
         while not (server.root / "encrypting").exists() and time.time() < deadline:
             time.sleep(0.05)
-        assert (server.photos / ".backup-snapshot").exists()
+        assert (server.root / "encrypting").exists()
     finally:
         os.killpg(p.pid, sig)
     p.communicate(timeout=20)
-    assert not list(server.out.glob("project12-*")) and not list((server.out / ".backup-work").glob("*.tar"))
+    assert not list(server.out.glob("project12-*")) and not list((server.out / ".backup-work").glob("*.dump"))
     if sig == signal.SIGTERM:
         server.nothing_left_behind()
     (server.bin / "gpg").unlink()
     server.backup()  # clears what a killed run could not
-    assert server.kinds(server.out) == PAIR
-
-
-def test_too_little_disk_keeps_the_database_backup_and_says_so(server, member):
-    add(member)
-    server.free_mb(1000)
-    assert "1000 MB free" in server.backup(ok=False)
-    assert server.kinds(server.out) == ["dbonly.dump.gpg"]
-
-
-# ---- one moment ----------------------------------------------------------------------------------------------------------
-
-def test_a_photo_added_and_deleted_around_the_snapshot_takes_a_new_one(server, member):
-    keep, gone = add(member), add(member, "Side")
-    remove = f"psql -qX -h {server.pg['PGHOST']} -U {server.pg['PGUSER']} {connection.settings_dict['NAME']} -c"
-    hidden = server.root / "hidden"
-    hidden.mkdir()
-    for f in server.photos.glob(f"{gone.pk}-*"):
-        f.rename(hidden / f.name)  # not there yet when all files are linked
-    server.program("ln", f"""#!/bin/sh
-if [ ! -e {server.root}/once ]; then touch {server.root}/once
-  {remove} "delete from photos_progressphoto where id = '{gone.pk}'"; fi
-exec {{real}} "$@"
-""")
-    server.backup()  # the first try finds its row but no file
-    assert (server.root / "once").exists() and "photos 1, each" in server.drill()
-    assert storage.path(keep.pk).exists()
-
-
-def test_a_photo_deleted_right_after_the_snapshot_is_still_complete(server, member):
-    add(member)
-    server.program("cp", f'#!/bin/sh\n{{real}} "$@"\nrm {server.photos}/*.jpg\n')  # its row is still in the snapshot
-    server.backup()
-    assert "photos 1, each" in server.drill()
-
-
-def test_a_photo_deleted_while_the_archive_is_written_is_still_complete(server, member):
-    add(member)
-    server.program("tar", f'#!/bin/sh\nrm {server.photos}/*.jpg\nexec {{real}} "$@"\n')
-    server.backup()
-    (server.bin / "tar").unlink()
-    assert "photos 1, each" in server.drill()
-
-
-def test_a_lost_file_fails_loudly_but_keeps_the_database_backup(server, member):
-    add(member)
-    storage.path(add(member, "Side").pk).unlink()
-    assert "no photo archive" in server.backup(ok=False)
-    assert server.kinds(server.out) == ["dbonly.dump.gpg"]
-    assert "no complete dump" in server.drill(ok=False)
-
-
-def test_backups_taken_while_members_add_and_delete_restore_completely(server, member):
-    for i in range(6):
-        add(member, f"View {i}")
-    stop, changes, errors = threading.Event(), [0], []
-
-    def busy():
-        try:
-            while not stop.is_set():
-                p = add(member, f"Busy {changes[0]}", ago=changes[0] % 5)
-                services.delete_photo(member, ProgressPhoto.objects.order_by("created_at").first().pk)
-                changes[0] += 1
-                assert p.pk
-        except Exception as e:  # noqa: BLE001 - reported below
-            errors.append(e)
-        finally:
-            connection.close()
-    t = threading.Thread(target=busy)
-    t.start()
-    try:
-        for _ in range(3):
-            before = changes[0]
-            server.backup()
-            assert changes[0] > before, "nothing changed during the backup"
-            assert "photos " in server.drill()
-            time.sleep(1.1)  # the next one gets its own time stamp
-    finally:
-        stop.set()
-        t.join(20)
-    assert not errors
+    assert server.kinds(server.out) == ["dump.gpg"]
 
 
 # ---- retention ------------------------------------------------------------------------------------------------------------
 
 def aged(folder, days_old, name=""):
-    p = folder / (name or f"project12-{days_old}.photos.tar.gpg")
+    p = folder / (name or f"project12-{days_old}.dump.gpg")
     p.write_bytes(b"x")
     p.chmod(0o600)
     os.utime(p, (time.time() - days_old * 86400,) * 2)
@@ -318,7 +190,7 @@ def test_old_copies_go_even_when_the_backup_fails(server, member):
 @pytest.mark.parametrize("keep", [None, "5"])
 def test_copies_made_before_updates_go_after_28_days_but_not_during_a_rollback(server, member, keep):
     old, recent = (aged(server.out, d, f"predeploy-{d}-abc.dump") for d in (28, 27))
-    server.backup(P12_BACKUP_DB_ONLY="1", P12_BACKUP_KEEP_DAYS=keep)  # as rollback.sh does, just before it restores one
+    server.backup(P12_BACKUP_BEFORE_ROLLBACK="1", P12_BACKUP_KEEP_DAYS=keep)  # as rollback.sh does, just before it restores one
     assert old.exists() and recent.exists()
     server.backup(P12_BACKUP_KEEP_DAYS=keep)
     assert not old.exists() and recent.exists()

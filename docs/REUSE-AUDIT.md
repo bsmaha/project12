@@ -78,7 +78,7 @@ Checked against installed package metadata and files in the tree, not from memor
 - Django 5.2.20, asgiref, sqlparse, idna, pycparser, oauthlib 4.0.1, django-anymail 14.0: BSD-3-Clause.
 - django-oauth-toolkit 3.4.2: BSD-2-Clause.
 - whitenoise, gunicorn, urllib3, charset-normalizer: MIT. cffi: MIT-0.
-- Pillow 13.0.0: MIT-CMU (added for progress photos, #31).
+- Pillow 13.0.0: MIT-CMU (tests only: draws the made-up progress photos, #31).
 - requests, tzdata: Apache-2.0. cryptography, packaging: Apache-2.0 OR BSD. typing_extensions: PSF-2.0.
 - certifi: MPL-2.0. Used unmodified; its CA file is not changed.
 - psycopg 3.2.13 and jwcrypto 1.6.4: LGPL-3.0-only and LGPL-3.0-or-later. Used as unmodified, separately installed libraries from PyPI, imported at runtime and never vendored or changed. That leaves Project12's own license unaffected; whoever redistributes a bundle must keep the libraries replaceable and ship their notices. The `psycopg[binary]` wheel bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0); their notices travel inside the wheel.

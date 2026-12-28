@@ -39,7 +39,7 @@ EXPORT_PARTS = [
     ("nutrition", "Nutrition", "Meals planned and eaten, repeats, recipes, food preferences and the shopping list", False),
     ("supplements", "Supplements", "What you track, its schedule, and what you recorded", False),
     ("measurements", "Measurements and screenings", "Body measurements, results you typed in, and their reminders", False),
-    ("photos", "Photo check-ins", "Their dates, titles and notes. Never the photos", False),
+    ("photos", "Photo check-ins", "Their dates, titles and notes. The photos are in your own Google Drive", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 MODULE_PARTS = ["nutrition", "supplements", "measurements", "photos"]
@@ -326,11 +326,11 @@ def data_home(request, upload_errors=None):
         imp.version = imp.created_version.number if imp.created_version else (imp.base_version or 0) + 1
         imp.rollback_url = reverse("data:rollback", args=[imp.base_version]) if imp.status == "applied" and imp.base_version else ""
         recent.append(imp)
-    from photos.services import export_parts as photo_parts
+    from photos.services import connection as photo_drive
     from wellness.services import enabled, stored
     saved = stored(request.user)
     hidden = set(MODULE_PARTS) - set(enabled(request.user)) - {c for c, _label, _n in saved}  # nothing to export and nothing to explain
-    return render(request, "project12/app/data.html", {"optional_stored": saved, "photo_parts": photo_parts(request.user),
+    return render(request, "project12/app/data.html", {"optional_stored": saved, "photo_drive": photo_drive(request.user),
         "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "can_import_optional": hidden != set(MODULE_PARTS),
         "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
         "wellness_max_mb": settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES // 1024 // 1024,

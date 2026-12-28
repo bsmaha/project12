@@ -168,6 +168,7 @@ def logout_view(request):
 
 @login_required
 def delete_account(request):
+    from photos.drive import parting_words
     form = DeleteAccountForm(request.user, request.POST or None)
     if request.method == "POST":
         if rate_limited("delete", request.user.pk, 5, 900):
@@ -175,10 +176,12 @@ def delete_account(request):
         if form.is_valid():
             user = request.user
             logout(request)
+            parting_words()
             delete_user(user)  # cascades to profile, plan, sessions, results, notes, imports
-            messages.info(request, "Your account and all its data were deleted.")
+            messages.info(request, f"Your account and all its data here were deleted. {parting_words()}".strip())
             return redirect("home")
-    return render(request, "project12/app/settings/delete_account.html", {"form": form})
+    from photos.services import connection as photo_drive
+    return render(request, "project12/app/settings/delete_account.html", {"form": form, "photo_drive": photo_drive(request.user)})
 
 
 @csrf_exempt  # the signed token is the credential; mail clients' one-click POST (RFC 8058) carries no CSRF token

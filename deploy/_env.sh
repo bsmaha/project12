@@ -3,7 +3,6 @@
 # Default layout: everything sits beside the checkout, in its parent directory P12_HOME:
 #   $P12_HOME/project12-app/   this checkout          $P12_HOME/project12.env         the env file (mode 600)
 #   $P12_HOME/project12-venv/  virtualenv             $P12_HOME/project12-backups/    dumps and releases.log
-#   $P12_HOME/project12-photos/  members' private photo files (created on first use)
 #   $P12_HOME/.project12-release.lock                 $P12_HOME/project12-downloads/  companion APKs
 # Set P12_HOME, or any single path below, in the environment (the env file can set all but P12_HOME and P12_ENV_FILE).
 P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"

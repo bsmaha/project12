@@ -1,10 +1,10 @@
-{# view: the view's name, or empty for a field to name it. Without photos.js the member picks a file, then presses Add. #}
-<form class="p12-shot-add" method="post" enctype="multipart/form-data" action="{% url 'photos:add' entry.pk %}" data-p12-photo>{% csrf_token %}
+{# view: the view's name, or empty for a field to name it. photos.js saves the photo in Drive, then posts here which file it is. #}
+<form class="p12-shot-add" method="post" action="{% url 'photos:add' entry.pk %}" data-p12-photo data-day="{{ entry.date|date:'Y-m-d' }}">{% csrf_token %}
   {% if view %}<h3>{{ view }}</h3><input type="hidden" name="view" value="{{ view }}">
   {% else %}<label class="p12-field">Another view<input type="text" name="view" maxlength="40" required placeholder="For example, arms up"></label>{% endif %}
   <div class="p12-shot-add__row">
-    <label class="p12-btn p12-file">Camera<span class="p12-sr"> for {{ view|default:"another view" }}</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
-    <label class="p12-btn p12-file">Choose<span class="p12-sr"> a photo for {{ view|default:"another view" }}</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+    <label class="p12-btn p12-file">Camera<span class="p12-sr"> for {{ view|default:"another view" }}</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+    <label class="p12-btn p12-file">Choose<span class="p12-sr"> a photo for {{ view|default:"another view" }}</span><input type="file" accept="image/jpeg,image/png,image/webp"></label>
   </div>
   <p role="status" hidden></p>
   <button class="p12-btn"{% if view %} data-p12-auto{% endif %}>Add{% if view %}<span class="p12-sr"> {{ view }}</span>{% endif %}</button>

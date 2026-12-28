@@ -114,8 +114,6 @@ STATIC_URL = "/static/"
 STATIC_ROOT = env("P12_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 # The Android companion APK and its release file (health/downloads.py). Outside the checkout; never under static.
 P12_DOWNLOADS_DIR = env("P12_DOWNLOADS_DIR", str(BASE_DIR.parent / "project12-downloads"))
-# Members' private progress photos (photos/storage.py). Outside the checkout and the web root; never under static.
-P12_PHOTOS_DIR = env("P12_PHOTOS_DIR", str(BASE_DIR.parent / "project12-photos"))
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -180,8 +178,6 @@ PROJECT12_WELLNESS_IMPORT_MAX_BYTES = 2 * 1024 * 1024  # optional features: year
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Full-body training (#29) is an unreviewed draft: "1" only on a test server, until docs/TRAINING-ENGINE.md, section 12 is met
 P12_FULL_BODY = env_bool("P12_FULL_BODY", False)
-# Progress photos (#31) are kept off until they are stored in each member's own Google Drive instead of on this server.
-P12_PHOTOS = env_bool("P12_PHOTOS", False)
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 # Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which
@@ -189,6 +185,12 @@ PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 PROJECT12_COACH_ENABLED = env_bool("P12_COACH_ENABLED", False)
 COACH_SECRET = env("P12_COACH_SECRET", "")
 COACH_MODEL = env("P12_COACH_MODEL", "gpt-5.4-mini")
+
+# Progress photos (#31), only in each member's own Google Drive (docs/GOOGLE-DRIVE.md). Off unless switched on AND the
+# Google client is set up; the members' tokens are encrypted with COACH_SECRET.
+GOOGLE_CLIENT_ID = env("P12_GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = env("P12_GOOGLE_CLIENT_SECRET", "")
+P12_PHOTOS = env_bool("P12_PHOTOS", False) and bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and COACH_SECRET)
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 # AI apps over MCP (#6, docs/MCP.md): ChatGPT and other MCP clients read a bounded training summary and draft changes

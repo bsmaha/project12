@@ -143,9 +143,11 @@ photos = ([
     path("check-in/<int:pk>/", pv.checkin, name="checkin"),
     path("check-in/<int:pk>/add/", pv.add, name="add"),
     path("check-in/<int:pk>/delete/", pv.delete_checkin, name="delete_checkin"),
-    path("image/<uuid:pk>/", pv.image, name="image"),
-    path("image/<uuid:pk>/thumb/", pv.image, {"kind": "thumb"}, name="thumb"),
-    path("image/<uuid:pk>/delete/", pv.delete_photo, name="delete_photo"),
+    path("drive/connect/", pv.drive_connect, name="drive_connect"),
+    path("drive/callback/", pv.drive_callback, name="drive_callback"),
+    path("drive/disconnect/", pv.drive_disconnect, name="drive_disconnect"),
+    path("drive/token/", pv.drive_token, name="drive_token"),
+    path("photo/<uuid:pk>/delete/", pv.delete_photo, name="delete_photo"),
 ], "photos")
 
 api_v1 = ([
@@ -232,7 +234,6 @@ urlpatterns = [
     path("app/profile/review/decide/", sv.review_decide, name="settings_review_decide"),
     path("app/profile/delete/", acc.delete_account, name="delete_account"),
     path("app/photos/", include(photos)),
-    path("app/data/photos/<int:part>/", pv.export, name="photos_export"),
     path("app/workout/", include(workouts)),
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),

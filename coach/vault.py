@@ -57,20 +57,21 @@ def configured():
         return False
 
 
-def _aad(user_id):
-    return f"project12/coach-key/v1/user:{user_id}".encode()
+def _aad(user_id, purpose):
+    return f"project12/{purpose}/v1/user:{user_id}".encode()
 
 
-def seal(user_id, api_key):
+def seal(user_id, api_key, purpose="coach-key"):
+    """`purpose` keeps one kind of secret from being opened as another: photos.drive has its own."""
     nonce = os.urandom(12)
-    return MAGIC + nonce + AESGCM(_key()).encrypt(nonce, api_key.encode(), _aad(user_id))
+    return MAGIC + nonce + AESGCM(_key()).encrypt(nonce, api_key.encode(), _aad(user_id, purpose))
 
 
-def unseal(user_id, blob):
+def unseal(user_id, blob, purpose="coach-key"):
     blob = bytes(blob or b"")
     if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 12 + 16:
         raise VaultError("No saved key.")
     try:
-        return Secret(AESGCM(_key()).decrypt(blob[5:17], blob[17:], _aad(user_id)).decode())
+        return Secret(AESGCM(_key()).decrypt(blob[5:17], blob[17:], _aad(user_id, purpose)).decode())
     except (InvalidTag, ValueError):
         raise VaultError("The saved key can't be opened. Remove it and add it again.") from None

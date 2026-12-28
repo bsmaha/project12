@@ -4,6 +4,7 @@
 {% block fields %}
 <h1 class="p12-h1" style="color:var(--p12-stop)">Delete your account</h1>
 <p class="p12-lede">This removes your profile, plan, every session and note. It can't be undone.</p>
+{% if photo_drive %}<p class="p12-lede">{% if photo_drive.connected %}We ask Google to move your progress photos folder to the trash of your Google Drive, where you can take it back for 30 days, and to end our access. If Google doesn't confirm it, we tell you what is left to do. Your account here is deleted either way.{% else %}Your progress photos stay in your Google Drive, because it isn't connected.{% endif %}</p>{% endif %}
 <a class="p12-btn" href="{% url 'data:home' %}">Export my data first</a>
 <label class="p12-option"><input type="checkbox" name="confirm" required><span class="p12-option__card"><span class="p12-option__title" style="font-size:1.0625rem">I understand my data will be deleted permanently.</span></span></label>
 <label class="p12-field">Password<input type="password" name="password" autocomplete="current-password" required>{% for e in form.password.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>

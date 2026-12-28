@@ -8,7 +8,7 @@ Five modules, each off until the member turns it on in Profile → Optional feat
 
 Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails. Turning `strength` off also puts future sessions back on the pull-up plan (`planner.stop_full_body`); turning it back on changes nothing until the member chooses full body again. The module can be turned on anywhere, but its exercises also need the server switch `P12_FULL_BODY`, off by default.
 
-`photos` needs the server switch `P12_PHOTOS`, off by default. `services.available()` lists what the server offers: a module that isn't there can't be turned on, and is off for everyone who had it on. Their choice and entries stay stored, and export and deletion under Your data still work. Keep it `0` in production: photos will be stored in each member's own Google Drive, and that isn't built yet.
+`photos` needs the server switch `P12_PHOTOS`, off by default. `services.available()` lists what the server offers: a module that isn't there can't be turned on, and is off for everyone who had it on. Their choice and entries stay stored, and export and deletion under Your data still work. It also needs the Google setup in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md).
 
 ## Entries
 `DayEntry` is one planned thing on one local day, for every module. Workouts are not entries: `ScheduledSession` stays their only record, and neither moves the other.
@@ -55,11 +55,9 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 
 - **Comparing** puts two dates side by side in the same view, as they are. There is no alignment, overlay, score or estimate.
 - **Repeating:** `PhotoSchedule` plans ordinary entries about half a year ahead (`services.top_up`, when the member opens their photos). Changing it replaces only planned days from today on. Emails use the shared opt-in.
-- **Uploads:** JPEG, PNG or WebP, up to 12 MB and 12.5 megapixels (WebP 8, because it takes more memory to decode). The limit applies while the upload arrives (`core/uploads.py`). The server decodes one at a time and copies only the pixels into two new JPEGs (1600 px and 360 px), so EXIF, GPS and other metadata never reach the disk. The original is not kept. In the browser, `photos.js` shrinks the photo before sending; the server does not rely on it.
-- **Storage:** files in `P12_PHOTOS_DIR`, named by random id, never under static or a media URL. At most 300 photos a member. Backups and retention: [deploy/DEPLOY.md](../deploy/DEPLOY.md#progress-photo-files).
-- **Access:** only through `photos.views.image`, for the signed-in owner while the feature is on, with `Cache-Control: no-store, private`. Someone else gets a 404. There is no service worker and no shared cache.
-- **Export:** separate buttons under Your data give zips of up to 40 photos with a `photos.json`. The normal export can have the check-ins (dates, names and notes), never photos. It also works while the feature is off.
-- **Deleting** a photo, a check-in, the module's entries or the account removes the files as soon as the database commits. If that fails it is logged, and `manage.py sweep_photos` finds the leftovers.
+- **The photos** are only in the member's own Google Drive, never on our server: [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) has the connection, what is stored here, deletion and setup. At most 10 photos a check-in.
+- **Access:** the pages are for the signed-in owner while the feature is on. Someone else gets a 404, and never a token for another member's Drive.
+- **Export:** the photos are already the member's own files. The normal export can have the check-ins (dates, names and notes), never the photos or their file ids.
 - **Writes** all go through `photos/services.py`. Each takes `wellness.services.require_on` first, so turning the feature off waits for a write in progress and refuses the next one.
 - **AI:** photos are not in the coach's context or in MCP, whatever a member agreed to share. Using them there would need its own design and consent.
 
