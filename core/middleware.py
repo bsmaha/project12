@@ -39,6 +39,9 @@ def csp_with(extra):
 
 
 def csp_for(request):
+    # The consent page for an AI app (connector.oauth): browsers apply form-action to the redirect back to the app too.
+    if getattr(request, "p12_form_origin", ""):
+        return csp_with({"form-action": request.p12_form_origin})
     if getattr(request, "p12_analytics", False):
         return csp_with(ANALYTICS_SRC)
     return csp_with(DRIVE_SRC) if getattr(request, "p12_drive", False) else CSP

@@ -1,7 +1,7 @@
 {% extends "project12/app/coach/_layout.html" %}
 {% comment %}
 OAuth consent for an AI app over MCP (#6), shown every time an app asks to connect.
-Context (django-oauth-toolkit): form (hidden fields), application, permissions [{scope, text, optional, ticked}], error.
+Context (django-oauth-toolkit): form (hidden fields), application, permissions [{scope, text, optional, ticked}], returns_to, error.
 Unticked optional permissions are not granted (connector.oauth.ConsentView.form_valid).
 {% endcomment %}
 {% block title %}Connect an AI app · Project12{% endblock %}
@@ -23,6 +23,7 @@ Unticked optional permissions are not granted (connector.oauth.ConsentView.form_
     {% endfor %}
   </section>
   <p class="p12-ai-meta">Health Connect data and optional features are only shared if you also turned them on under What AI can see. Notes and photos are never shared with connected apps. The app handles what it reads under its own terms; you can disconnect it any time under AI connections.</p>
+  {% if returns_to %}<p class="p12-ai-meta">Either way, you go back to <strong>{{ returns_to }}</strong>.</p>{% endif %}
   <div style="display:grid;gap:10px">
     <button class="p12-btn p12-btn--primary p12-btn--block" name="allow" value="1">Allow</button>
     <button class="p12-btn p12-btn--block">Don't allow</button>

@@ -103,21 +103,28 @@ The server's `instructions`, which clients pass to the model, state the bounds:
 | Logging leaks | `ConnectorCall` records tool, app, time and an error code, never arguments or results; tokens are never logged |
 | Connector failure | isolated app; workouts and BYOK never depend on it; the kill switch turns it off |
 
-## ChatGPT private test (owner, after deployment approval)
+## Connect Claude (checked against Anthropic's documentation, 2026-12-28)
 
-1. Set `P12_COACH_ENABLED=1` and `P12_MCP_ENABLED=1` on the server and restart. Turn AI on in your own account.
-2. In ChatGPT, open Settings → Apps & Connectors → Advanced, enable developer mode where your plan offers it, and
-   create a connector with URL `https://<site>/mcp` and OAuth authentication. Availability depends on the ChatGPT plan
-   and workspace settings, and the steps above follow the current documentation pattern rather than a tested run:
-   check OpenAI's current connector documentation at the time.
-3. If ChatGPT shows a fixed redirect URI or needs a client id, register it on the server:
-   `manage.py mcp_client add "ChatGPT" --redirect-uri <the exact URI ChatGPT shows>`. Enter the client id and secret
-   only in ChatGPT's connector form. Alternatively, put that exact URI in `P12_MCP_DCR_REDIRECT_URIS` so ChatGPT can
-   register itself.
-4. Connect, sign in to Project12, and choose the permissions.
-5. Ask: "How did my last two weeks go?", "Compare my sleep and workout performance without assuming causation",
-   "What does my current stage require?", "Suggest a lighter upcoming session for my review."
-6. Open the review link and Apply or Decline. Then Disconnect under AI connections and confirm the app loses access.
+1. Set `P12_COACH_ENABLED=1` and `P12_MCP_ENABLED=1` on the server and restart.
+2. Register Claude once. It is a public client, so there is no secret; the client id it prints isn't one either:
+   `manage.py mcp_client add "Claude" --public --redirect-uri https://claude.ai/api/mcp/auth_callback`
+3. In Project12, open Profile → AI connections → Change what's shared, and turn on what Claude may see.
+4. In Claude, open Customize → Connectors → Add custom connector. The URL is `https://<site>/mcp`. Choose your own OAuth
+   client (or Advanced settings), paste the client id and leave the secret empty.
+5. Press Connect, sign in to Project12 and choose the permissions. To give more later, connect again.
+
+Sources: [callback address](https://claude.com/docs/connectors/building/authentication.md#callback-urls),
+[Claude's dialog](https://claude.com/docs/connectors/custom/add-unlisted.md#choose-authentication-settings).
+
+## Connect ChatGPT
+
+The same way, with the redirect URI that ChatGPT shows for the connector, copied exactly
+([OpenAI's documentation](https://developers.openai.com/plugins/build/auth.md)):
+`manage.py mcp_client add "ChatGPT" --public --redirect-uri <the exact URI ChatGPT shows>`. Leave out `--public` if
+ChatGPT asks for a client secret, and enter that secret only in ChatGPT's form. Not tried yet.
+
+Then ask: "How did my last two weeks go?" or "Suggest a lighter upcoming session for my review", open the review link,
+and Apply or Decline. Disconnect under AI connections and confirm the app loses access.
 
 **Other MCP clients:** any client supporting remote MCP over HTTP with OAuth 2.1, PKCE and RFC 9728 discovery. A
 desktop client with a loopback callback can be registered with `--public --redirect-uri http://localhost:<port>/callback`.
@@ -128,6 +135,7 @@ desktop client with a loopback callback can be registered with `--public --redir
 - the flags;
 - metadata;
 - PKCE and consent with optional scopes;
+- the consent page's Content-Security-Policy, which has to allow the way back to the app;
 - the step-up challenge;
 - hashed and audience-bound tokens;
 - wrong-resource refusal;
@@ -148,8 +156,10 @@ desktop client with a loopback callback can be registered with `--public --redir
 
 ## Known limitations
 
-- No live ChatGPT or other client run yet: that needs deployment, and client availability depends on the client's plan
-  and settings.
+- No run with Claude or ChatGPT themselves yet. Locally, the MCP Python SDK's client connected through the consent page
+  in a real browser and read training and measurement summaries (2026-12-28).
+- Dynamic registration (`P12_MCP_DCR_REDIRECT_URIS`) doesn't work: an allowed registration ends in a server error,
+  because `connector` doesn't route django-oauth-toolkit's client management page. Leave it empty and use `mcp_client`.
 - No SSE or streaming; one JSON-RPC message per request, no batches.
 - Rate limits use the shared Django cache (per process in development; the deployed single-process setup shares
   one).
