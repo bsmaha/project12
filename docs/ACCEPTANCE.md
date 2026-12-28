@@ -1,0 +1,66 @@
+# Optional features: acceptance
+For parent [#25](https://github.com/bsmaha/project12/issues/25). Nothing here has been deployed. All evidence comes from local tests with made-up data.
+
+## Evidence
+| Issue | Merged | Rules | Tests |
+|---|---|---|---|
+| [#30](https://github.com/bsmaha/project12/issues/30) Foundation | PR 33, 38 | [WELLNESS.md](WELLNESS.md) | `test_wellness.py`, `e2e/test_wellness_browser.py` |
+| [#26](https://github.com/bsmaha/project12/issues/26) Nutrition | PR 36 | [NUTRITION.md](NUTRITION.md) | `test_nutrition.py`, `e2e/test_nutrition_browser.py` |
+| [#32](https://github.com/bsmaha/project12/issues/32) Supplements | PR 34 | [WELLNESS.md](WELLNESS.md#supplements-32) | `test_supplements.py`, `e2e/test_supplements_browser.py` |
+| [#28](https://github.com/bsmaha/project12/issues/28) Measurements | PR 35 | [MEASUREMENTS.md](MEASUREMENTS.md) | `test_measurements.py`, `e2e/test_measurements_browser.py` |
+| [#31](https://github.com/bsmaha/project12/issues/31) Photos | PR 39 | [WELLNESS.md](WELLNESS.md#progress-photos) | `test_photos.py`, `test_backup.py`, `e2e/test_photos_browser.py` |
+| [#29](https://github.com/bsmaha/project12/issues/29) Full-body training | PR 37 | [TRAINING-ENGINE.md](TRAINING-ENGINE.md#12-optional-full-body-training-29) | `test_full_body.py`, `e2e/test_full_body_browser.py` |
+| [#27](https://github.com/bsmaha/project12/issues/27) Exchange, AI, acceptance | this one | [DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27), [AI-COACH.md](AI-COACH.md#optional-features-27) | `test_wellness_exchange.py`, `test_feature_ai.py`, `test_acceptance.py`, `e2e/test_acceptance_browser.py` |
+
+`test_acceptance.py` and its browser counterpart cover the features together:
+- off for new and existing members, and off again gives the original pages back;
+- each feature alone, and all of them;
+- the member's own day in four timezones, and on the 23-hour and 25-hour days;
+- every address under `/app/` signed out, and another member's entries;
+- no private words or photo names in logs, reminder emails or the default export, and no caching of private pages;
+- workouts unchanged by turning features on, using them, importing or approving a draft;
+- account deletion, which leaves no row or photo file behind;
+- every page with everything on, at 320, 412 and 1280 pixels wide.
+
+`deploy/rehearse.sh` runs the update, backup, restore and rollback on a throwaway database, and checks that the update turns nothing on for a member who was there before.
+
+## Where the data goes
+| Data | Kept | Leaves the server only when |
+|---|---|---|
+| Meals, supplements, measurements, screening results | Database, until the member deletes them | The member downloads an export, or turns on that feature's AI switch and then asks the coach or uses a connected app |
+| Progress photos | Private folder, until deleted | The member downloads them. Never to AI |
+| An uploaded import file | Database, at most about a day | Never |
+| AI drafts | Database, with the feature's data | They come from the AI; nothing is sent |
+| All of it | Encrypted nightly backups | The operator set up off-machine copies |
+
+## Not covered by local tests
+- **A real AI provider or connected app.** All AI tests use a stand-in. The first real call is the owner's own, after deployment.
+- **A real phone.** Screen sizes are emulated in Chromium.
+- **Offline or installed use.** The app has no web app manifest or service worker. It works from a home-screen shortcut, needs a connection, and nothing private is stored for offline use.
+- **The server.** Its backups, disk, scheduled jobs and mail need the steps below.
+
+## Owner checklist
+**Before deployment**
+- [ ] Every step of [Before the first release with photos](../deploy/DEPLOY.md#before-the-first-release-with-photos) is seen to work on the server, including an encrypted backup restored in isolation.
+- [ ] `P12_FULL_BODY` stays `0` until a qualified professional has reviewed the exercises.
+- [ ] `deploy/rehearse.sh <the deployed commit> <the new commit>` passes.
+- [ ] Decide what to do about unencrypted pre-update copies, which don't expire yet ([#40](https://github.com/bsmaha/project12/issues/40)).
+
+**After deployment, before turning anything on**
+- [ ] Today, Plan and Progress look as before, and Profile → Optional features shows everything off.
+- [ ] A second test account shows the same.
+
+**In your own account, one feature at a time**
+- [ ] Turn it on, add something for today and see it on Today and Plan.
+- [ ] Mark it done, then undo it.
+- [ ] Turn it off: it is gone from Today. Turn it on: it is back.
+- [ ] Photos: add one, open it, and check that its address doesn't open in a private window.
+- [ ] Reminders: turn one on, and get one email that names no meal, supplement or value.
+- [ ] Export with one feature ticked and look inside the file. Import it again: the preview says there is nothing new.
+
+**AI, only if you want it**
+- [ ] AI asks you to agree again, and every optional feature's switch is off.
+- [ ] Turn on one switch, ask one question, and check "What the coach will see".
+- [ ] Turn the feature off and on again: the AI switch is off.
+
+**If something is wrong:** `deploy/rollback.sh --with-db` goes back to before the update. It loses what was entered since, so read [Update and rollback](../deploy/DEPLOY.md#update-and-rollback) first.

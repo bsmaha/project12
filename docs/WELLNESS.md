@@ -29,7 +29,11 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 `send_reminders` still sends one reminder email a day at most, at the time chosen in Profile → Reminders. Each module needs its own opt-in there. The email names the workout as before and only counts entries: no titles, notes or module names. Unsubscribing turns all of it off. Entries added after that day's email went out are not emailed, and there are no per-entry reminder times yet.
 
 ## Data
-Export has an "Optional features" part, off unless ticked. Your data → Optional features deletes a module's entries and supplements, also while it is off. Deleting the account deletes everything. Nothing here is shared with the AI coach, MCP apps or Health Connect.
+Each feature is its own part of the export, unticked by default, and can be imported again: [DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27). Your data → Optional features deletes what a module stored, also while it is off. Deleting the account deletes everything.
+
+Nothing here goes to the AI coach or a connected app unless the member turns on that feature's own switch: [AI-COACH.md](AI-COACH.md#optional-features-27). Nothing is written to Health Connect.
+
+What was tested for the five modules together, and what the owner checks before a release: [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Supplements ([#32](https://github.com/bsmaha/project12/issues/32))
 Code: `supplements/`. A tracking tool only: it has no suggested amounts, interaction checks or advice on a missed entry, and the pages say so.
@@ -41,7 +45,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 - Turning the module off removes every unrecorded entry from today on, also on a day with something recorded. Turning it on plans again from that day, so days off don't show as not logged.
 - Deleting a supplement removes all its unrecorded entries, past ones included. What was recorded stays.
 - Stock is an estimate: the member's own count, less amounts recorded since. The pace needs a week of records.
-- `services.refills(user)` lists what the member marked for refill, for a shopping list to offer.
+- `services.refills(user)` lists what the member marked for refill. The shopping list offers those to add, while both features are on.
 - Reminders are the shared daily email. There are no per-dose reminders.
 
 ## Progress photos
@@ -52,7 +56,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 - **Uploads:** JPEG, PNG or WebP, up to 12 MB and 12.5 megapixels (WebP 8, because it takes more memory to decode). The limit applies while the upload arrives (`core/uploads.py`). The server decodes one at a time and copies only the pixels into two new JPEGs (1600 px and 360 px), so EXIF, GPS and other metadata never reach the disk. The original is not kept. In the browser, `photos.js` shrinks the photo before sending; the server does not rely on it.
 - **Storage:** files in `P12_PHOTOS_DIR`, named by random id, never under static or a media URL. At most 300 photos a member. Backups and retention: [deploy/DEPLOY.md](../deploy/DEPLOY.md#progress-photo-files).
 - **Access:** only through `photos.views.image`, for the signed-in owner while the feature is on, with `Cache-Control: no-store, private`. Someone else gets a 404. There is no service worker and no shared cache.
-- **Export:** separate buttons under Your data give zips of up to 40 photos with a `photos.json`. The normal export has the check-ins but never photos. It also works while the feature is off.
+- **Export:** separate buttons under Your data give zips of up to 40 photos with a `photos.json`. The normal export can have the check-ins (dates, names and notes), never photos. It also works while the feature is off.
 - **Deleting** a photo, a check-in, the module's entries or the account removes the files as soon as the database commits. If that fails it is logged, and `manage.py sweep_photos` finds the leftovers.
 - **Writes** all go through `photos/services.py`. Each takes `wellness.services.require_on` first, so turning the feature off waits for a write in progress and refuses the next one.
 - **AI:** photos are not in the coach's context or in MCP, whatever a member agreed to share. Using them there would need its own design and consent.
@@ -60,7 +64,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 ## Building a module on this
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every page with `services.day_modules` or `services.enabled`, and start every write, inside its transaction, with `services.require_on(user, code)`. It locks the setting, so a simultaneous turn-off can't slip past it. For an entry, `services.lock_entry` does that and checks the owner.
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history. Edit, undo and deletion of a generated entry go through the module that owns it, so a logged amount is never lost or counted twice.
-3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
+3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`. Import (`wellness/exchange.py`) and AI (`wellness/ai.py`) know only what they list, so a new module is in neither until someone adds it on purpose.
 4. In `wellness/modules.py`, `done` and `missed` set the module's words, and `home` and `home_label` link its own page from Today and Profile.
 
 `services.edit_url` and `services.delete` are where a module takes over its own entries.
