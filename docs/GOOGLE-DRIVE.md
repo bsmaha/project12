@@ -21,10 +21,10 @@ None, as long as the project stays on Google's defaults (checked 2026-12-28).
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project named Project12. Skip billing.
 2. Under APIs & Services → Library, enable **Google Drive API**.
 3. Open Google Auth Platform and fill in the app name, your support email, and audience **External**.
-4. Under Branding, enter the home page (`https://<your site>/`), the privacy page (`https://<your site>/privacy/`) and the authorized domain. The domain has to be verified as yours in [Search Console](https://search.google.com/search-console), with the same Google account.
+4. Under Branding, enter the home page (`https://<your site>/`), the privacy page (`https://<your site>/privacy/`), the terms (`https://<your site>/terms/`) and the authorized domain. Google doesn't let you publish without them. Leave the logo empty.
 5. Under Data Access, add only `https://www.googleapis.com/auth/drive.file`.
 6. Under Clients, create an OAuth client of type **Web application** with this redirect URI, exactly: `https://<your site>/app/photos/drive/callback/`.
-7. Under Audience, press **Publish app**. While the app is in "Testing", Google ends each member's connection after 7 days. Then verify the branding, so the consent page shows the app's name.
+7. Under Audience, press **Publish app**. While the app is in "Testing", Google ends each member's connection after 7 days.
 8. Put the client id and secret in `project12.env` on the server, never in chat or Git:
 
 ```
@@ -33,6 +33,8 @@ P12_GOOGLE_CLIENT_SECRET=
 P12_COACH_SECRET=          # already set if the AI Coach is; see AI-COACH.md
 P12_PHOTOS=1
 ```
+
+After the release that contains this feature is live, press **Verify branding** under Branding, so the consent page shows the app's name. It is free. Google first wants the domain verified in [Search Console](https://search.google.com/search-console) by an owner or editor of this project, and a public privacy page that explains the use of Google Drive.
 
 Photos stay off until all four are set. `P12_PUBLIC_BASE_URL` has to be the address in step 6. If `P12_COACH_SECRET` changes, members have to connect again.
 
