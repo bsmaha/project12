@@ -165,5 +165,5 @@ def test_publish_command_hides_what_youtube_no_longer_serves(catalog, capsys):
     with mock.patch.object(videos.requests, "get", get):
         call_command("publish_videos")
     out = capsys.readouterr().out
-    assert "1 unavailable" in out and "24 of 25; written steps only: Strict pull-up" in out
+    assert "1 unavailable" in out and "29 of 30; written steps only: Strict pull-up" in out
     assert video_queue(Exercise.objects.get(slug="pull-up")) == []

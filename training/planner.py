@@ -133,12 +133,11 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         # a stored day that no longer fits (settings changed, or written before this check): drop items from the end,
         # never the stage's key or required ones, rather than overrun the member's time
         budget = (profile.session_minutes * 60) if kind == "strength" else safety.MOBILITY_BUDGET_S
-        trusted = safety.trusted_flags(stage) if kind == "strength" else {}
 
         def secs(rows):
             return engine.day_seconds([{**it, "exercise": ex.slug} for ex, it in rows])
         while len(resolved) > 1 and secs(resolved) > budget:
-            drop = next((i for i in range(len(resolved) - 1, -1, -1) if resolved[i][0].slug not in trusted), None)
+            drop = safety.first_to_drop([(ex.slug, it) for ex, it in resolved], stage)
             if drop is None:
                 break
             resolved.pop(drop)

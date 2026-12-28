@@ -240,7 +240,7 @@ def validate(user, data):
                 title = kind.title()
             items = []
             for it in day["items"]:
-                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week", "main", "required", "load"}:
+                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week", "main", "required", "weekly", "load"}:
                     errors.append(f"{kind} day {di}: each item has only exercise, sets, target, rest_seconds and from_week.")
                     continue
                 ex = known.get(it.get("exercise"))
@@ -262,6 +262,8 @@ def validate(user, data):
                 clean = {"exercise": ex.slug, "sets": it["sets"], "target": it["target"], "rest_seconds": rest}
                 if "from_week" in it:
                     clean["from_week"] = it["from_week"]
+                if it.get("weekly") is True and ex.pattern == "Core":  # only decides what is left out first when time is short
+                    clean["weekly"] = True
                 if "load" in it:
                     if not isinstance(it["load"], str) or not 1 <= len(it["load"]) <= 40:
                         errors.append(f"{ex.name}: load must be one of the weights you listed, written the way the export shows it.")

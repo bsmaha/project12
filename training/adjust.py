@@ -59,7 +59,8 @@ def _item_suggestions(user, versions, meta, today):
         if slug in catalog.LOADED and not load:
             kind, change, why = engine.decide_load(slug, attempts, meta["inputs"])
         else:
-            kind, change, why = engine.decide_item(slug, unit, sets, target, kinds, meta, load)
+            kind, change, why = engine.decide_item(slug, unit, sets, target, kinds, meta, load,
+                                                    engine.room_for_set(template, slug, sets, target, user.profile.session_minutes))
         if pain and {slug, (change or {}).get("exercise")} & catalog.FULL_BODY and kind in ("load", "progress", "variant_up"):
             continue  # pain anywhere lately: the optional work never steps up, whichever exercise it was
         if kind in ("hold", "ceiling"):
