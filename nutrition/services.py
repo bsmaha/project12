@@ -30,7 +30,7 @@ def lock(user):
 
 
 def meals(user):
-    return DayEntry.objects.filter(user=user, module="nutrition").select_related("meal__recipe", "meal__repeat")
+    return DayEntry.objects.filter(user=user, module="nutrition").select_related("meal__recipe", "meal__repeat", "dose")
 
 
 def meal_of(entry):

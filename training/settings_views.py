@@ -52,7 +52,7 @@ def profile(request):
     ]
     on = [BY_CODE[c].label for c in wellness.enabled(user)]
     groups.insert(3, {"title": "Optional features", "rows": [
-        {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}]})
+        {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}, *wellness.links(user)]})
     from coach.hooks import profile_group
     groups.insert(4, profile_group(user))  # between Optional features and Your data
     return render(request, "project12/app/profile.html", {"settings_groups": groups})

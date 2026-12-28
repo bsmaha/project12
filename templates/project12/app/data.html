@@ -39,7 +39,7 @@
       <h2 style="margin:0;font-size:1.5rem">Optional features</h2>
       <p class="p12-lede" style="margin:0">Entries stay here when you turn a feature off. Nutrition also counts your recipes, repeats, food preferences and shopping list. Export them first if you want a copy. Your workouts are not affected.</p>
       <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Delete everything in</legend>
-        {% for code, label, count in optional_stored %}<label class="p12-option"><input type="checkbox" name="modules" value="{{ code }}"><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title" style="font-size:1.0625rem">{{ label }}</span><span class="p12-option__note">{{ count }} entr{{ count|pluralize:"y,ies" }}</span></span></label>{% endfor %}
+        {% for code, label, count in optional_stored %}<label class="p12-option"><input type="checkbox" name="modules" value="{{ code }}"><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title" style="font-size:1.0625rem">{{ label }}</span><span class="p12-option__note">{{ count }} saved item{{ count|pluralize }}</span></span></label>{% endfor %}
       </fieldset>
       <label style="display:flex;gap:10px;align-items:center;min-height:48px"><input type="checkbox" name="confirm" value="delete"> Yes, delete them permanently</label>
       <button class="p12-btn">Delete</button>
