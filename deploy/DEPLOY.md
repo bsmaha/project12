@@ -58,7 +58,7 @@ To restore for real:
 2. Restore the dump into an empty database: `gpg --decrypt project12-<time>.dump.gpg | pg_restore --no-owner --no-privileges -d <database>`. Then run `psql -d <database> -f deploy/forget_drive_access.sql`: Google Drive access that members ended since that backup must not come back, so everyone connects again.
 3. Start the app.
 
-A restore also brings back what members deleted after that backup was taken. A progress photo deleted since then shows as no longer in the member's Drive until they delete it again.
+A restore also brings back what members deleted after that backup was taken. A progress photo deleted since then shows that Google can't find it until the member deletes it again.
 
 ### Before the first release with encrypted backups
 

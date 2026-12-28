@@ -25,11 +25,15 @@ class Refused(Exception):
     """The message is for the member."""
 
 
-class PartlyDeleted(Exception):
-    """Google stopped answering after `done` photos of a check-in were deleted. The rest are still listed."""
+class NotThere(Refused):
+    """The file isn't in the member's photo folder."""
 
-    def __init__(self, done, left):
-        self.done, self.left = done, left
+
+class PartlyDeleted(Exception):
+    """Google stopped answering after `done` photos of a check-in were removed here. The rest are still listed."""
+
+    def __init__(self, done, left, how):
+        self.done, self.left, self.how = done, left, how
 
 
 def check_ins(user):
@@ -76,9 +80,12 @@ def change(user, pk, data):
     entry.save(update_fields=["date", "title", "note", "updated_at"])
 
 
+GONE, NOT_FOUND, NOT_CONNECTED = "gone", "not found", "not connected"
+
+
 def _remove(user, photo_pk):
     """One photo: its file first, then our record of it, so that a failure leaves something to try again with. Returns
-    (the photo, True when the file is gone from Drive too): without a connected Drive only our own record goes."""
+    (the photo, GONE, NOT_FOUND or NOT_CONNECTED). Only with GONE has Google confirmed that the file is deleted."""
     for fresh in (False, True):
         try:  # before the transaction, so that access that ended is remembered
             access = drive.token(connection(user), fresh)
@@ -88,42 +95,45 @@ def _remove(user, photo_pk):
             with transaction.atomic():
                 days.require_on(user, MODULE)
                 photo = photos(user).select_for_update(of=["self"]).get(pk=photo_pk)
-                if access:
-                    drive.delete(access, photo.drive_id)
+                how = NOT_CONNECTED if not access else GONE if drive.delete(access, photo.drive_id) else NOT_FOUND
                 photo.delete()
-                return photo, bool(access)
+                return photo, how
         except drive.Rejected:
             if fresh:
                 raise
 
 
+def _least_certain(said):
+    return next((how for how in (NOT_FOUND, NOT_CONNECTED) if how in said), GONE)
+
+
 def delete_check_in(user, pk):
-    """The check-in and its photos, one by one: Google can't delete several at once, so each is settled by itself. True
-    when the files are gone from Drive too."""
+    """The check-in and its photos, one by one: Google can't delete several at once, so each is settled by itself.
+    Returns what `_remove` said, the least certain one."""
     with transaction.atomic():
         found = list(_lock(user, pk).photos.order_by("created_at", "pk").values_list("pk", flat=True))
-    gone = []
+    said = []
     for photo_pk in found:
         try:
-            gone.append(_remove(user, photo_pk)[1])
+            said.append(_remove(user, photo_pk)[1])
         except ProgressPhoto.DoesNotExist:  # deleted somewhere else meanwhile
             continue
         except drive.Unavailable:
-            if gone:
-                raise PartlyDeleted(len(gone), photos(user).filter(entry=pk).count()) from None
+            if said:
+                raise PartlyDeleted(len(said), photos(user).filter(entry=pk).count(), _least_certain(said)) from None
             raise
     with transaction.atomic():
         entry = _lock(user, pk)
         if entry.photos.exists():
             raise Refused("A photo was added while this check-in was being deleted. Delete it again to remove that one too.")
         entry.delete()
-    return all(gone)
+    return _least_certain(said)
 
 
 def delete_photo(user, pk):
-    """(check-in, view, True when the file is gone from Drive too)."""
-    photo, gone = _remove(user, pk)
-    return photo.entry_id, photo.view, gone
+    """(check-in, view, what `_remove` said about the file)."""
+    photo, how = _remove(user, pk)
+    return photo.entry_id, photo.view, how
 
 
 # ---- the member's Drive -------------------------------------------------------------------------------------------------
@@ -258,7 +268,7 @@ def add_photo(user, entry_pk, view, drive_id, key, width, height):
     except drive.NotConnected:
         raise Refused(CHANGED) from None
     if not found:
-        raise Refused("The photo isn't in your photo folder in Google Drive, so it wasn't added. Choose it again.")
+        raise NotThere("The photo isn't in your photo folder in Google Drive, so it wasn't added. Choose it again.")
     with transaction.atomic():
         entry, view, known = _addable(user, entry_pk, view, drive_id)
         if known:

@@ -113,7 +113,7 @@ def test_a_check_in_without_photos_is_fine(member, client_for):
 def test_a_second_photo_for_a_view_never_replaces_the_first(member, client_for, google):
     p = photo(member, google)
     r = client_for(member).post(reverse("photos:add", args=[p.entry_id]), sent("FRONT", member, google))
-    assert r.status_code == 400 and r.json()["refused"] and r.json()["remove"] and "already has a Front photo" in r.json()["error"]
+    assert r.status_code == 400 and r.json()["refused"] and r.json()["leftover"] and "already has a Front photo" in r.json()["error"]
     assert ProgressPhoto.objects.get() == p
     for view, drive_id in (("Front", "file_other"), ("Side", p.drive_id)):
         with pytest.raises(IntegrityError), transaction.atomic():
@@ -394,7 +394,7 @@ def test_deleting_removes_the_files_from_drive_too(member, client_for, google):
     c.post(reverse("photos:delete_photo", args=[front.pk]))
     assert list(google.photos) == [side.drive_id]
     del google.files[side.drive_id]  # the member deleted it in Drive already
-    c.post(reverse("photos:delete_checkin", args=[e.pk]))
+    assert "Google couldn't find every file" in unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
     assert not DayEntry.objects.exists()
 
 
@@ -453,11 +453,43 @@ def test_a_check_in_that_is_only_partly_deleted_says_so_and_can_be_tried_again(m
     google.fails = {("DELETE", f"/drive/v3/files/{second.drive_id}"): 500}
     c = client_for(member)
     page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
-    assert "Only 1 photo deleted. Google Drive didn't confirm the deletion, so the other one is still listed here." in page
+    assert "Only 1 photo removed. Google Drive didn't confirm the deletion, so the other one is still listed here." in page
     assert list(e.photos.all()) == [second] and first.drive_id not in google.files and second.drive_id in google.files
     google.fails = {}
     assert "Check-in deleted, with its photos." in body(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
     assert not DayEntry.objects.exists() and not google.photos
+
+
+def test_files_google_no_longer_shows_the_app_are_never_called_deleted(member, client_for, google):
+    """Google answers 404 for a file that is gone and also for one the app may no longer see: here, after connecting again."""
+    e = check_in(member)
+    front, side, back_ = (photo(member, google, v, entry=e) for v in ("Front", "Side", "Back"))
+    google.forgets = True
+    services.disconnect(member)
+    reconnect(member, google)
+    c = client_for(member)
+    page = unescape(c.post(reverse("photos:delete_photo", args=[front.pk]), follow=True))
+    assert "Front photo removed here. Google couldn't find its file, so it may still be in the photo folder" in page and "photo deleted" not in page
+    google.fails = {("DELETE", f"/drive/v3/files/{back_.drive_id}"): 500}
+    page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert "Only 1 photo removed." in page and "Google couldn't find every file" in page
+    google.fails = {}
+    page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert "Check-in removed here. Google couldn't find every file" in page and "deleted, with" not in page
+    assert not ProgressPhoto.objects.exists() and {front.drive_id, side.drive_id, back_.drive_id} <= set(google.files)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_folder_google_no_longer_shows_the_app_is_never_called_trashed(member, client_for, google):
+    photo(member, google)
+    folder = services.connection(member).folder_id
+    google.forgets = True
+    services.disconnect(member)
+    reconnect(member, google)
+    c = client_for(member)
+    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"] != folder  # new photos get a new one
+    page = unescape(c.post(reverse("features_delete"), {"modules": ["photos"], "confirm": "delete"}, follow=True))
+    assert "may still be in your Google Drive" in page and "is in the trash of" not in page and not google.files[folder]["trashed"]
 
 
 def test_a_photo_added_while_its_check_in_is_deleted_is_kept(member, client_for, google):
@@ -542,7 +574,7 @@ def test_only_a_jpeg_in_the_members_own_photo_folder_is_recorded(member, client_
     c = client_for(member)
     for what, drive_id in wrong.items():
         r = c.post(reverse("photos:add", args=[e.pk]), sent("Front", member, drive_id=drive_id))
-        assert r.status_code == 400 and "isn't in your photo folder" in r.json()["error"], what
+        assert r.status_code == 400 and "isn't in your photo folder" in r.json()["error"] and not r.json()["leftover"], what
     e.refresh_from_db()
     assert not ProgressPhoto.objects.exists() and e.status == "planned"
     assert all(method == "GET" for method, url in google.calls if "/drive/v3/files/" in url)  # looked at, never touched
@@ -558,11 +590,11 @@ def test_a_file_is_recorded_once_and_saying_it_again_is_fine(member, client_for,
     p = ProgressPhoto.objects.get()
     for entry, view in ((e, "Side"), (check_in(member, ago=7), "Front")):
         r = c.post(reverse("photos:add", args=[entry.pk]), {**data, "view": view})
-        assert r.status_code == 400 and r.json()["refused"] and not r.json()["remove"]  # the browser must not take it away
+        assert r.status_code == 400 and r.json()["refused"] and not r.json()["leftover"]  # it isn't one to clean up
     assert ProgressPhoto.objects.get() == p and p.drive_id in google.files
 
 
-def test_only_a_certain_no_lets_the_browser_take_the_file_away(member, client_for, google):
+def test_only_a_certain_no_says_that_the_file_is_left_over(member, client_for, google):
     e = check_in(member)
     c = client_for(member)
     data = sent("Front", member, google)
@@ -573,7 +605,7 @@ def test_only_a_certain_no_lets_the_browser_take_the_file_away(member, client_fo
     url = reverse("photos:add", args=[e.pk])
     e.delete()
     r = c.post(url, data)
-    assert r.status_code == 404 and r.json()["refused"] and r.json()["remove"]
+    assert r.status_code == 404 and r.json()["refused"] and r.json()["leftover"]
 
 
 def test_one_google_account_belongs_to_one_member(member, client_for, google):
