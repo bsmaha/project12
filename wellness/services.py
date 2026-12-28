@@ -52,6 +52,9 @@ def set_enabled(user, codes):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
             if code == supplements.MODULE:
                 supplements.switched(user, code in codes)
+    if "strength" in on and "strength" not in codes:
+        from training import planner
+        planner.stop_full_body(user)
 
 
 def require_on(user, code):
@@ -215,10 +218,12 @@ def planned_for_reminder(user, day):
 
 def stored(user):
     """[(code, label, count)] for every module with stored entries or other data of its own, on or off."""
+    from training import loads
     found = Counter(DayEntry.objects.filter(user=user).values_list("module", flat=True))
     found["nutrition"] += nutrition.stored(user)
     found[supplements.MODULE] += supplements.count(user)
     found[measurements.MODULE] += measurements.stored_count(user)
+    found["strength"] += loads.count(user.profile.strength_gear)  # its own data is the list of weights
     return [(m.code, m.label, found[m.code]) for m in MODULES if found[m.code]]
 
 
@@ -229,6 +234,9 @@ def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
+    if code == "strength":
+        from training import planner
+        return planner.forget_gear(user)
     own = {supplements.MODULE: supplements.delete_all, measurements.MODULE: measurements.delete_all, "nutrition": nutrition.delete_all}
     n = own[code](user) if code in own else 0
     return n + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)

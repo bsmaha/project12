@@ -23,7 +23,7 @@ MODULES = [
     Module("measurements", "Body measurements and health screenings", "Record measurements and results you were given, and see how they change. No targets, scores or advice.",
            "Measurement", home="measurements:home", home_label="Your measurements"),
     Module("photos", "Progress photographs", "Plan a photo check-in. Adding photos comes later.", "Photo check-in"),
-    Module("strength", "Full-body strength training", "Coming later. Turning it on saves your choice and changes nothing in your pull-up plan."),
+    Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
 ]
 BY_CODE = {m.code: m for m in MODULES}
 CODES = [m.code for m in MODULES]

@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from training.stages import full_body_released
 from training.views import app_view, calendar_days
 
 from . import services
@@ -54,10 +55,15 @@ def features(request):
     user = request.user
     if request.method == "POST":
         before = set(services.enabled(user))
+        replanned = user.profile.full_body and "strength" not in request.POST.getlist("modules")
         services.set_enabled(user, request.POST.getlist("modules"))
         if before - set(services.enabled(user)):
             messages.info(request, "Saved. What you turned off is hidden and sends no reminders. Its entries are kept: "
-                                   "turn it back on to see them, or delete them under Your data.")
+                                   "turn it back on to see them, or delete them under Your data." +
+                          (" Your plan is back to pull-ups from today." if replanned else ""))
+        elif "strength" in set(services.enabled(user)) - before:
+            messages.info(request, "Saved. Your plan hasn't changed: choose it under Training, Full-body training." if full_body_released()
+                          else "Saved. Full-body training isn't available yet, so your plan stays on pull-ups.")
         else:
             messages.info(request, "Saved.")
         return redirect("profile")

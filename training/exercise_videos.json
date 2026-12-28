@@ -318,6 +318,54 @@
    "variant": "no band",
    "query": "side lying external rotation shoulder exercise",
    "criteria": "Elbow at side on a small towel, forearm rotates up slowly; light or no weight."
+  },
+  {
+   "exercise": "goblet-squat",
+   "variant": "one weight",
+   "query": "goblet squat proper form beginner dumbbell",
+   "criteria": "One weight held at the chest, heels down, knees follow toes, controlled depth."
+  },
+  {
+   "exercise": "split-squat",
+   "variant": "supported",
+   "query": "supported split squat holding wall beginner form",
+   "criteria": "A hand on a wall or counter, straight up and down, bodyweight only."
+  },
+  {
+   "exercise": "glute-bridge",
+   "variant": "floor",
+   "query": "glute bridge proper form beginner",
+   "criteria": "On the floor, two legs, bodyweight, no arching of the low back at the top."
+  },
+  {
+   "exercise": "romanian-deadlift",
+   "variant": "one weight",
+   "query": "romanian deadlift one dumbbell or kettlebell beginner hip hinge",
+   "criteria": "One weight in both hands, soft knees, flat back, stops around knee height."
+  },
+  {
+   "exercise": "dumbbell-floor-press",
+   "variant": "pair",
+   "query": "dumbbell floor press proper form beginner",
+   "criteria": "Pair of dumbbells, upper arms touch the floor gently, elbows not flared."
+  },
+  {
+   "exercise": "dumbbell-bench-press",
+   "variant": "flat bench",
+   "query": "dumbbell bench press beginner form getting dumbbells into position",
+   "criteria": "Flat bench, shows picking up and putting down the dumbbells safely alone."
+  },
+  {
+   "exercise": "dumbbell-row",
+   "variant": "one arm, supported",
+   "query": "one arm dumbbell row supported proper form beginner",
+   "criteria": "Free hand on a sturdy support, flat back, no twisting."
+  },
+  {
+   "exercise": "band-row",
+   "variant": "standing",
+   "query": "standing resistance band row anchored form",
+   "criteria": "Band fixed at about waist height, upright body, slow return."
   }
  ]
 }

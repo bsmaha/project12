@@ -14,7 +14,7 @@ import copy
 import datetime as dt
 import math
 
-from . import catalog
+from . import catalog, loads
 from . import stages as S
 
 TEMPLATE_SCHEMA = "project12.template.v2"
@@ -39,6 +39,8 @@ def inputs(profile, **override):
          "experience": profile.experience or "new", "days": list(profile.strength_day_list),
          "minutes": int(profile.session_minutes), "equipment": sorted(profile.equipment or []),
          "overhead_restricted": bool(profile.gentle_start)}
+    if profile.full_body:  # absent otherwise, so the original plan's inputs stay as they were
+        d.update(full_body=True, equipment=list(profile.has), gear=profile.strength_gear or {})
     d.update(override)
     d["equipment"] = sorted(d["equipment"])
     return d
@@ -56,7 +58,11 @@ def usable(slug, inp):
     e = EXERCISES.get(slug)
     if e is None:
         return False
+    if slug in catalog.FULL_BODY and not (inp.get("full_body") and S.full_body_released()):
+        return False
     if e.get("overhead") and inp["overhead_restricted"]:
+        return False
+    if not set(catalog.ALSO_NEEDS.get(slug, [])) <= set(inp["equipment"]):
         return False
     need = e.get("equipment_any") or []
     return not need or bool(set(need) & set(inp["equipment"]))
@@ -182,12 +188,14 @@ def build(inp, n=None, mode="build", carry=None):
                        "plan. Set a higher goal any time.")
     st = S.stage(n)
     freq = max(S.MIN_DAYS, min(S.MAX_DAYS, len(inp["days"]) or 3))
-    days_spec = st["days2"] if freq == 2 else st["days3"]
-    carried = {}
+    full_body = bool(inp.get("full_body")) and S.full_body_released()
+    days_spec = S.day_specs(n, freq, full_body)
+    carried, carried_load = {}, {}
     for kind in ("strength",):
         for day in (carry or {}).get(kind, []):
             for it in day.get("items", []):
                 carried.setdefault(it["exercise"], (int(it["sets"]), int(it["target"])))
+                carried_load.setdefault(it["exercise"], it.get("load", ""))
     omitted, strength, minutes = [], [], []
     budget = inp["minutes"] * 60
     for spec in days_spec:
@@ -200,7 +208,9 @@ def build(inp, n=None, mode="build", carry=None):
             if any(i["exercise"] == slug for i in items):
                 continue
             sets, target = _first_prescription(slug, int(raw["sets"]), int(raw["target"]), n, inp, mode)
-            if slug in carried:
+            load = carried_load.get(slug, "")
+            # a weight that is no longer listed: start again, from an easy one the member picks
+            if slug in carried and (not load or loads.carry(slug, load, inp.get("gear"))):
                 sets, target = carried[slug]
                 lim = item_limits(slug, EXERCISES[slug].get("unit", "reps"), {"stage": n, "inputs": inp})
                 target = max(lim["lo"], min(lim["hi"], target))
@@ -208,6 +218,8 @@ def build(inp, n=None, mode="build", carry=None):
                 if mode == "maintain" and slug == "pull-up":
                     sets = lim["min_sets"]
             it = {"exercise": slug, "sets": sets, "target": target}
+            if loads.carry(slug, load, inp.get("gear")):
+                it["load"] = load
             for k in ("from_week", "main", "required"):
                 if raw.get(k):
                     it[k] = raw[k]
@@ -225,8 +237,17 @@ def build(inp, n=None, mode="build", carry=None):
         if o["exercise"] not in seen and not any(o["exercise"] == i["exercise"] for d in strength for i in d["items"]):
             seen.add(o["exercise"])
             uniq.append(o)
+    rules = S.RULES_VERSION
+    if full_body:
+        rules += "+" + S.FULL_BODY_VERSION
+        plain = build({k: v for k, v in inp.items() if k not in ("full_body", "gear")}, n=n, mode=mode, carry=carry)
+        now, was = (sum(int(i["sets"]) for d in days for i in d["items"]) for days in (strength, plain["strength"]))
+        reasons = reasons + [f"Full body adds legs, pressing and core around the same pull-up work and stages. It starts at {now} sets "
+                             f"a week; the pull-up plan alone has {was}. Days and session length stay yours."]
+        if not loads.codes(inp.get("gear")) - {"bench"}:
+            reasons.append("No weights are listed, so the full-body work uses versions without them.")
     return {"schema": TEMPLATE_SCHEMA,
-            "meta": {"stage": n, "mode": mode, "rules": S.RULES_VERSION, "inputs": inp, "frequency": freq,
+            "meta": {"stage": n, "mode": mode, "rules": rules, "inputs": inp, "frequency": freq,
                      "minutes": minutes, "reasons": reasons, "omitted": uniq, "review": st["review"]},
             "strength": strength, "mobility": mobility}
 
@@ -270,6 +291,8 @@ def rationale(template, profile_today=None):
     left = [EXERCISES[o["exercise"]]["name"] for o in m.get("omitted") or [] if o["exercise"] in EXERCISES]
     if left:
         lines.append("Left out to fit your time, equipment or safety answers: " + ", ".join(left) + ".")
+    if inp.get("full_body"):
+        lines.append("The full-body exercises are a draft awaiting review by a qualified exercise professional.")
     if st["review"] == "draft":
         lines.append("This stage's prescriptions are a draft awaiting review by a qualified exercise professional.")
     lines.append("To move on: " + st["next"])
@@ -280,6 +303,16 @@ def items_of(template, kind="strength"):
     return [it for day in (template or {}).get(kind, []) for it in day.get("items", [])]
 
 
+def load_note(slug, load):
+    """" · 8 kg dumbbell" for a weighted exercise, "" for every other one."""
+    return f" · {load or 'choose a weight'}" if slug in catalog.LOADED else ""
+
+
+def load_of(template, slug):
+    """The working weight a template sets for an exercise, or "" when there is none yet."""
+    return next((it.get("load", "") for it in items_of(template) if it["exercise"] == slug), "")
+
+
 def describe(template):
     """Per day: title, minutes and 'Exercise sets × target' strings, for previews."""
     out = []
@@ -288,7 +321,7 @@ def describe(template):
         for it in day.get("items", []):
             e = EXERCISES.get(it["exercise"], {"name": it["exercise"]})
             unit = "s" if e.get("unit") == "seconds" else ""
-            rows.append(f"{e['name']} {it['sets']} × {it['target']}{unit}")
+            rows.append(f"{e['name']} {it['sets']} × {it['target']}{unit}{load_note(it['exercise'], it.get('load'))}")
         out.append({"title": day.get("title", ""), "minutes": day.get("minutes"), "rows": rows})
     return out
 
@@ -312,34 +345,68 @@ def classify(a):
     return "comfortable"
 
 
-def prescription_since(versions, slug, sets, target):
-    """The earliest plan version number of the unbroken run in which (slug, sets, target) has been prescribed.
+def prescription_since(versions, slug, sets, target, load=""):
+    """The earliest plan version number of the unbroken run in which (slug, sets, target, load) has been prescribed.
     Evidence from before a change is never reused after it (observation window)."""
     since = None
     for v in versions:  # newest first
-        if any(i["exercise"] == slug and int(i["sets"]) == sets and int(i["target"]) == target for i in items_of(v.template)):
+        if any(i["exercise"] == slug and int(i["sets"]) == sets and int(i["target"]) == target
+               and i.get("load", "") == load for i in items_of(v.template)):
             since = v.number
         else:
             break
     return since
 
 
-def comparable(user, slug, sets, target, since, today):
+def comparable(user, slug, sets, target, since, today, load=""):
     """Finished attempts at exactly this prescription: same exercise (no swaps), same sets and target, not a shortened
-    session, inside the observation window and the freshness window. Newest first."""
+    session, inside the observation window and the freshness window. Newest first. Once a working weight is set, only
+    attempts with every set at that weight count."""
     from .models import SessionExercise
-    return list(SessionExercise.objects.filter(
+    found = list(SessionExercise.objects.filter(
         session__user=user, exercise__slug=slug, substituted_from__isnull=True, session__finished_at__isnull=False,
         session__short=False, session__kind="strength", sets_planned=sets, target=target,
         session__plan_version__number__gte=since or 0, session__date__gte=today - dt.timedelta(days=WINDOW_DAYS),
     ).select_related("session").prefetch_related("sets").order_by("-session__date", "-session__pk"))
+    return [a for a in found if all(s.load == load for s in a.sets.all() if not s.is_extra)] if load else found
 
 
-def decide_item(slug, unit, sets, target, kinds, meta):
-    """The one-variable decision for a prescription from its comparable evidence (newest first).
+def decide_load(slug, attempts, inp):
+    """The working weight for a weighted exercise that has none yet, from its newest attempt. The first sessions are the
+    baseline: the member picks a weight, and only one they really used comfortably, or a lighter one, is ever offered.
+    Returns (kind, change, reason) like `decide_item`."""
+    if not attempts:
+        return "hold", None, "no attempt yet"
+    if any(classify(a) == "pain" for a in attempts):
+        return "hold", None, "pain"
+    feel, gear = classify(attempts[0]), inp.get("gear")
+    used = {s.load for s in attempts[0].sets.all() if not s.is_extra}
+    if feel == "incomplete" or len(used) != 1 or not loads.carry(slug, next(iter(used)), gear):
+        return "hold", None, "not enough comparable evidence"
+    used = used.pop()
+    if feel == "comfortable":
+        return "load", {"load": used}, "comfortable"
+    down = loads.lighter(slug, used, gear)
+    if down:
+        return "load", {"load": down}, feel
+    return _easier_variant(slug, inp) if feel == "under" else ("hold", None, feel)
+
+
+def _easier_variant(slug, inp):
+    easier = S.ladder_step(slug, -1)
+    if easier and usable(easier, inp):
+        el = S.limits(easier, EXERCISES[easier].get("unit", "reps"))
+        return "variant_down", {"exercise": easier, "sets": el["min_sets"], "target": min(el["hi"], el["lo"] + 2)}, "under"
+    return "floor", None, "under"
+
+
+def decide_item(slug, unit, sets, target, kinds, meta, load=""):
+    """The one-variable decision for a prescription from its comparable evidence (newest first). With a working weight,
+    the top of the rep range leads to the next listed weight at the bottom of the range, before more sets.
     Returns (kind, change, reason): kind in progress | reduce | variant_up | variant_down | floor | ceiling | hold."""
     lim = item_limits(slug, unit, meta)
     need = lim.get("evidence", 2)
+    gear = (meta.get("inputs") or {}).get("gear")
     if "pain" in kinds:
         return "hold", None, "pain"
     if len(kinds) >= need and all(k == "comfortable" for k in kinds[:need]):
@@ -347,6 +414,9 @@ def decide_item(slug, unit, sets, target, kinds, meta):
             return "hold", None, "maintain"
         if target + lim["inc"] <= lim["hi"]:
             return "progress", {"target": target + lim["inc"]}, "comfortable"
+        up = loads.heavier(slug, load, gear) if load else None
+        if up:
+            return "progress", {"load": up, "target": lim["lo"]}, "comfortable"
         if sets < lim["max_sets"]:
             return "progress", {"sets": sets + 1}, "comfortable"
         harder = S.ladder_step(slug, +1)
@@ -359,11 +429,10 @@ def decide_item(slug, unit, sets, target, kinds, meta):
             return "reduce", {"target": target - lim["inc"]}, "under"
         if sets > lim["min_sets"]:
             return "reduce", {"sets": sets - 1}, "under"
-        easier = S.ladder_step(slug, -1)
-        if easier and usable(easier, meta.get("inputs") or {}):
-            el = S.limits(easier, EXERCISES[easier].get("unit", "reps"))
-            return "variant_down", {"exercise": easier, "sets": el["min_sets"], "target": min(el["hi"], el["lo"] + 2)}, "under"
-        return "floor", None, "under"
+        down = loads.lighter(slug, load, gear) if load else None
+        if down:
+            return "reduce", {"load": down}, "under"
+        return _easier_variant(slug, meta.get("inputs") or {})
     return "hold", None, "not enough comparable evidence"
 
 
@@ -511,6 +580,8 @@ def apply_change(template, slug, sets, target, change):
     t = copy.deepcopy(template)
     for it in items_of(t):
         if it["exercise"] == slug and int(it["sets"]) == sets and int(it["target"]) == target:
+            if "exercise" in change:
+                it.pop("load", None)  # another movement finds its own weight
             it.update(change)
     for day in t.get("strength", []):
         day["minutes"] = math.ceil(day_seconds(day["items"]) / 60) if all(i["exercise"] in EXERCISES for i in day["items"]) else day.get("minutes")

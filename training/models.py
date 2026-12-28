@@ -39,6 +39,9 @@ class Exercise(models.Model):
         return self.name
 
     def usable_with(self, equipment):
+        from .catalog import ALSO_NEEDS
+        if not set(ALSO_NEEDS.get(self.slug, [])) <= set(equipment):
+            return False
         return not self.equipment_any or bool(set(self.equipment_any) & set(equipment))
 
     def approved_alternatives(self):
@@ -179,6 +182,10 @@ class SessionExercise(models.Model):
     sets_planned = models.PositiveSmallIntegerField()
     target = models.PositiveSmallIntegerField()
     unit = models.CharField(max_length=10, choices=UNIT_CHOICES, default="reps")
+    # Weighted full-body exercises only (training/loads.py): the planned weight, empty until a working weight is set, and
+    # the one the member picked instead for this session.
+    load = models.CharField(max_length=40, blank=True)
+    load_chosen = models.CharField(max_length=40, blank=True)
     rest_seconds = models.PositiveSmallIntegerField(default=75)
     resting_until = models.DateTimeField(null=True, blank=True)  # set after a set is logged; never auto-cleared
     note = models.TextField(blank=True, max_length=1000)
@@ -209,6 +216,10 @@ class SessionExercise(models.Model):
     def get_status_display(self):
         return dict(self.STATUSES)[self.status]
 
+    @property
+    def weight(self):
+        return self.load_chosen or self.load
+
 
 class SetResult(models.Model):
     STATUSES = [("pending", "To do"), ("completed", "Done"), ("partial", "Partial"), ("skipped", "Skipped"), ("stopped", "Stopped")]
@@ -216,6 +227,7 @@ class SetResult(models.Model):
     number = models.PositiveSmallIntegerField()
     target = models.PositiveSmallIntegerField()
     actual = models.PositiveSmallIntegerField(null=True, blank=True)  # null = not logged; 0 = logged zero
+    load = models.CharField(max_length=40, blank=True)  # the weight this set was done with, when it had one
     status = models.CharField(max_length=10, choices=STATUSES, default="pending")
     is_extra = models.BooleanField(default=False)
     started_at = models.DateTimeField(null=True, blank=True)  # timed holds

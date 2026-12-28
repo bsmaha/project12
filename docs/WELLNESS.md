@@ -4,9 +4,9 @@ Parent issue [#25](https://github.com/bsmaha/project12/issues/25); this foundati
 Five modules, each off until the member turns it on in Profile → Optional features: `nutrition`, `supplements`, `measurements`, `photos`, `strength`. With all of them off, every page and email is the same as without them.
 
 ## Settings
-`ModuleSetting` holds one member's choice for one module. **No row means off**, so no migration touches existing accounts and new accounts need no setup. `services.enabled(user)` lists what is on; `services.day_modules(user)` lists the ones that add entries to a day (all but `strength`).
+`ModuleSetting` holds one member's choice for one module. **No row means off**, so no migration touches existing accounts and new accounts need no setup. `services.enabled(user)` lists what is on; `services.day_modules(user)` lists the ones that add entries to a day (all but `strength`, which changes the workouts themselves: [TRAINING-ENGINE.md](TRAINING-ENGINE.md#12-optional-full-body-training-29)).
 
-Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails.
+Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails. Turning `strength` off also puts future sessions back on the pull-up plan (`planner.stop_full_body`); turning it back on changes nothing until the member chooses full body again. The module can be turned on anywhere, but its exercises also need the server switch `P12_FULL_BODY`, off by default.
 
 ## Entries
 `DayEntry` is one planned thing on one local day, for every module. Workouts are not entries: `ScheduledSession` stays their only record, and neither moves the other.
