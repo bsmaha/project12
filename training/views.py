@@ -20,7 +20,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOI
 from coach import hooks as coach_hooks
 from wellness import services as wellness
 
-from . import adjust, catalog, engine, indoor, planner, stages, workouts
+from . import adjust, catalog, engine, indoor, planner, stages, workouts, year
 from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
@@ -705,6 +705,11 @@ def plan(request):
     ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
     ctx["module_links"] = wellness.links(user)
     return render(request, "project12/app/plan.html", ctx)
+
+
+@app_view()
+def year_ahead(request):
+    return render(request, "project12/app/year.html", {"year": year.outlook(request.user), "paused": bool(request.user.profile.paused_at)})
 
 
 @require_POST

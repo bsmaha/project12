@@ -1,0 +1,50 @@
+{% extends "project12/base.html" %}
+{% comment %}year: training.year.outlook(), an estimate worked out on every visit. This page changes nothing.{% endcomment %}
+{% block title %}Your year · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen p12-screen--wide">
+  <div class="p12-topbar"><a class="p12-back" href="{% url 'plan' %}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Plan</a></div>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1" style="font-size:2.125rem">Your year</h1>
+{% if not year %}    <p class="p12-lede">Your year shows here once you have a plan.</p>
+{% else %}    {% if paused %}<p class="p12-panel p12-panel--outline" style="margin:0">Your plan is paused. This is how the year would look if you started again today.</p>{% endif %}
+    <p class="p12-lede">{% if year.maintaining %}You reached your goal, so this year keeps it. Set a higher goal in Profile to build again.{% elif year.goal_when %}At a steady pace, you'd reach {{ year.goal }} pull-up{{ year.goal|pluralize }} around <strong>{{ year.goal_when }}</strong>.{% elif year.held %}Your next stage has no date yet.{% else %}At a steady pace, {{ year.goal }} pull-up{{ year.goal|pluralize }} would take longer than this year. This is how far it gets you.{% endif %}</p>
+    {% if year.held %}
+    <section class="p12-panel p12-panel--outline" aria-labelledby="p12-held">
+      <h2 id="p12-held" style="margin:0;font-size:1.1875rem">Stage {{ year.next_stage }} can't start yet</h2>
+      {% for line in year.held %}<p style="margin:0">{{ line }}</p>{% endfor %}
+      <p style="margin:0">Until then, the year stays at your current stage. Check your answers in <a href="{% url 'profile' %}">Profile</a>.</p>
+    </section>
+    {% endif %}
+    <section class="p12-panel" aria-labelledby="p12-stages">
+      <h2 id="p12-stages" style="margin:0;font-size:1.1875rem">The stages</h2>
+      <ol class="p12-year">{% for s in year.stages %}
+        <li><span><strong>{% if s.n %}{{ s.n }}. {% endif %}{{ s.name }}</strong><span>{% if s.now %}Now{% elif s.later %}No date yet{% else %}From {{ s.when }}{% endif %}</span></span>
+          {% if not s.later %}<i class="p12-year__track" aria-hidden="true"><i class="{% if s.now %}is-now{% elif s.goal %}is-goal{% endif %}" style="left:{{ s.left }}%;width:{{ s.width }}%"></i></i>{% endif %}</li>{% endfor %}
+      </ol>
+      <p style="margin:0;color:var(--p12-muted)">These dates are estimates, not deadlines. They assume each step takes twice as long as the fastest your plan allows, because some days are hard or missed. They move with your results. You only move up when your results are ready and you accept it. Pain always comes first.</p>
+    </section>
+    <h2 style="margin:8px 0 0;font-size:1.375rem">Month by month</h2>
+    <div class="p12-year__months">{% for m in year.months %}
+      <section class="p12-panel" aria-label="{{ m.label }}">
+        <h3 style="margin:0;font-size:1.25rem">{{ m.label }}</h3>
+        <p style="margin:0;font-weight:700">{% for s in m.stages %}{% if not forloop.first %}, then {% endif %}{{ s }}{% endfor %}</p>
+        <dl class="p12-year__facts">
+          {% if m.main %}<div><dt>Main lift</dt><dd>{% for l in m.main %}{{ l.name }} {{ l.text }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endif %}
+          {% if m.new %}<div><dt>New</dt><dd>{{ m.new|join:", " }}</dd></div>{% endif %}
+          {% for c in m.checks %}<div><dt>Check</dt><dd>{{ c.when }}: {% if c.goal %}your goal, {{ c.count }} pull-up{{ c.count|pluralize }}{% elif c.count == 1 %}your first strict pull-up{% else %}{{ c.count }} strict pull-ups in a row{% endif %}, when you feel fresh</dd></div>{% endfor %}
+          {% for c in m.check_ins %}<div><dt>{{ c.label }}</dt><dd>{{ c.days }}</dd></div>{% endfor %}
+        </dl>
+        <details><summary>A week by the end of the month</summary>{% for w in m.week %}
+          <p style="margin:8px 0 0"><strong>{{ w.title }}</strong> · about {{ w.minutes }} min</p>
+          <ul>{% for r in w.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}
+        </details>
+      </section>{% endfor %}
+    </div>
+    {% if year.unset %}<p style="margin:0">You haven't set your own days for these yet, so the first rest day of each month is shown: {% if "measurements" in year.unset %}<a href="{% url 'measurements:cadence_new' %}">measurements</a>{% endif %}{% if year.unset|length == 2 %} and {% endif %}{% if "photos" in year.unset %}<a href="{% url 'photos:schedule' %}">progress photos</a>{% endif %}. Set them to get reminders.</p>{% endif %}
+    <p style="margin:0;color:var(--p12-muted)">General fitness, not medical advice. No exercise professional has reviewed this program.</p>
+{% endif %}  </main>
+  {% include "project12/includes/_tabbar.html" with active="plan" %}
+</div>
+{% endblock %}

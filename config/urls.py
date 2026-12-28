@@ -217,6 +217,7 @@ urlpatterns = [
     path("app/", tv.today, name="today"),
     path("app/start/", tv.onboarding, name="onboarding"),
     path("app/plan/", tv.plan, name="plan"),
+    path("app/plan/year/", tv.year_ahead, name="year"),
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),
