@@ -11,7 +11,8 @@ Every status shows its word; colour is secondary.{% endcomment %}
       <div><h1 class="p12-h1" style="font-size:2.125rem">Plan</h1><p class="p12-lede">{{ plan.stage_label }} · {{ plan.summary }}</p></div>
       {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
     </div>
-    {% if suggestions %}
+{% for l in module_links %}    <a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>
+{% endfor %}    {% if suggestions %}
     <section class="p12-panel p12-panel--outline" aria-labelledby="p12-sugg" style="display:grid;gap:12px">
       <h2 id="p12-sugg" style="margin:0;font-size:1.1875rem">Suggested changes</h2>
       <p style="margin:0;color:var(--p12-muted)">Based on your recent sessions. Nothing changes unless you accept; only future sessions change.</p>

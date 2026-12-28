@@ -1,0 +1,31 @@
+{% extends "project12/base.html" %}
+{# days: [{date, is_today, rows}]; rows as in includes/_agenda.html, meals only. #}
+{% block title %}Meals · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <main class="p12-screen__body" style="padding-top:20px">
+    <h1 class="p12-h1" style="font-size:2.125rem">Meals</h1>
+    {% include "project12/app/nutrition/_nav.html" with active="week" %}
+    <div><h2 style="margin:0;font-size:1.1875rem">{% if is_this_week %}This week, {% endif %}{{ start|date:"j M" }} to {{ end|date:"j M" }}</h2>
+      <nav aria-label="Other weeks" style="display:flex;justify-content:space-between"><a class="p12-agenda__add" href="{% url 'nutrition:week_of' previous|date:'Y-m-d' %}">← Week before</a><a class="p12-agenda__add" href="{% url 'nutrition:week_of' next|date:'Y-m-d' %}">Week after →</a></nav></div>
+    {% for d in days %}
+    <section aria-labelledby="d{{ d.date|date:'Ymd' }}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3 id="d{{ d.date|date:'Ymd' }}" style="margin:0;font-size:1.0625rem">{{ d.date|date:"l j M" }}{% if d.is_today %} <span class="p12-tag p12-tag--current">Today</span>{% endif %}</h3><a class="p12-agenda__add" href="{% url 'nutrition:add' %}?date={{ d.date|date:'Y-m-d' }}" aria-label="Add meal on {{ d.date|date:'l j F' }}">Add meal</a></div>
+      {% if d.rows %}<ol class="p12-agenda">{% for r in d.rows %}<li>
+        <span class="p12-mono p12-agenda__time">{{ r.time }}</span>
+        <a class="p12-agenda__what" href="{{ r.url }}"><strong>{{ r.title }}</strong><small>{{ r.kind_label }}</small>{% if r.warning %}<small class="p12-agenda__warn">Mentions {{ r.warning }}, which you avoid</small>{% endif %}</a>
+        <span class="p12-tag p12-tag--{{ r.status }}">{{ r.status_label }}</span></li>{% endfor %}</ol>
+      {% else %}<p style="margin:0;padding:10px 0;border-top:1px solid var(--p12-line-soft);color:var(--p12-muted)">Nothing planned.</p>{% endif %}
+    </section>
+    {% endfor %}
+    {% if any %}<details class="p12-more"><summary>Copy this week</summary>
+      <form method="post" action="{% url 'nutrition:copy_week' %}" style="display:grid;gap:16px">{% csrf_token %}{{ copy_form.start }}
+        <p style="margin:0;color:var(--p12-muted)">Adds the same meals to later weeks. Meals already planned there stay as they are.</p>
+        {% include "project12/app/nutrition/_field.html" with f=copy_form.target %}
+        {% include "project12/app/nutrition/_field.html" with f=copy_form.weeks %}
+        <button class="p12-btn">Copy</button>
+      </form></details>{% endif %}
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="plan" %}
+</div>
+{% endblock %}

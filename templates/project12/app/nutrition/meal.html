@@ -1,0 +1,39 @@
+{% extends "project12/base.html" %}
+{# entry: DayEntry; meal: Meal; row: as in includes/_agenda.html; recipe: dict or None; lines: ingredient lines. #}
+{% block title %}{{ entry.title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Meals" %}</header>
+  <main class="p12-screen__body">
+    <div style="display:grid;gap:6px"><span class="p12-tag p12-tag--{{ row.status }}" style="justify-self:start">{{ row.status_label }}</span>
+      <h1 class="p12-h1">{{ entry.title }}</h1>
+      <p class="p12-lede">{{ meal.label|default:"Meal" }} · {{ entry.date|date:"D j M" }}{% if entry.time %}, {{ row.time }}{% endif %}{% if meal.repeat %} · {{ meal.repeat.get_every_display }}{% if meal.changed %}, this day changed{% endif %}{% endif %}</p></div>
+    {% if row.warning %}<p class="p12-alert" style="margin:0">Mentions {{ row.warning }}, which you avoid. This only compares words, so always check the label.</p>{% endif %}
+    {% if portion or meal.instead or meal.adaptation or entry.note %}<dl class="p12-facts-list">
+      {% if meal.instead %}<div><dt>Had instead</dt><dd>{{ meal.instead }}</dd></div>{% endif %}
+      {% if portion %}<div><dt>Your portion</dt><dd>{{ portion }}</dd></div>{% endif %}
+      {% if meal.adaptation %}<div><dt>For others</dt><dd>{{ meal.adaptation }}</dd></div>{% endif %}
+      {% if entry.note %}<div><dt>Note</dt><dd>{{ entry.note }}</dd></div>{% endif %}
+    </dl>{% endif %}
+    {% if row.open %}
+    <form method="post" action="{% url 'nutrition:record' entry.pk %}" style="display:flex;gap:8px">{% csrf_token %}
+      {% if row.can_finish %}<button class="p12-btn" style="flex:1" name="status" value="done">Eaten</button>{% endif %}<button class="p12-btn" style="flex:1" name="status" value="skipped">Skip</button></form>
+    {% if row.can_finish %}<details class="p12-more"><summary>I had something else</summary>
+      <form method="post" action="{% url 'nutrition:record' entry.pk %}" style="display:grid;gap:12px">{% csrf_token %}<input type="hidden" name="status" value="done">
+        <label class="p12-field">What you had<input type="text" name="instead" maxlength="80" required></label><button class="p12-btn">Save</button></form></details>{% endif %}
+    {% else %}<form method="post" action="{% url 'nutrition:record' entry.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--text" style="padding:0" name="status" value="planned">Undo</button></form>{% endif %}
+    {% if recipe %}<section class="p12-card" aria-labelledby="p12-recipe">
+      <h2 id="p12-recipe" style="margin:0;font-size:1.25rem">{{ recipe.title }}</h2>
+      <p style="margin:0;color:var(--p12-ink-2)">Makes {{ recipe.servings }} serving{{ recipe.servings|pluralize }}{% if recipe.minutes %} · {{ recipe.minutes }} min{% endif %}{% if meal.cook_for == 0 %} · leftovers{% elif meal.cook_for %} · shopping for {{ meal.cook_for }}{% endif %}</p>
+      {% if lines %}<ul style="margin:0;padding-left:1.2em">{% for l in lines %}{% if l.strip %}<li>{{ l }}</li>{% endif %}{% endfor %}</ul>{% endif %}
+      {% if recipe.instructions %}<div class="p12-prose">{{ recipe.instructions|linebreaks }}</div>{% endif %}
+    </section>{% endif %}
+    <a class="p12-btn" href="{% url 'nutrition:edit' entry.pk %}">{% if row.open %}Change this meal{% else %}Correct this record{% endif %}</a>
+    <details class="p12-more"><summary>Delete</summary>
+      <form method="post" action="{% url 'nutrition:delete' entry.pk %}" style="display:grid;gap:8px">{% csrf_token %}
+        <button class="p12-btn p12-btn--stop" name="scope" value="day">Delete this day</button>
+        {% if can_delete_later %}<button class="p12-btn p12-btn--stop" name="scope" value="later">Delete this and later days</button>{% endif %}
+      </form></details>
+  </main>
+</div>
+{% endblock %}

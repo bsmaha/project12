@@ -8,6 +8,7 @@ from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
 from measurements import views as mv
+from nutrition import views as nv
 from supplements import views as supv
 from training import api, exchange, settings_views as sv, views as tv
 from wellness import views as wv
@@ -62,6 +63,25 @@ measurements = ([
     path("repeat/<int:pk>/delete/", mv.cadence_delete, name="cadence_delete"),
     path("<slug:metric>/", mv.series, name="series"),
 ], "measurements")
+nutrition = ([
+    path("", nv.week, name="week"),
+    path("week/<str:day>/", nv.week, name="week_of"),
+    path("copy/", nv.copy_week, name="copy_week"),
+    path("add/", nv.add, name="add"),
+    path("<int:pk>/", nv.meal, name="meal"),
+    path("<int:pk>/edit/", nv.edit, name="edit"),
+    path("<int:pk>/record/", nv.record, name="record"),
+    path("<int:pk>/delete/", nv.delete, name="delete"),
+    path("recipes/", nv.recipes, name="recipes"),
+    path("recipes/add/", nv.recipe_edit, name="recipe_add"),
+    path("recipes/<int:pk>/", nv.recipe, name="recipe"),
+    path("recipes/<int:pk>/edit/", nv.recipe_edit, name="recipe_edit"),
+    path("recipes/<int:pk>/delete/", nv.recipe_delete, name="recipe_delete"),
+    path("shopping/", nv.shopping, name="shopping"),
+    path("shopping/add/", nv.item_add, name="item_add"),
+    path("shopping/<int:pk>/", nv.item, name="item"),
+    path("preferences/", nv.preferences, name="preferences"),
+], "nutrition")
 supplements = ([
     path("", supv.home, name="home"),
     path("add/", supv.edit, name="add"),
@@ -198,6 +218,7 @@ urlpatterns = [
     path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
     path("app/day/", include(wellness)),
+    path("app/meals/", include(nutrition)),
     path("app/supplements/", include(supplements)),
     path("app/data/features/delete/", wv.delete_stored, name="features_delete"),
     path("app/data/", include(data)),

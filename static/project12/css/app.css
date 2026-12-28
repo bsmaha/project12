@@ -317,6 +317,31 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
 .p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }
 
+/* Nutrition: warnings, long text, shopping list */
+.p12 .p12-agenda__warn { color: var(--p12-stop); font-weight: 700; }
+.p12-agenda__more { grid-column: 2 / -1; overflow-wrap: anywhere; }
+.p12-agenda__more > summary { min-height: var(--p12-tap); display: flex; align-items: center; font-size: 1rem; font-weight: 700; color: var(--p12-blue); cursor: pointer; }
+.p12-agenda__more p, .p12-prose p { margin: 0 0 10px; }
+.p12-meals { overflow-wrap: anywhere; }
+.p12-field textarea { padding: 12px 14px; }
+.p12-shop { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--p12-line-soft); }
+.p12-shop li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-bottom: 1px solid var(--p12-line-soft); }
+.p12-shop__tick { font: inherit; text-align: left; width: 100%; min-height: 60px; padding: 6px 0; border: 0; background: none; color: var(--p12-ink); display: flex; align-items: center; gap: 12px; cursor: pointer; touch-action: manipulation; }
+.p12-shop__box { flex: none; width: 28px; height: 28px; border: 2px solid var(--p12-ink); border-radius: 6px; display: grid; place-items: center; font-weight: 800; }
+.p12-shop__what { min-width: 0; display: grid; overflow-wrap: anywhere; }
+.p12-shop__what small { font-size: var(--p12-small); color: var(--p12-muted); }
+.p12-shop li:not(.is-need) .p12-shop__box { background: var(--p12-done); border-color: var(--p12-done); color: #fff; }
+.p12-shop li:not(.is-need) strong { text-decoration: line-through; font-weight: 500; }
+.p12-shop summary { min-height: 60px; padding: 0 4px 0 12px; display: flex; align-items: center; font-weight: 700; color: var(--p12-blue); cursor: pointer; }
+.p12-shop details[open] { grid-column: 1 / -1; }
+.p12-shop__more { display: grid; gap: 12px; padding: 0 0 16px; }
+.p12-shop__more .p12-btn { width: 100%; }
+@media print {
+  .p12-noprint { display: none !important; }
+  .p12-screen { max-width: none; min-height: 0; }
+  .p12-shop li, .p12-shop__tick { min-height: 0; padding: 2px 0; break-inside: avoid; }
+}
+
 /* Measurements: value forms, value lists, unit and period switches */
 .p12-value { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; align-items: start; }
 .p12-value--pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

@@ -15,7 +15,8 @@ class Module:
 
 
 MODULES = [
-    Module("nutrition", "Nutrition and meal planning", "Plan meals on a day and mark them eaten or skipped.", "Meal"),
+    Module("nutrition", "Nutrition and meal planning", "Plan meals and repeats, keep recipes and make a shopping list. No calorie targets.", "Meal",
+           home="nutrition:week", home_label="Meals, recipes and shopping list"),
     Module("supplements", "Supplement tracking", "Plan what you already take and mark it taken or skipped. It never suggests a dose.",
            "Supplement", done="Taken", missed="Not logged",
            home="supplements:home", home_label="Your supplements"),

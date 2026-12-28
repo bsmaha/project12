@@ -1,0 +1,15 @@
+{% extends "project12/base.html" %}
+{% block title %}{% if recipe %}Edit recipe{% else %}Add recipe{% endif %} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <header class="p12-topbar">{% if recipe %}{% url 'nutrition:recipe' recipe.pk as u %}{% else %}{% url 'nutrition:recipes' as u %}{% endif %}{% include "project12/includes/_back.html" with href=u label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{% if recipe %}Edit recipe{% else %}Add recipe{% endif %}</h1>
+    {% if recipe %}<p class="p12-lede">Planned meals follow your changes. Past and recorded meals keep the recipe as it was.</p>{% endif %}
+    <form method="post" style="display:grid;gap:16px">{% csrf_token %}
+      {% for f in form %}{% include "project12/app/nutrition/_field.html" %}{% endfor %}
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+  </main>
+</div>
+{% endblock %}
