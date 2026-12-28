@@ -103,6 +103,8 @@ def edit(request, pk):
         e = services.lock_entry(request.user, pk)
         if e.module == "photos":  # its own page, with the photos
             return redirect("photos:checkin", e.pk)
+        if hasattr(e, "dose"):
+            return redirect("supplements:log", e.pk)
         if request.method == "POST":
             if request.POST.get("status") != e.status:  # recorded or undone somewhere else since this form was opened
                 messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
@@ -156,5 +158,5 @@ def delete_stored(request):
         messages.info(request, "Nothing was deleted. Choose a feature and tick the box to confirm.")
     else:
         n = sum(services.delete_entries(request.user, c) for c in codes)
-        messages.info(request, f"Deleted {n} {'entry' if n == 1 else 'entries'}.")
+        messages.info(request, f"Deleted {n} saved {'item' if n == 1 else 'items'}.")
     return redirect("data:home")

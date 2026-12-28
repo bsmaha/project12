@@ -285,7 +285,7 @@ def test_off_hides_everything_but_the_member_can_still_download_and_delete(membe
     assert c.get(reverse("photos_export", args=[1])).status_code == 200
     with commit():
         r = c.post(reverse("features_delete"), {"modules": ["photos"], "confirm": "delete"}, follow=True)
-    assert "Deleted 1 entry." in body(r) and not files(folder)
+    assert "Deleted 1 saved item." in body(r) and not files(folder)
 
 
 def writes(user, entry, photo):

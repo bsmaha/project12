@@ -337,3 +337,16 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-agenda__add { font-weight: 700; min-height: var(--p12-tap); display: inline-flex; align-items: center; }
 .p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
 .p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }
+
+/* Supplements */
+.p12-supp-pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+.p12-supp-set { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px 12px; }
+.p12-supp-check { display: flex; align-items: center; gap: 10px; min-height: var(--p12-tap); }
+.p12-supp-check input { width: 22px; height: 22px; flex: none; }
+.p12-supp-taken { border: 0; margin: 0; padding: 0; display: grid; gap: 16px; }
+.p12-field:empty { display: none; }
+/* Only the fields the chosen repeat uses; without :has() support they all show, and the server ignores the rest. */
+.p12-supp-form:has([name="repeat"] option[value="daily"]:checked) [data-repeat]:not([data-repeat~="daily"]),
+.p12-supp-form:has([name="repeat"] option[value="weekdays"]:checked) [data-repeat]:not([data-repeat~="weekdays"]),
+.p12-supp-form:has([name="repeat"] option[value="interval"]:checked) [data-repeat]:not([data-repeat~="interval"]),
+.p12-supp-form:has([name="repeat"] option[value="once"]:checked) [data-repeat]:not([data-repeat~="once"]) { display: none; }

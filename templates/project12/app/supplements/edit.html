@@ -1,0 +1,41 @@
+{% extends "project12/base.html" %}
+{# form: SupplementForm; supplement when it exists; key makes a repeated submit add only one. #}
+{% block title %}{% if supplement %}{{ supplement.name }}{% else %}Add supplement{% endif %} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'supplements:home' as back %}{% include "project12/includes/_back.html" with href=back label="Supplements" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1" style="overflow-wrap:anywhere">{% if supplement %}{{ supplement.name }}{% else %}Add supplement{% endif %}</h1>
+    <p class="p12-lede">{% if supplement %}Changes apply to what is still ahead. What you recorded stays as it was.{% else %}Copy the amounts from your label or from your clinician. Project12 never suggests one.{% endif %}</p>
+    {% if form.errors %}<div class="p12-alert" role="alert"><span>Not saved yet. Check the fields marked below.</span></div>{% endif %}
+    <form method="post" class="p12-supp-form" style="display:grid;gap:16px">{% csrf_token %}<input type="hidden" name="key" value="{{ key }}">
+      <label class="p12-field">Name<input type="text" name="name" maxlength="80" required value="{{ form.name.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.name %}</label>
+      <label class="p12-field">Form<select name="form" required>{% for v, l in form.form.field.choices %}<option value="{{ v }}"{% if v == form.form.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% include "project12/app/supplements/_errors.html" with f=form.form %}</label>
+      <label class="p12-field">How much each time<input type="number" name="quantity" min="0" step="any" inputmode="decimal" required value="{{ form.quantity.value|default_if_none:'' }}"><span class="p12-help">Counted in the form above, such as capsules, scoops or ml.</span>{% include "project12/app/supplements/_errors.html" with f=form.quantity %}</label>
+      <div class="p12-supp-pair"><label class="p12-field">Strength of one (optional)<input type="number" name="strength" min="0" step="any" inputmode="decimal" value="{{ form.strength.value|default_if_none:'' }}"></label>
+        <label class="p12-field">Unit<select name="strength_unit">{% for v, l in form.strength_unit.field.choices %}<option value="{{ v }}"{% if v == form.strength_unit.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label></div>
+      <div class="p12-field">{% include "project12/app/supplements/_errors.html" with f=form.strength %}{% include "project12/app/supplements/_errors.html" with f=form.strength_unit %}</div>
+      <label class="p12-field">Instructions (optional)<input type="text" name="instructions" maxlength="300" value="{{ form.instructions.value|default_if_none:'' }}"><span class="p12-help">As written on the label or given to you.</span></label>
+
+      <h2 style="margin:8px 0 0;font-size:1.25rem">When</h2>
+      <label class="p12-field">Repeat<select name="repeat">{% for v, l in form.repeat.field.choices %}<option value="{{ v }}"{% if v == form.repeat.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <fieldset class="p12-supp-set" data-repeat="weekdays"><legend class="p12-legend">Weekdays</legend>{% for v, l in weekday_choices %}<label class="p12-supp-check"><input type="checkbox" name="weekdays" value="{{ v }}"{% if v|stringformat:"d" in days_on %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
+      <div class="p12-field" data-repeat="weekdays">{% include "project12/app/supplements/_errors.html" with f=form.weekdays %}</div>
+      <label class="p12-field" data-repeat="interval">Days from one to the next<input type="number" name="every" inputmode="numeric" value="{{ form.every.value|default_if_none:'' }}"><span class="p12-help">Counted from the start day. 2 means every other day.</span>{% include "project12/app/supplements/_errors.html" with f=form.every %}</label>
+      <label class="p12-field">Start day<input type="date" name="start_date" required value="{{ form.start_date.value|date:'Y-m-d'|default:form.start_date.value }}">{% include "project12/app/supplements/_errors.html" with f=form.start_date %}</label>
+      <label class="p12-field" data-repeat="daily weekdays interval">Last day (optional)<input type="date" name="end_date" value="{{ form.end_date.value|date:'Y-m-d'|default:form.end_date.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.end_date %}</label>
+      <fieldset class="p12-supp-set"><legend class="p12-legend">At a clock time</legend>{% for t in times %}<label class="p12-field"><span class="p12-sr">Time {{ forloop.counter }}</span><input type="time" name="{{ t.name }}" value="{{ t.value|time:'H:i'|default:t.value|default_if_none:'' }}"></label>{% endfor %}</fieldset>
+      <fieldset class="p12-supp-set"><legend class="p12-legend">Or around something else</legend>{% for v, l in label_choices %}<label class="p12-supp-check"><input type="checkbox" name="labels" value="{{ v }}"{% if v in labels_on %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
+      <div class="p12-field"><span class="p12-help">Each one you choose is a separate entry with the full amount. These show the words, not a guessed time.</span>{% for t in times %}{% include "project12/app/supplements/_errors.html" with f=t %}{% endfor %}</div>
+
+      <h2 style="margin:8px 0 0;font-size:1.25rem">Stock and notes</h2>
+      <label class="p12-field">How much you have now (optional)<input type="number" name="stock" min="0" step="any" inputmode="decimal" value="{{ form.stock.value|default_if_none:'' }}"><span class="p12-help">{% if supplement.stock is not None %}This is the current estimate. Enter a new count after a refill, or clear it to stop counting.{% else %}Used only to estimate what is left as you record.{% endif %}</span>{% include "project12/app/supplements/_errors.html" with f=form.stock %}</label>
+      <input type="hidden" name="stock_shown" value="{{ form.stock_shown.value|default_if_none:'' }}">
+      <label class="p12-field">Notes (optional)<input type="text" name="notes" maxlength="300" value="{{ form.notes.value|default_if_none:'' }}"></label>
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+    {% if supplement %}<form method="post" action="{% url 'supplements:delete' supplement.pk %}" style="display:grid;gap:8px">{% csrf_token %}<p style="margin:0;color:var(--p12-muted)">Stopped taking it? Set a last day to keep it and its whole log. Deleting it also removes every entry you didn't record; what you recorded stays.</p><button class="p12-btn p12-btn--stop">Delete this supplement</button></form>{% endif %}
+    {% include "project12/app/supplements/_safety.html" %}
+  </main>
+</div>
+{% endblock %}
