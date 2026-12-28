@@ -120,8 +120,8 @@ ok "a photo was added, and another added and deleted"
 
 echo "== trial 3 and 4. backup as cron runs it, encryption and retention"
 echo old > "$HOME_T/project12-test.dump"
+touch -d '40 days ago' "$HOME_T/project12-test.dump"  # dated before the copy: re-dating it there can leave a second version
 rclone copy "$HOME_T/project12-test.dump" "$FAR"
-rclone touch --no-create --timestamp "$(date -u -d '40 days ago' +%FT%T)" "$FAR/project12-test.dump"
 [[ "$(rclone lsf "$FAR" --min-age 39d)" == project12-test.dump ]] || stop "the remote does not keep file dates, so retention can't work there"
 as_cron "$HERE/backup.sh" "$HOME_T/env" > "$HOME_T/backup.log" 2>&1 || { cat "$HOME_T/backup.log"; stop "the backup"; }
 grep -qx 'backup: done' "$HOME_T/backup.log" || stop "no 'backup: done'"

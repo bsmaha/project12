@@ -74,7 +74,7 @@ All of these are required. Do not turn on photos for anyone until each one has b
 1. The folder and the `ReadWritePaths` line are in place, and a test photo can be added and deleted.
 2. `df -h` shows room for the disk budget above, on the server and off-machine.
 3. A backup run by cron ends with `backup: done` and wrote both files. `gpg --list-packets` on the off-machine archive shows it is encrypted to your key.
-4. Off-machine retention: put a dummy file named `project12-test.dump` with a date 40 days back on the remote (`rclone touch --timestamp`), run the backup, and see that it is gone, including from any versions or trash.
+4. Off-machine retention: date a dummy file named `project12-test.dump` 40 days back (`touch -d '40 days ago'`), copy it to the remote with `rclone copy`, run the backup, and see that it is gone, including from any versions or trash.
 5. `deploy/restore_drill.sh` passes on a copy downloaded from the remote, on another machine or in isolation.
 6. Someone gets told when the backup job fails. `cron_run.sh` emails `P12_ADMIN_EMAIL` when the job named `backup` ends with an error; `deploy/cron_run.sh backup false` sends a test. No email comes when the job never starts (server or cron down) or the mail service is down too, so look at the age of the newest off-machine copy now and then.
 
