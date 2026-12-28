@@ -8,6 +8,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from measurements import services as measurements
 from supplements import services as supplements, units
 
 from .models import DayEntry, ModuleSetting
@@ -94,6 +95,8 @@ def add(user, module, **fields):
 def delete(user, pk):
     e = lock_entry(user, pk)
     day = e.date
+    if e.module == measurements.MODULE:
+        measurements.entry_deleted(e)
     if e.module == supplements.MODULE:
         supplements.entry_deleted(e)
     e.delete()
@@ -142,7 +145,8 @@ def row(e, profile, today):
     return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else units.short(dose.slot) if dose else "Any time",
             "title": e.title, "kind_label": e.kind_label, "done_label": module.done,
             "note": " · ".join(x for x in (dose.detail if dose else "", e.note) if x), "status": "completed" if status == "done" else status, "status_label": label,
-            "open": e.status == "planned", "can_finish": e.date <= today}
+            "open": e.status == "planned", "can_finish": e.date <= today,
+            "takes_values": e.module == measurements.MODULE and e.origin != ""}
 
 
 def links(user):
@@ -185,7 +189,7 @@ def planned_for_reminder(user, day):
 def stored(user):
     """[(code, label, count)] for every module with stored entries, on or off."""
     found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
-    found += [supplements.MODULE] * supplements.count(user)
+    found += [supplements.MODULE] * supplements.count(user) + [measurements.MODULE] * measurements.stored_count(user)
     return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
 
 
@@ -196,7 +200,7 @@ def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
-    own = supplements.delete_all(user) if code == supplements.MODULE else 0
+    own = supplements.delete_all(user) if code == supplements.MODULE else measurements.delete_all(user) if code == measurements.MODULE else 0
     return own + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 
@@ -209,4 +213,5 @@ def export_rows(user):
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual",
                          **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {})}
                         for e in DayEntry.objects.filter(user=user).select_related("dose")],
-            "supplements": supplements.export_rows(user)}
+            "supplements": supplements.export_rows(user),
+            "measurements": measurements.export_rows(user)}

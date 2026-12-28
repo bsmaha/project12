@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from accounts import emails
 from accounts.models import EmailDelivery, Profile
+from measurements.services import extend_due
 from training.models import ScheduledSession
 from wellness.models import ModuleSetting
 from wellness.services import planned_for_reminder
@@ -53,6 +54,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, dry_run=False, **opts):
         sent = 0
+        if not dry_run:
+            extend_due()  # keeps repeat measurement reminders written ahead
         settings_link = emails.absolute(reverse("settings_reminders"))
         workouts_on = Q(reminder_enabled=True, paused_at__isnull=True)
         entries_on = Exists(ModuleSetting.objects.filter(user=OuterRef("user"), enabled=True, reminders=True))

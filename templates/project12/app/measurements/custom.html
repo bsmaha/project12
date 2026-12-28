@@ -1,0 +1,17 @@
+{% extends "project12/base.html" %}
+{% block title %}Add something else · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'measurements:home' as u %}{% include "project12/includes/_back.html" with href=u label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Add something else</h1>
+    <p class="p12-lede">Name it and give its unit. You enter the value next.</p>
+    <form method="post" style="display:grid;gap:16px">{% csrf_token %}
+      {% include "./_field.html" with f=form.name label="Name" type="text" %}
+      {% include "./_field.html" with f=form.unit label="Unit, such as cm, seconds or points" type="text" %}
+      {% include "./_select.html" with f=form.screening label="List it with" %}
+      <button class="p12-btn p12-btn--primary">Next</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

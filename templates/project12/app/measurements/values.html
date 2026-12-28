@@ -1,0 +1,32 @@
+{% extends "project12/base.html" %}
+{% comment %}Enter the values of one moment, or correct one (reading). form: ValuesForm; entry: the reminder it answers.{% endcomment %}
+{% block title %}{{ title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{{ title }}</h1>
+    {% if form.rows|length > 1 %}<p class="p12-lede">Fill in what you have. Anything left empty is not recorded.</p>{% endif %}
+    {% if entry %}<p class="p12-lede">Saving also marks “{{ entry.title }}” as done.</p>{% endif %}
+    {% if kept %}<section class="p12-panel" aria-label="Already recorded" style="background:var(--p12-calm)"><strong>Already recorded for this reminder</strong><ul class="p12-values">{% for k in kept %}<li><div><span>{{ k.label }} <b class="p12-mono">{{ k.text }}</b></span><a class="p12-agenda__add" href="{% url 'measurements:edit' k.pk %}" aria-label="Correct {{ k.label }}">Correct</a></div></li>{% endfor %}</ul>
+      <form method="post" action="{% url 'wellness:record' entry.pk %}" style="display:grid">{% csrf_token %}<button class="p12-btn" name="status" value="done">Mark as done</button></form></section>{% endif %}
+    {% if form.rows %}{% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% elif form.errors %}<div class="p12-alert" role="alert"><span>Not saved. Check the marked fields.</span></div>{% endif %}
+    <form method="post" id="p12-values" novalidate style="display:grid;gap:16px">{% csrf_token %}
+      {% for r in form.rows %}<div class="p12-value{% if r.second %} p12-value--pair{% endif %}">
+        {% if r.second %}{% include "./_field.html" with f=r.value label="Systolic" type="number" %}{% include "./_field.html" with f=r.second label="Diastolic" type="number" %}
+        {% else %}{% include "./_field.html" with f=r.value label=r.series.label type="number" %}{% endif %}
+        {% if r.series.units|length > 1 %}<label class="p12-field"><span>Unit<span class="p12-sr"> for {{ r.series.label }}</span></span><select name="{{ r.unit.html_name }}">{% for v, l in r.unit.field.choices %}<option value="{{ v }}"{% if v == r.unit.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% for e in r.unit.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+        {% else %}<span class="p12-value__unit"><input type="hidden" name="{{ r.unit.html_name }}" value="{{ r.series.units.0 }}">{{ r.series.units.0 }}{% for e in r.unit.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</span>{% endif %}
+        {% if r.range %}<div class="p12-value__wide">{% if form.rows|length > 1 %}{% include "./_field.html" with f=r.range label="Range on the report (optional)" type="text" %}{% else %}{% include "./_field.html" with f=r.range label="Range on the report, as written (optional)" type="text" %}{% endif %}</div>{% endif %}
+      </div>{% endfor %}
+      {% if form.fasting %}{% include "./_select.html" with f=form.fasting label="Fasting" %}{% endif %}
+      {% include "./_field.html" with f=form.date label="Day" type="date" %}
+      {% include "./_field.html" with f=form.time label="Time (optional)" type="time" %}
+      {% include "./_field.html" with f=form.source label="Where from (optional), such as home scale or clinic" type="text" %}
+      {% include "./_field.html" with f=form.note label="Note (optional)" type="text" %}
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>{% endif %}
+    {% if reading %}<form method="post" action="{% url 'measurements:delete' reading.pk %}" style="display:grid">{% csrf_token %}<button class="p12-btn p12-btn--stop">Delete this value</button></form>{% endif %}
+  </main>
+</div>
+{% endblock %}
