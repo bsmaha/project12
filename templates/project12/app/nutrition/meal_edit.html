@@ -1,0 +1,34 @@
+{% extends "project12/base.html" %}
+{# form: MealForm; entry and meal when changing one; preferences: FoodPreferences or None. #}
+{% block title %}{% if entry %}Change meal{% else %}Add meal{% endif %} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{% if entry %}Change {{ entry.title }}{% else %}Add meal{% endif %}</h1>
+    {% if form.errors %}<div class="p12-alert" role="alert"><span>Not saved yet. Check the fields marked below.</span></div>{% endif %}
+    {% if preferences.avoid or preferences.likes %}<p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-calm)">{% if preferences.avoid %}You avoid: {{ preferences.avoid }}.{% endif %} {% if preferences.likes %}You like: {{ preferences.likes }}.{% endif %}</p>{% endif %}
+    <form method="post" style="display:grid;gap:16px">{% csrf_token %}{{ form.form_key }}
+      {% if entry %}<input type="hidden" name="status" value="{{ entry.status }}">{% endif %}
+      <fieldset class="p12-chips"><legend>Meal</legend>{% for v, l in form.label.field.choices %}<label class="p12-chip"><input type="radio" name="label" value="{{ v }}"{% if v == form.label.value %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+      {% for e in form.label.errors %}<span style="color:var(--p12-stop);font-weight:700">{{ e }}</span>{% endfor %}
+      {% include "project12/app/nutrition/_field.html" with f=form.own_label %}
+      {% if form.recipe.errors or form.recipe.field.queryset.exists %}{% include "project12/app/nutrition/_field.html" with f=form.recipe %}{% endif %}
+      {% include "project12/app/nutrition/_field.html" with f=form.title %}
+      {% include "project12/app/nutrition/_field.html" with f=form.date %}
+      {% include "project12/app/nutrition/_field.html" with f=form.time %}
+      {% include "project12/app/nutrition/_field.html" with f=form.every %}
+      <details class="p12-more"{% if form.amount.value or form.unit.value or form.cook_for.value is not None and form.cook_for.value != "" or form.adaptation.value or form.note.value or form.amount.errors or form.cook_for.errors %} open{% endif %}><summary>Portion, servings and notes</summary><div style="display:grid;gap:16px">
+        {% include "project12/app/nutrition/_field.html" with f=form.amount %}
+        {% include "project12/app/nutrition/_field.html" with f=form.unit %}<datalist id="p12-units">{% for u in form.units %}<option value="{{ u }}">{% endfor %}</datalist>
+        {% include "project12/app/nutrition/_field.html" with f=form.cook_for %}
+        {% include "project12/app/nutrition/_field.html" with f=form.adaptation %}
+        {% include "project12/app/nutrition/_field.html" with f=form.note %}</div></details>
+      {% if meal.repeat and can_change_later %}<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Change</legend>
+        <label class="p12-option"><input type="radio" name="scope" value="day"{% if not later %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Only this day</span><span class="p12-option__note">The repeat stays as it is.</span></span></label>
+        <label class="p12-option"><input type="radio" name="scope" value="later"{% if later %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">This and later days</span><span class="p12-option__note">Also changes how it repeats. Earlier days, and later ones you recorded or changed on their own, stay.</span></span></label></fieldset>{% endif %}
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

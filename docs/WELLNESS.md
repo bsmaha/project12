@@ -49,3 +49,7 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 2. Generate `DayEntry` rows with an `origin` key. Change only future `planned` rows when a schedule changes; recorded rows are history. Edit, undo and deletion of a generated entry go through the module that owns it, so a logged amount is never lost or counted twice.
 3. Today, Plan, reminders, export and deletion of the entries then work without more code. Add the module's own models to `stored`, `delete_entries` and `export_rows` in `wellness/services.py`.
 4. In `wellness/modules.py`, `done` and `missed` set the module's words, and `home` and `home_label` link its own page from Today and Profile.
+
+`services.edit_url` and `services.delete` are where a module takes over its own entries.
+
+Built so far: [measurements](MEASUREMENTS.md) and [nutrition](NUTRITION.md).

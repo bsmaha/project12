@@ -107,8 +107,8 @@ def edit(request, pk):
     profile = request.user.profile
     with transaction.atomic():
         e = services.lock_entry(request.user, pk)
-        if hasattr(e, "dose"):
-            return redirect("supplements:log", e.pk)
+        if services.edit_url(e):
+            return redirect(services.edit_url(e))
         if request.method == "POST":
             if request.POST.get("status") != e.status:  # recorded or undone somewhere else since this form was opened
                 messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")

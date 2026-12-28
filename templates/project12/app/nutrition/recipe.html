@@ -1,0 +1,16 @@
+{% extends "project12/base.html" %}
+{% block title %}{{ recipe.title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <header class="p12-topbar">{% url 'nutrition:recipes' as u %}{% include "project12/includes/_back.html" with href=u label="Recipes" %}</header>
+  <main class="p12-screen__body">
+    <div><h1 class="p12-h1" style="overflow-wrap:anywhere">{{ recipe.title }}</h1><p class="p12-lede">Makes {{ recipe.servings }} serving{{ recipe.servings|pluralize }}{% if recipe.minutes %} · {{ recipe.minutes }} min{% endif %}</p></div>
+    {% if avoided %}<p class="p12-alert" style="margin:0">Mentions {{ avoided }}, which you avoid. This only compares words, so always check the label.</p>{% endif %}
+    {% if lines %}<section><h2 style="margin:0 0 6px;font-size:1.1875rem">Ingredients</h2><ul style="margin:0;padding-left:1.2em;overflow-wrap:anywhere">{% for l in lines %}{% if l.strip %}<li>{{ l }}</li>{% endif %}{% endfor %}</ul></section>{% endif %}
+    {% if recipe.instructions %}<section class="p12-prose"><h2 style="margin:0;font-size:1.1875rem">How to make it</h2>{{ recipe.instructions|linebreaks }}</section>{% endif %}
+    <a class="p12-btn p12-btn--primary" href="{% url 'nutrition:add' %}?recipe={{ recipe.pk }}">Plan this</a>
+    <a class="p12-btn" href="{% url 'nutrition:recipe_edit' recipe.pk %}">Edit</a>
+    <details class="p12-more"><summary>Delete</summary><form method="post" action="{% url 'nutrition:recipe_delete' recipe.pk %}" style="display:grid;gap:8px">{% csrf_token %}<p style="margin:0;color:var(--p12-muted)">Meals that use it keep a copy.</p><button class="p12-btn p12-btn--stop">Delete this recipe</button></form></details>
+  </main>
+</div>
+{% endblock %}

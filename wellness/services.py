@@ -3,11 +3,14 @@
 Everything a member sees or gets emailed about goes through `day_modules`, so a module that is off disappears from
 every page and reminder at once while its entries stay stored. Nothing here reads or writes workouts."""
 import datetime as dt
+from collections import Counter
 
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from measurements import services as measurements
+from nutrition import hooks as nutrition
 from supplements import services as supplements, units
 
 from .models import DayEntry, ModuleSetting
@@ -87,6 +90,13 @@ def lock_entry(user, pk):
     return DayEntry.objects.select_for_update().get(pk=pk, user=user)
 
 
+def edit_url(e):
+    """Where the module that owns an entry edits it, or "" when the short form does."""
+    if hasattr(e, "dose"):
+        return reverse("supplements:log", args=[e.pk])
+    return nutrition.edit_url(e) if e.module == "nutrition" else ""
+
+
 @transaction.atomic
 def add(user, module, **fields):
     require_on(user, module)
@@ -97,6 +107,11 @@ def add(user, module, **fields):
 def delete(user, pk):
     e = lock_entry(user, pk)
     day = e.date
+    if e.module == "nutrition":
+        nutrition.delete(user, pk)
+        return day
+    if e.module == measurements.MODULE:
+        measurements.entry_deleted(e)
     if e.module == supplements.MODULE:
         supplements.entry_deleted(e)
     e.delete()
@@ -119,6 +134,8 @@ def record(user, pk, status):
     e.status = status
     e.done_at = timezone.now() if status == "done" else None
     e.save(update_fields=["status", "done_at", "updated_at"])
+    if status == "planned" and e.module == "nutrition":
+        nutrition.undone(e)
     if e.module == supplements.MODULE:
         supplements.recorded(e)
     return e
@@ -145,7 +162,9 @@ def row(e, profile, today):
     return {"pk": e.pk, "time": f"{e.time:%H:%M}" if e.time else units.short(dose.slot) if dose else "Any time",
             "title": e.title, "kind_label": e.kind_label, "done_label": module.done,
             "note": " · ".join(x for x in (dose.detail if dose else "", e.note) if x), "status": "completed" if status == "done" else status, "status_label": label,
-            "open": e.status == "planned", "can_finish": e.date <= today}
+            "open": e.status == "planned", "can_finish": e.date <= today,
+            "takes_values": e.module == measurements.MODULE and e.origin != "",
+            "url": reverse("wellness:edit", args=[e.pk])}
 
 
 def links(user):
@@ -155,17 +174,27 @@ def links(user):
 
 def agenda(user, day):
     """The day's entries for Today and the day page, or None when no module that has entries is on."""
-    if not day_modules(user):
+    on = day_modules(user)
+    if not on:
         return None
+    if "nutrition" in on:
+        nutrition.prepare(user, day)
     profile = user.profile
     today = profile.today()
-    return {"date": day, "rows": [row(e, profile, today) for e in entries(user, day, day)], "links": links(user)}
+    found = list(entries(user, day, day))
+    rows = [row(e, profile, today) for e in found]
+    if "nutrition" in on:
+        nutrition.describe(user, found, rows)
+    return {"date": day, "rows": rows, "links": links(user)}
 
 
 def calendar_notes(user, start, end):
     """{date: "3 more · 1 done"} for the Plan calendar, or None when no module that has entries is on."""
-    if not day_modules(user):
+    on = day_modules(user)
+    if not on:
         return None
+    if "nutrition" in on:
+        nutrition.prepare(user, end)
     counts = {}
     for day, status in entries(user, start, end).values_list("date", "status"):
         c = counts.setdefault(day, [0, 0])
@@ -178,6 +207,8 @@ def calendar_notes(user, start, end):
 def planned_for_reminder(user, day):
     """How many still-open entries the daily email may count: only modules that are on with reminders on."""
     modules = reminder_modules(user)
+    if "nutrition" in modules:
+        nutrition.prepare(user, day)
     if supplements.MODULE in modules:
         supplements.extend(user)
     return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=modules).count()
@@ -186,12 +217,14 @@ def planned_for_reminder(user, day):
 # ---- the member's own data: works for modules that are off too ------------------------------------------------------
 
 def stored(user):
-    """[(code, label, count)] for every module with stored entries, on or off."""
-    found = list(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    """[(code, label, count)] for every module with stored entries or other data of its own, on or off."""
     from training import loads
-    found += ["strength"] * loads.count(user.profile.strength_gear)  # its own data is the list of weights
-    found += [supplements.MODULE] * supplements.count(user)
-    return [(m.code, m.label, found.count(m.code)) for m in MODULES if m.code in found]
+    found = Counter(DayEntry.objects.filter(user=user).values_list("module", flat=True))
+    found["nutrition"] += nutrition.stored(user)
+    found[supplements.MODULE] += supplements.count(user)
+    found[measurements.MODULE] += measurements.stored_count(user)
+    found["strength"] += loads.count(user.profile.strength_gear)  # its own data is the list of weights
+    return [(m.code, m.label, found[m.code]) for m in MODULES if found[m.code]]
 
 
 @transaction.atomic
@@ -204,8 +237,9 @@ def delete_entries(user, code):
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)
-    own = supplements.delete_all(user) if code == supplements.MODULE else 0
-    return own + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
+    own = {supplements.MODULE: supplements.delete_all, measurements.MODULE: measurements.delete_all, "nutrition": nutrition.delete_all}
+    n = own[code](user) if code in own else 0
+    return n + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 
 def export_rows(user):
@@ -217,4 +251,5 @@ def export_rows(user):
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual",
                          **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {})}
                         for e in DayEntry.objects.filter(user=user).select_related("dose")],
-            "supplements": supplements.export_rows(user)}
+            "nutrition": nutrition.export(user), "supplements": supplements.export_rows(user),
+            "measurements": measurements.export_rows(user)}

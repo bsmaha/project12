@@ -668,6 +668,7 @@ def plan(request):
                     "paused": bool(profile.paused_at)},
            "suggestions": sugg, "stage": status, "why": engine.rationale(version.template) if version else []}
     ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
+    ctx["module_links"] = wellness.links(user)
     return render(request, "project12/app/plan.html", ctx)
 
 
@@ -775,6 +776,7 @@ def progress(request):
         ctx["best_sets"] = best[:6]
     ctx["journey"] = _journey(request.user)
     ctx["ai_links"] = coach_hooks.progress_links(request.user)
+    ctx["measurements_on"] = "measurements" in wellness.enabled(user)
     return render(request, "project12/app/progress.html", ctx)
 
 

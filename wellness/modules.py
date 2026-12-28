@@ -15,12 +15,13 @@ class Module:
 
 
 MODULES = [
-    Module("nutrition", "Nutrition and meal planning", "Plan meals on a day and mark them eaten or skipped.", "Meal"),
+    Module("nutrition", "Nutrition and meal planning", "Plan meals and repeats, keep recipes and make a shopping list. No calorie targets.", "Meal",
+           home="nutrition:week", home_label="Meals, recipes and shopping list"),
     Module("supplements", "Supplement tracking", "Plan what you already take and mark it taken or skipped. It never suggests a dose.",
            "Supplement", done="Taken", missed="Not logged",
            home="supplements:home", home_label="Your supplements"),
-    Module("measurements", "Body measurements and health screenings", "Plan when to measure or book a check. Recording values comes later.",
-           "Measurement"),
+    Module("measurements", "Body measurements and health screenings", "Record measurements and results you were given, and see how they change. No targets, scores or advice.",
+           "Measurement", home="measurements:home", home_label="Your measurements"),
     Module("photos", "Progress photographs", "Plan a photo check-in. Adding photos comes later.", "Photo check-in"),
     Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
 ]
