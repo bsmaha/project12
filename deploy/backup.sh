@@ -13,6 +13,7 @@
 # That includes the copies update.sh makes before each update (predeploy-*.dump), which go after 28 days.
 set -euo pipefail
 umask 077
+PATH="$PATH:/usr/local/bin"  # where rclone's own installer puts it; cron and sudo leave this folder out
 P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
 ENV_FILE="${1:-${P12_ENV_FILE:-$P12_HOME/project12.env}}"
 while IFS= read -r line; do

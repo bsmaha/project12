@@ -9,6 +9,7 @@
 # Needs P12_VENV: a virtualenv with this checkout's requirements.txt. Prints no secrets.
 set -euo pipefail
 umask 077
+PATH="$PATH:/usr/local/bin"  # where rclone's own installer puts it; cron and sudo leave this folder out
 MODE="${1:-}"; LIVE_ENV="${2:-}"
 [[ "$MODE" =~ ^(look|trial)$ && -r "$LIVE_ENV" ]] || { sed -n '2,10p' "$0" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"

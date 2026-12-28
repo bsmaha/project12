@@ -322,6 +322,13 @@ def test_copies_made_before_updates_go_after_28_days_but_not_during_a_rollback(s
     assert not old.exists() and recent.exists()
 
 
+def test_programs_in_usr_local_bin_are_found_with_the_path_cron_gives():
+    for script in ("backup.sh", "server_check.sh"):
+        line = next(x for x in (DEPLOY / script).read_text().splitlines() if x.startswith("PATH="))
+        out = subprocess.run(["bash", "-c", f"{line}\necho $PATH"], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, check=True)
+        assert out.stdout.strip() == "/usr/bin:/bin:/usr/local/bin"
+
+
 def test_an_off_machine_copy_that_can_not_be_deleted_is_a_failure(server, member):
     aged(server.remote, 31)
     real = shutil.which("rclone", path=server.env["PATH"])

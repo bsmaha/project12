@@ -80,7 +80,7 @@ All of these are required. Do not turn on photos for anyone until each one has b
 
 **Seeing them before the release.** `deploy/server_check.sh` does this without touching the live app, database, photos or backups:
 
-1. As the service account, clone the reviewed revision into a new folder that is not the live one, make a virtualenv there and install `requirements.txt`. Set `P12_VENV` to it.
+1. As the service account, clone the reviewed revision into a new folder that is not the live one (nor in `/tmp`, where many servers refuse to start programs), make a virtualenv there and install `requirements.txt`. Set `P12_VENV` to it.
 2. `deploy/server_check.sh look <live env file>` only reads, and lists what is missing. Fix that on the live installation: folder, systemd line, env values, crontab. The backup key's public half must be imported **and marked as trusted** (`gpg --edit-key <key>`, then `trust`), otherwise encryption fails.
 3. Have an administrator create an empty database: `sudo -u postgres createdb -O <P12_DB_USER> <P12_DB_NAME>_trial`. Then `deploy/server_check.sh trial <live env file>` adds and deletes a drawn picture there, runs the backup with cron's bare environment, checks encryption and retention in a new folder on the remote, and sends the alert.
 4. Copy the trial's `from-remote` folder to the machine with the private key and run `deploy/restore_drill.sh` on it (check 5).
