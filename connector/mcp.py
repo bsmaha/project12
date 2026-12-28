@@ -167,7 +167,7 @@ def endpoint(request):
     if token is None:
         return _unauthorised("invalid_token" if request.META.get("HTTP_AUTHORIZATION") else "")
     caller = tools.Caller(user=token.user, scopes=frozenset((token.scope or "").split()) & frozenset(tools.SCOPES),
-                          application=token.application)
+                          application=token.application, token=token.pk)
     if len(request.body or b"") > MAX_BODY:
         return _error(None, INVALID_REQUEST, "Request too large.", status=413)
     try:

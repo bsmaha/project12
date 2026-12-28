@@ -38,6 +38,7 @@ FEATURE_CHECKS = {
                   "No calorie targets, fasting or skipped meals"],
     "supplements": ["Only the times of day change, as many as now. Products and amounts stay as you entered them",
                     "What you recorded stays. The new times start today, or tomorrow if something is already recorded today",
+                    "Project12 looks for common words about timing in your directions, but can't understand them all. Check that the new times follow them",
                     "Project12 doesn't check supplements. Follow the label, or ask a pharmacist or doctor"],
 }
 
@@ -162,7 +163,7 @@ def _feature_context(p):
     return {"pk": p.pk, "title": proposal_title(p), "source": p.source, "source_label": SOURCE_LABELS.get(p.source, "AI"),
             "created_at": p.created_at, "rationale": p.rationale, "status": STATUS.get(p.status, "stale"), "refused": _refused(p),
             "checks": FEATURE_CHECKS[p.module], "feature": {"label": module.label, "url": reverse(module.home), "home_label": module.home_label},
-            "changes": [{"what": o["what"], "before": o["before"], "after": o["after"]} for o in p.operations]}
+            "changes": [{"what": o["what"], "before": o["before"], "after": o["after"], "directions": o.get("directions")} for o in p.operations]}
 
 
 def proposal_context(p):

@@ -72,7 +72,9 @@ What revokes access, at once:
 | `get_nutrition_summary`, `get_supplement_summary`, `get_measurement_summary`, `get_screening_summary` | the matching `:read` scope + sharing on | The same summaries the coach gets ([AI-COACH.md](AI-COACH.md#optional-features-27)), without notes or photos. `not_shared` while the feature or its switch is off. |
 | `draft_meals`, `draft_supplement_times` | the matching `:draft` scope + sharing on | Up to 7 meals to add, or new times for supplements the member already tracks. The same key and review rules as a plan draft. **Never applies anything.** |
 
-Every tool returns bounded JSON in `structuredContent`, with the same JSON as text. Errors come back as
+Every tool returns bounded JSON in `structuredContent`, with the same JSON as text. Each call runs while
+the member's switches and the app's access are locked, so nothing is read or drafted after either was taken back. An
+`idempotency_key` belongs to one app and one kind of draft: anywhere else it is a new key and reveals nothing. Errors come back as
 `isError: true` with a code:
 - `invalid_arguments`, `account_not_ready`, `not_shared`, `rate_limited`, `draft_refused`, `unavailable`;
 - `insufficient_scope` is HTTP 403 with a `WWW-Authenticate` step-up challenge.

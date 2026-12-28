@@ -160,7 +160,7 @@ def _while_locked(change, write):
         change()
         t.start()
         t.join(0.5)
-        assert t.is_alive()  # waiting for this transaction, not deciding on old data
+        assert t.is_alive(), out  # waiting for this transaction, not deciding on old data
     t.join(10)
     return out[0]
 

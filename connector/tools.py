@@ -51,6 +51,7 @@ class Caller:
     user: object
     scopes: frozenset
     application: object = None
+    token: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,6 +116,8 @@ def visible(caller):
 
 def call(caller, name, args):
     """Run one tool for the token's member. Raises ToolError; every outcome is recorded."""
+    from coach import hooks
+
     from .models import ConnectorCall
     t = TOOLS.get(name)
     code = ""
@@ -133,7 +136,11 @@ def call(caller, name, args):
             raise ToolError("rate_limited", "Too many requests. Try again in a little while.")
         from training.planner import withdraw_full_body
         withdraw_full_body(user)
-        return {"contract": CONTRACT, **t.fn(caller, **_validate(t, args))}
+        args = _validate(t, args)
+        with hooks.sharing(user):  # disconnecting, or turning a switch off, is seen here or waits
+            if not _connected(caller):
+                raise ToolError("not_shared", "This app was disconnected in Project12.")
+            return {"contract": CONTRACT, **t.fn(caller, **args)}
     except ToolError as e:
         code = e.code
         raise
@@ -141,6 +148,15 @@ def call(caller, name, args):
         if t is not None:
             ConnectorCall.objects.create(user=caller.user, application=caller.application, tool=t.name, ok=not code,
                                          error=code)
+
+
+def _connected(caller):
+    from oauth2_provider.models import get_access_token_model
+    return caller.token is None or get_access_token_model().objects.filter(pk=caller.token, user=caller.user).exists()
+
+
+def _app(caller):
+    return str(caller.application.pk) if caller.application else ""
 
 
 def _profile(user):
@@ -164,7 +180,7 @@ def not_offered(user):
 
 
 def _need_shared(caller, scope):
-    """The member's own switch, besides the token's permission: turning it, or the feature, off stops sharing at once."""
+    """The member's own switch, besides the token's permission. `call` holds hooks.sharing, so what is read next is still shared."""
     from coach import hooks
     if scope not in hooks.feature_scopes(caller.user):
         raise ToolError("not_shared", f"{ai.BY_SCOPE[scope].label} is off under What AI can see in Project12.")
@@ -263,7 +279,7 @@ def draft_plan_adjustment(caller, plan_version, rationale, operations, idempoten
     from coach import proposals
     payload = {"plan_version": plan_version, "rationale": rationale, "operations": operations}
     try:
-        p = proposals.create(caller.user, "mcp", idempotency_key, payload)
+        p = proposals.create(caller.user, "mcp", idempotency_key, payload, _app(caller))
     except proposals.Invalid as e:
         raise ToolError("draft_refused", str(e)) from e
     return {"draft_id": p.pk, "status": p.status, "review_url": _abs(reverse("coach:proposal", args=[p.pk])),
@@ -294,7 +310,7 @@ def _feature_draft(caller, module, rationale, operations, idempotency_key):
     from coach import proposals
     _need_shared(caller, f"{module}:draft")
     try:
-        p = proposals.create_feature(caller.user, "mcp", idempotency_key, module, {"rationale": rationale, "operations": operations})
+        p = proposals.create_feature(caller.user, "mcp", idempotency_key, module, {"rationale": rationale, "operations": operations}, _app(caller))
     except proposals.Invalid as e:
         raise ToolError("draft_refused", str(e)) from e
     return {"draft_id": p.pk, "status": p.status, "review_url": _abs(reverse("coach:proposal", args=[p.pk])),
@@ -324,7 +340,9 @@ def revoke_app(user, application):
     """Revoke every token this member granted this app, and make its open drafts stale. Returns the token count."""
     from django.db import transaction
     from oauth2_provider.models import get_access_token_model, get_grant_model, get_refresh_token_model
+    from coach import hooks
     with transaction.atomic():
+        hooks.lock_settings(user)  # a call in progress finishes first; the next one finds no token
         n = 0
         for model in (get_refresh_token_model(), get_access_token_model()):
             rows = model.objects.select_for_update().filter(user=user, application=application)

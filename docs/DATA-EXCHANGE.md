@@ -12,12 +12,14 @@ Code: `wellness/exchange.py`. Nutrition, supplements, measurements and photo che
 
 **Files that can be imported.** An export with these parts in it, or a `project12.wellness.v1` file, up to 2 MB. Your data → Schema and example for optional features (`/app/data/optional/schema/`) has the format, limits and a made-up example. Plan revisions (`project12.plan_revision.v1`) work as before, and are still the only thing the API imports.
 
-**Steps.** The upload is checked and stored, and the preview lists every change with a tick box per feature. Nothing is written before Import. Import checks the file again; if the result is no longer what the preview showed, it writes nothing and says so. All of it is written or none of it.
+**Steps.** The upload is checked and stored, and the preview lists every change and every value it would store, with a tick box per feature. The preview only reads, also for coming days that a repeat hasn't written yet. Import checks the file again. If the rows to write, or the member's own rows they build on, are no longer exactly the same, it writes nothing and says so, even when the preview would look the same. All of it is written or none of it.
 
 **Rules**
 - An import adds. What is already there is recognised and left alone, so the same file twice changes nothing.
 - What the member recorded always wins, and is never changed or removed.
 - Two things can change what is planned, both only from a `project12.wellness.v1` file: `replace_planned_meals` takes still-planned meals in a date range off the plan, and a supplement that is already there can get new times, as many a day as before.
+- A supplement is matched by name, form and strength. Listed twice in a file, it is refused. If the member tracks it twice, or in another strength, nothing about it is added or changed, and what a file says was taken is kept without a link to a product.
+- A planned dose or meal that a schedule already plans is left out, and so is a planned entry listed twice. The limit of 50 counts every supplement.
 - A feature that is off is skipped. A file never turns one on.
 - Equipment, goals and weights go to the existing settings review, where the member sees what it does to the plan and approves it there. Started and past sessions never change.
 - Food preferences are used only when the member has none. The shopping list isn't imported.

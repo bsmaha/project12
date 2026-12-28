@@ -12,7 +12,7 @@ Context:
              status: "open"|"approved"|"rejected"|"stale",
              current_version (stale only)}
 For a draft of an optional feature (#27) there is no plan version, week or rows, but:
-  proposal: {feature: {label, url, home_label}, changes: [{what, before, after}]}
+  proposal: {feature: {label, url, home_label}, changes: [{what, before, after, directions}]}
 Forms: POST coach:decide with decision=approve|reject (+ idempotency key = proposal pk).
 {% endcomment %}
 {% block title %}Suggested change · Project12{% endblock %}
@@ -32,7 +32,7 @@ Forms: POST coach:decide with decision=approve|reject (+ idempotency key = propo
 </section>
 
 {% if proposal.feature %}<section class="p12-panel" aria-labelledby="p12-ba"><h2 id="p12-ba">What would change</h2>
-  <ul class="p12-kv">{% for c in proposal.changes %}<li style="flex-direction:column;gap:2px"><strong>{{ c.what }}</strong>{% if c.before %}<span>Now: {{ c.before }}</span><span>After: {{ c.after }}</span>{% elif c.after %}<span>{{ c.after }}</span>{% endif %}</li>{% endfor %}</ul>
+  <ul class="p12-kv">{% for c in proposal.changes %}<li style="flex-direction:column;gap:2px"><strong>{{ c.what }}</strong>{% if c.before %}<span>Now: {{ c.before }}</span><span>After: {{ c.after }}</span>{% elif c.after %}<span>{{ c.after }}</span>{% endif %}{% if c.directions %}<span>Your directions: {{ c.directions }}</span>{% endif %}</li>{% endfor %}</ul>
 </section>{% else %}<section class="p12-panel" aria-labelledby="p12-ba"><h2 id="p12-ba">{{ proposal.week_label }}</h2>
   {% for row in proposal.rows %}
   <p class="p12-legend" style="margin:0">{{ row.label }}</p>

@@ -245,7 +245,8 @@ def test_an_existing_supplement_only_changes_its_times(full, today, client_for):
     recorded = list(Dose.objects.exclude(entry__status="planned").values())
     location = upload(c, revision(wellness={"supplements": [{**row, "times": ["breakfast", "dinner"]}]}))["Location"]
     [s] = c.get(location).context["result"].sections
-    assert s.rows == [{"kind": "changed", "what": "Sample D", "before": "08:00, With dinner", "after": "With breakfast, With dinner"}]
+    assert s.rows == [{"kind": "changed", "what": "Sample D", "before": "08:00, With dinner", "after": "With breakfast, With dinner",
+                       "more": [("Strength", "25 mcg per capsule"), ("Amount", "2 capsules"), ("Directions", "With food"), ("Notes", "Blue box")]}]
     apply(c, location)
     x = Supplement.objects.get()
     assert x.slots == ["breakfast", "dinner"] and x.quantity == 2 and x.notes == "Blue box" and x.stock == 60
@@ -437,3 +438,175 @@ def test_plan_revision_routes_never_take_these_files(full, client_for):
     assert c.post(reverse("data:import_apply", args=[token])).status_code == 404
     assert c.get(reverse("api:import", args=[token])).status_code == 404
     assert c.post(reverse("api:import_apply", args=[token])).status_code == 404
+
+
+# ---- the preview reads only, hides nothing, and is what gets written (MA's review of PR 43) -------------------------------------------------
+
+def everything():
+    from django.apps import apps
+    return {m._meta.label: list(m.objects.order_by("pk").values()) for m in apps.get_models() if m._meta.app_label not in ("sessions", "contenttypes", "auth")}
+
+
+def test_a_preview_writes_nothing_and_shows_repeats_that_are_not_written_yet(full, today, client_for):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    MealRepeat.objects.update(written_to=today)  # as if nobody opened the app for weeks
+    DayEntry.objects.filter(title="Lentil soup", date__gt=today).delete()
+    c, days = client_for(full), {"from": (today + DAY).isoformat(), "to": (today + 21 * DAY).isoformat()}
+    doc = revision(replace_planned_meals=days, wellness={"entries": [entry("Lentil soup", date=(today + 14 * DAY).isoformat(), time="18:30")]})
+    before = everything()
+    location = upload(c, doc)["Location"]
+    with CaptureQueriesContext(connection) as q:
+        page = c.get(location)
+    assert not [x["sql"] for x in q if x["sql"].startswith(("INSERT", "UPDATE", "DELETE"))]
+    after = everything()
+    after.pop("training.ImportAudit"), before.pop("training.ImportAudit")
+    assert after == before
+    rows = page.context["result"].sections[0].rows
+    assert [(r["kind"], r["what"]) for r in rows] == [
+        ("removed", f"{exchange._day(today + DAY)}: Apple"), *(("removed", f"{exchange._day(today + n * DAY)}, 18:30: Lentil soup") for n in (7, 21))]
+    nutrition.ensure(full, today + 21 * DAY)  # opening another page writes those days: still the same plan
+    r = c.post(location + "apply/", {"sections": ["nutrition"], "digest": page.context["result"].digest})
+    assert ImportAudit.objects.get().status == "applied", r.content
+    left = DayEntry.objects.filter(module="nutrition", date__gt=today, date__lte=today + 35 * DAY).order_by("date")
+    assert [(e.title, (e.date - today).days) for e in left] == [("Lentil soup", 14), ("Lentil soup", 28), ("Lentil soup", 35)]
+    nutrition.ensure(full, today + 60 * DAY)
+    assert DayEntry.objects.filter(title="Lentil soup", date__range=(today + DAY, today + 21 * DAY)).count() == 1  # and they stay gone
+
+
+def test_every_value_in_a_file_is_on_the_preview(full, client_for):
+    other = member("other@example.com")
+    data = exported(full)
+    page = client_for(other).get(upload(client_for(other), data)["Location"]).content.decode()
+    from html import unescape
+    page = unescape(page)
+    seen = []
+
+    def walk(value, key=""):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, key)
+        elif isinstance(value, str) and key in ("title", "note", "notes", "instructions", "ingredients", "label", "adaptation", "unit", "source", "reported_range", "name",
+                                                "avoid", "likes", "instead") and value not in ("manual", ""):
+            seen.append((key, value))
+    w = data["wellness"]
+    walk([w["entries"], w["nutrition"]["recipes"], w["nutrition"]["repeats"], w["nutrition"]["food_preferences"], w["supplements"], w["measurements"]["readings"]])
+    assert len(seen) > 40 and {x[1] for x in seen if x[1] not in page} == {"Forgotten"}  # a day that passed, which is not imported
+    for shown in ("25 mcg per capsule", "2 capsules", "With food", "Blue box", "Left in stock: 60", "Simmer.", "300 g red lentils", "Your portion: 1.5", "Mild", "Ate instead: Toast"):
+        assert shown in page, shown
+
+
+def test_rows_past_the_first_ones_are_on_the_page_too(full, today, client_for):
+    c = client_for(full)
+    doc = one(entries=[entry(f"Meal number {i}", date=(today + i % 300 * DAY).isoformat()) for i in range(exchange.SHOWN_ROWS + 9)])
+    page = c.get(upload(c, doc)["Location"]).content.decode()
+    assert "Show the other 9" in page and all(f"Meal number {i}<" in page for i in range(exchange.SHOWN_ROWS + 9))
+
+
+@pytest.mark.parametrize("case", ["same words, another meal", "directions", "a day later"])
+def test_a_late_change_that_looks_the_same_is_still_refused(full, today, client_for, case):
+    c, row = client_for(full), exported(full)["wellness"]["supplements"][0]
+    doc = revision(replace_planned_meals={"from": today.isoformat(), "to": (today + DAY).isoformat()},
+                   wellness={"supplements": [{**row, "times": ["breakfast", "dinner"]}]})
+    location = upload(c, doc)["Location"]
+    result = c.get(location).context["result"]
+    now = timezone.now()
+    if case == "same words, another meal":
+        DayEntry.objects.get(title="Apple").delete()
+        services.add(full, "nutrition", title="Apple", date=today + DAY)
+        assert exchange.check(full, ImportAudit.objects.get().payload).sections[0].rows == result.sections[0].rows
+    elif case == "directions":
+        s = Supplement.objects.get()
+        supplements.change(full, s.pk, {**{f: getattr(s, f) for f in supplements.SCHEDULE_FIELDS}, "notes": "Red box", "stock": supplements.KEEP})
+    else:
+        now += DAY
+    before = state(full)
+    with mock.patch("django.utils.timezone.now", return_value=now):
+        r = c.post(location + "apply/", {"sections": ["nutrition", "supplements"], "digest": result.digest}, follow=True)
+    assert "Something changed since this preview" in r.content.decode() and state(full) == before and ImportAudit.objects.get().status == "previewed"
+
+
+# ---- one supplement is one schedule ------------------------------------------------------------------------------------------------------------------
+
+def product(**kw):
+    return {**PRODUCT, "strength": "25", "strength_unit": "mcg", **kw}
+
+
+def test_a_product_listed_twice_is_refused(today, client_for):
+    u = member()
+    c = client_for(u)
+    for rows in ([product(), product()], [product(), product(name="sample ", times=["dinner"])], [product(), product(name="SAMPLE", quantity=2)]):
+        r = upload(c, one(supplements=[{**r, "start_date": today.isoformat()} for r in rows]))
+        assert r.status_code == 400 and "more than once with this strength" in r.content.decode()
+    assert not Supplement.objects.exists() and not ImportAudit.objects.exists()
+
+
+def test_two_strengths_are_two_products_and_a_repeat_import_adds_no_dose(today, client_for):
+    u = member()
+    c = client_for(u)
+    start = today.isoformat()
+    doc = one(supplements=[product(id="a", start_date=start), product(id="b", strength="50", start_date=start)],
+              entries=[entry("Sample", "supplements", date=(today + n * DAY).isoformat(), time="08:00") for n in (0, 1, 1, 300)])  # its own schedule plans these
+    location = upload(c, doc)["Location"]
+    assert "a schedule already plans the same" in c.get(location).content.decode()
+    apply(c, location)
+    assert sorted(Supplement.objects.values_list("strength", flat=True)) == [25, 50]
+    before = state(u)
+    per_day = DayEntry.objects.filter(date=today + DAY).count()
+    assert per_day == 2 and not DayEntry.objects.filter(date__gt=today + 100 * DAY).exists()
+    for again in (doc, exported(u)):
+        location = upload(c, again)["Location"]
+        assert not c.get(location).context["can_apply"]
+        apply(c, location)
+    assert state(u) == before
+
+
+def test_another_strength_is_never_merged(full, today, client_for):
+    c = client_for(full)
+    row = {**exported(full)["wellness"]["supplements"][0], "strength": "50"}
+    taken = entry("Sample D", "supplements", date=(today - 20 * DAY).isoformat(), time="08:00", status="done", done_at=f"{today - 20 * DAY}T08:00:00+00:00",
+                  supplement={"product": row["id"], "timing": "08:00", "form": "capsule", "strength": "50", "strength_unit": "mcg", "planned_quantity": "1", "taken_quantity": "1"})
+    location = upload(c, one(supplements=[row], entries=[taken]))["Location"]
+    assert "in another strength" in c.get(location).content.decode()
+    apply(c, location)
+    dose = Dose.objects.get(entry__date=today - 20 * DAY)
+    assert Supplement.objects.count() == 1 and dose.supplement is None and dose.strength == 50
+
+
+def test_one_that_is_tracked_twice_is_left_alone_and_still_round_trips(full, today, client_for):
+    first = Supplement.objects.get()
+    data = {f: getattr(first, f) for f in supplements.SCHEDULE_FIELDS}
+    supplements.create(full, "7b0c8c0e-0000-4000-8000-000000000003", {**data, "slots": ["bedtime"], "notes": "", "stock": None})
+    c, before = client_for(full), state(full)
+    rows = exported(full)["wellness"]["supplements"]
+    location = upload(c, exported(full))["Location"]
+    assert not c.get(location).context["can_apply"]
+    location = upload(c, one(supplements=[{**rows[0], "times": ["lunch"]}]))["Location"]
+    page = c.get(location)
+    assert "more than once, so the file" in page.content.decode() and not page.context["can_apply"]
+    assert state(full) == before
+
+
+def test_the_limit_counts_every_product(full, client_for, monkeypatch):
+    first = Supplement.objects.get()
+    for n in range(3, 6):  # the same name four times
+        supplements.create(full, f"7b0c8c0e-0000-4000-8000-00000000000{n}", {**{f: getattr(first, f) for f in supplements.SCHEDULE_FIELDS}, "notes": "", "stock": None})
+    monkeypatch.setattr(supplements, "MAX_SUPPLEMENTS", 5)
+    c = client_for(full)
+    assert upload(c, one(supplements=[product(name="New")])).status_code == 302
+    r = upload(c, one(supplements=[product(name="New"), product(name="Newer")]))
+    assert "at most 5, and has 4" in r.content.decode()
+
+
+def test_recipes_repeats_and_reminders_listed_twice_are_added_once(today, client_for):
+    u = member()
+    repeat = {"title": "Lentil soup", "start": today.isoformat(), "every": 7, "time": "18:30"}
+    tape = {"title": "Tape day", "group": "body", "every": 2, "unit": "weeks", "start": today.isoformat()}
+    doc = one(nutrition={"recipes": [{**SOUP, "id": 1}, {**SOUP, "id": 2}], "repeats": [{**repeat, "recipe": 1}, {**repeat, "recipe": 2}]},
+              measurements={"reminders": [tape, tape]})
+    apply(client_for(u), upload(client_for(u), doc)["Location"])
+    assert (Recipe.objects.count(), MealRepeat.objects.count(), Cadence.objects.count()) == (1, 1, 1)
+    assert DayEntry.objects.filter(date=today).count() == 2

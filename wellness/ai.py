@@ -190,12 +190,35 @@ def _meal(user, op, today):
             "what": f"{when}: {title}", "summary": f"Add {title}, {when}"}, None
 
 
-def _retime(user, op):
+DAYPARTS = {"breakfast": r"breakfast", "lunch": r"lunch", "dinner": r"dinner|supper", "bedtime": r"(before |at )?(bed(time)?|sleep)",
+            "before_workout": r"before (a |the |your |my |each )?(workouts?|training|exercise)",
+            "after_workout": r"after (a |the |your |my |each )?(workouts?|training|exercise)"}
+WITH_FOOD = re.compile(r"\b(foods?|meals?|eat|eating)\b")
+OTHER_TIMING = re.compile(r"\b(not|never|don't|avoid|without|no|before|after|away|between|apart|empty|fast(ing|ed)?|hours?|hrs?|minutes?|mins?|"
+                          r"mornings?|noon|midday|afternoons?|evenings?|nights?|midnight|wak(e|ing)|workouts?|training|exercise|\d+\s?[ap]\.?m|\d{1,2}:\d{2})\b")
+
+
+def fits_directions(text, old, new):
+    """Whether moving from the times `old` to `new` can follow the member's own directions. "With breakfast" names a time this
+    app has, and "with food" a meal. Any other word about timing can't be checked here, so then nothing moves. Words it doesn't
+    know pass, which is why the member sees their directions beside the change."""
+    text, named = text.casefold().replace("’", "'"), set()
+    for slot in ("before_workout", "after_workout", "bedtime", "breakfast", "lunch", "dinner"):
+        text, n = re.subn(rf"\b({DAYPARTS[slot]})\b", " ", text)
+        named |= {slot} if n else set()
+    if OTHER_TIMING.search(text):
+        return False
+    allowed = named or ({"breakfast", "lunch", "dinner"} if WITH_FOOD.search(text) else None)
+    return allowed is None or (set(new) - set(old) <= allowed and named & set(old) <= set(new))
+
+
+def _retime(user, op, stored):
     s = _own(Supplement, user, op.get("supplement_id"))
     if s is None:
         return None, "You don't track that supplement."
-    if op.get("was") is not None and op["was"] != s.slots:
-        return None, f"You changed the times of {s.name} since."
+    basis = supplements.snapshot(s)
+    if stored and op.get("basis") != basis:
+        return None, f"You changed {s.name} since."
     times, labels = op.get("times"), [c for c, _label in units.LABELS]
     if not isinstance(times, list) or not all(isinstance(t, str) and (t in labels or re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)) for t in times):
         return None, "Needs times of day this app knows."
@@ -207,10 +230,12 @@ def _retime(user, op):
         return None, "At most 3 clock times fit."
     if slots == s.slots:
         return None, f"{s.name} is already planned at those times."
+    if not fits_directions(f"{s.instructions}\n{s.notes}", s.slots, slots):
+        return None, f"What you wrote about {s.name} says when to take it, and these times may not fit that. You can change them on its own page."
 
     def words(x):
         return ", ".join(units.slot_text(t) for t in x)
-    return {"op": "retime_supplement", "supplement_id": s.pk, "times": slots, "was": s.slots, "what": s.name, "before": words(s.slots), "after": words(slots),
+    return {"op": "retime_supplement", "supplement_id": s.pk, "times": slots, "basis": basis, "directions": s.instructions, "what": s.name, "before": words(s.slots), "after": words(slots),
             "summary": f"Take {s.name} at another time: {words(slots)}"}, None
 
 
@@ -223,7 +248,7 @@ def check(user, module, ops, stored=False):
             done, why = None, "Not something an AI can change here."
         else:
             given = op if stored else {k: op.get(k) for k in ("op", *FIELDS[kind])}
-            done, why = _meal(user, given, today) if kind == "add_meal" else _retime(user, given)
+            done, why = _meal(user, given, today) if kind == "add_meal" else _retime(user, given, stored)
         same = done and (done["what"].casefold() if kind == "add_meal" else done["supplement_id"])
         if done and same in seen:
             done, why = None, "The same change twice."

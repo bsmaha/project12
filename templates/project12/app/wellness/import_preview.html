@@ -17,8 +17,8 @@
       {% else %}<h2 id="s-{{ s.code }}" style="margin:0;font-size:1.25rem">{{ s.label }} · {{ s.rows|length }}</h2>
       <label style="display:flex;gap:10px;align-items:center;min-height:48px;font-weight:700"><input type="checkbox" name="sections" value="{{ s.code }}"{% if s.chosen %} checked{% endif %} style="width:22px;height:22px"> Import this part</label>
       {% if s.code == settings_code %}<p style="margin:0">On the next page you see what this does to your plan, and approve it there. Only future sessions you haven't started change.</p>{% endif %}
-      <ul style="list-style:none;margin:0;padding:0">{% for r in s.shown %}<li style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--p12-line-soft)"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><strong>{{ r.what }}</strong>{% if r.before or r.after %}<br>{% if r.before %}{{ r.before }} → {% endif %}{{ r.after|default:"taken off your plan" }}{% endif %}</span><span class="p12-tag p12-tag--{{ r.kind }}">{{ r.kind|capfirst }}</span></li>{% endfor %}</ul>
-      {% if s.hidden %}<p style="margin:0;color:var(--p12-muted)">And {{ s.hidden }} more like these.</p>{% endif %}{% endif %}
+      {% include "project12/app/wellness/_import_rows.html" with rows=s.shown %}
+      {% if s.folded %}<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Show the other {{ s.folded|length }}</summary>{% include "project12/app/wellness/_import_rows.html" with rows=s.folded %}</details>{% endif %}{% endif %}
       {% if s.notes and not s.off %}<ul style="margin:0;padding-left:20px;display:grid;gap:6px;color:var(--p12-ink-2)">{% for n in s.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
     </section>{% endfor %}
     {% for n in result.notes %}<p style="margin:0;color:var(--p12-muted)">{{ n }}</p>{% endfor %}

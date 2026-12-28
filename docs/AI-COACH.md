@@ -88,6 +88,14 @@ only shown while its feature is on.
 - **Ending it:** turning a switch off, turning the feature off, turning off all AI or disconnecting the app closes open drafts
   at once. Turning the feature off also clears its switches, so turning it on again shares nothing. Deleting a feature's data
   deletes its drafts.
+- **Taking something back during a request.** The summary is made while the switches are locked, checked once more just before it
+  is sent, and compared again before the answer or draft is kept. If anything was taken back meanwhile, even if it was turned
+  on again, the answer is thrown away. That covers these switches, notes, Health Connect kinds, the key, all AI, and deleting a
+  feature's data. What was already sent can't be recalled.
+- **A supplement's directions.** A draft of new times ends when anything about the product, its amount, schedule, directions or
+  notes changes. Times that go against directions the app recognises ("with breakfast", "with food", "before bed") are
+  refused, and so is any move when the directions have other words about timing ("empty stomach", "in the morning", "2 hours
+  after"). It knows common English words only, so the page shows the directions beside the new times and says to check them.
 - **Notice version 2** describes these switches. Members who agreed to version 1 are asked again before anything is sent.
 
 ## Provider call

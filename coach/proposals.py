@@ -161,27 +161,28 @@ def validate(user, payload):
     return good, refused
 
 
-def _once(user, idempotency_key, make):
-    """The proposal this key already created, or the new one from `make()`. A retry never duplicates."""
+def _once(user, idempotency_key, make, **scope):
+    """The proposal this key already created, or the new one from `make()`. A retry never duplicates. A key belongs to its
+    `scope` (source, app and feature): used anywhere else it is simply another key, and says nothing about the first."""
     if not isinstance(idempotency_key, str) or not KEY_RE.match(idempotency_key):
         raise Invalid("Missing or malformed idempotency key.")
-    existing = CoachProposal.objects.filter(user=user, idempotency_key=idempotency_key).first()
+    mine = {"user": user, "idempotency_key": idempotency_key, **scope}
+    existing = CoachProposal.objects.filter(**mine).first()
     if existing:
         return existing
     try:
         with transaction.atomic():
-            return CoachProposal.objects.create(user=user, idempotency_key=idempotency_key, **make())
+            return CoachProposal.objects.create(**mine, **make())
     except IntegrityError:
-        return CoachProposal.objects.get(user=user, idempotency_key=idempotency_key)
+        return CoachProposal.objects.get(**mine)
 
 
-def create(user, source, idempotency_key, payload):
+def create(user, source, idempotency_key, payload, app=""):
     """A pending proposal for the workout plan."""
     def make():
         ops, refused = validate(user, payload)
-        return {"source": source, "plan_version": payload["plan_version"], "rationale": payload["rationale"].strip(), "operations": ops,
-                "refused": refused}
-    return _once(user, idempotency_key, make)
+        return {"plan_version": payload["plan_version"], "rationale": payload["rationale"].strip(), "operations": ops, "refused": refused}
+    return _once(user, idempotency_key, make, source=source, app=app, module="")
 
 
 def validate_feature(user, module, payload, stored=False):
@@ -200,23 +201,25 @@ def validate_feature(user, module, payload, stored=False):
     return good, refused
 
 
-def create_feature(user, source, idempotency_key, module, payload):
-    """A pending draft for one optional feature. The member must let AI draft for it, and the feature must be on."""
+@transaction.atomic
+def create_feature(user, source, idempotency_key, module, payload, app=""):
+    """A pending draft for one optional feature. The feature must be on and the member must let AI draft for it, also to get
+    back a draft made before. Both stay locked until the draft is saved: taking them back waits, then makes it stale."""
     from wellness import ai
     from wellness.services import ModuleOff
 
     from . import hooks
+    try:
+        ai.lock(user, module)
+    except ModuleOff:
+        raise Invalid("That feature is off.") from None
+    if f"{module}:draft" not in hooks.feature_scopes(user, hooks.lock_settings(user)):
+        raise Invalid("You haven't let AI draft for that feature.")
 
     def make():
-        try:
-            ai.lock(user, module)  # turning the feature off waits for this, then makes the draft stale
-        except ModuleOff:
-            raise Invalid("That feature is off.") from None
-        if f"{module}:draft" not in hooks.feature_scopes(user):
-            raise Invalid("You haven't let AI draft for that feature.")
         ops, refused = validate_feature(user, module, payload)
-        return {"source": source, "module": module, "plan_version": 0, "rationale": payload["rationale"].strip(), "operations": ops, "refused": refused}
-    return _once(user, idempotency_key, make)
+        return {"plan_version": 0, "rationale": payload["rationale"].strip(), "operations": ops, "refused": refused}
+    return _once(user, idempotency_key, make, source=source, app=app, module=module)
 
 
 def _swap(session, slug, alt_slug):
@@ -276,7 +279,7 @@ def _apply(user, pk):
 
 @transaction.atomic
 def _apply_feature(user, pk, module):
-    """As _apply, for a draft of an optional feature. The feature is locked first, the order wellness.services locks in."""
+    """As _apply, for a draft of an optional feature. Locks in the order of hooks.lock_settings."""
     from wellness import ai
     from wellness.services import ModuleOff
 
@@ -285,6 +288,7 @@ def _apply_feature(user, pk, module):
         ai.lock(user, module)
     except ModuleOff:
         return "That feature is off. Nothing was changed."
+    cs = hooks.lock_settings(user)
     p = CoachProposal.objects.select_for_update().get(user=user, pk=pk)
     if p.status != "pending":
         return "This proposal was already answered."
@@ -293,7 +297,7 @@ def _apply_feature(user, pk, module):
         ops, refused = validate_feature(user, module, {"rationale": p.rationale, "operations": p.operations}, stored=True)
     except Invalid:
         ops, refused = [], True
-    if refused or f"{module}:draft" not in hooks.feature_scopes(user):
+    if refused or f"{module}:draft" not in hooks.feature_scopes(user, cs):
         _close(p, "stale")
         return gone
     ai.write(user, module, ops)

@@ -53,8 +53,8 @@ def set_enabled(user, codes):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
             if code == supplements.MODULE:
                 supplements.switched(user, code in codes)
-            if code not in codes:
-                feature_off(user, code)
+    if on - set(codes):
+        feature_off(user, on - set(codes))
     if "strength" in on and "strength" not in codes:
         from training import planner
         planner.stop_full_body(user)
@@ -65,6 +65,13 @@ def require_on(user, code):
     commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
     if not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
         raise ModuleOff(code)
+
+
+def lock_settings(user, codes):
+    """Keep these modules as they are, on or off, until the transaction ends. In the order set_enabled changes them."""
+    for code in CODES:
+        if code in codes:
+            list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
 
 
 @transaction.atomic
@@ -241,8 +248,8 @@ def delete_entries(user, code):
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
     from .exchange import forget_previews
     forget_previews(user=user)  # an import waiting for an answer can hold the same data
-    from coach.models import CoachProposal
-    CoachProposal.objects.filter(user=user, module=code).delete()  # and so can an AI's draft
+    from coach.hooks import feature_deleted
+    feature_deleted(user, code)  # and so can an AI's draft or answer
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)

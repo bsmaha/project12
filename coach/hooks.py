@@ -1,6 +1,9 @@
 """Optional AI entry points for existing pages (Today, Progress, Plan, Profile, Recovery). Each returns nothing when the
 feature flag is off or the member hasn't set the coach up, so those pages stay exactly as they were."""
+from contextlib import contextmanager
+
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
 
 NOTICE_VERSION = "2"  # bump when the consent page's wording or scope changes: members are asked again
@@ -27,19 +30,70 @@ def feature_scopes(user, cs=None):
     return ai.usable(cs.features, services.enabled(user)) if consent_current(cs) and cs.features else []
 
 
-def feature_off(user, module):
-    """An optional feature was turned off: AI loses its switches for good, so turning it on again shares nothing."""
+def lock_settings(user):
+    """The member's AI settings, locked until the transaction ends, so nothing can be taken back meanwhile. Every write takes
+    locks in this order: a feature (wellness.services.require_on), these settings, then drafts and the training profile."""
+    from .models import CoachSettings
+    CoachSettings.objects.get_or_create(user=user)
+    return CoachSettings.objects.select_for_update().get(user=user)
+
+
+@contextmanager
+def sharing(user):
+    """Read what AI may see, or keep what it returned, while no switch can change. A change made before this is seen here;
+    one made during it waits. Never call a provider inside."""
+    from wellness import ai, services
+    with transaction.atomic():
+        services.lock_settings(user, {s.module for s in ai.SCOPES})
+        yield lock_settings(user)
+
+
+def still_shared(user, version):
+    """Nothing was taken back since `version` was read."""
+    from .models import CoachSettings
+    return CoachSettings.objects.filter(user=user, sharing_version=version).exists()
+
+
+def withdraw(cs):
+    """The member took something back (`cs` is locked): answers they haven't saved go, and one on its way is not kept."""
+    from .models import CoachAnswer
+    cs.sharing_version += 1
+    cs.save(update_fields=["sharing_version"])
+    CoachAnswer.objects.filter(user_id=cs.user_id, saved_at__isnull=True).delete()
+
+
+def health_narrowed(user):
+    """AI may see fewer kinds of Health Connect data than before."""
+    from .models import CoachSettings
+    cs = CoachSettings.objects.select_for_update().filter(user=user, consent_health_at__isnull=False).first()
+    if cs:
+        withdraw(cs)
+
+
+def feature_off(user, modules):
+    """Optional features were turned off: AI loses their switches for good, so turning one on again shares nothing."""
     from wellness import ai
     from . import proposals
-    from .models import CoachAnswer, CoachSettings
-    cs = CoachSettings.objects.select_for_update().filter(user=user).first()  # before the proposals, as in coach.views
-    proposals.expire_pending(user, module=module)
-    left = [c for c in cs.features if ai.BY_SCOPE[c].module != module] if cs else []
+    from .models import CoachSettings
+    cs = CoachSettings.objects.select_for_update().filter(user=user).first()
+    for module in modules:
+        proposals.expire_pending(user, module=module)
+    left = [c for c in cs.features if ai.BY_SCOPE[c].module not in modules] if cs else []
     if cs and left != cs.features:
         cs.features = left
         cs.save(update_fields=["features"])
         record_consent(cs)
-        CoachAnswer.objects.filter(user=user, saved_at__isnull=True).delete()
+        withdraw(cs)
+
+
+def feature_deleted(user, module):
+    """The member deleted a feature's data: drafts about it go too, and so do unsaved answers that may quote it."""
+    from wellness import ai
+    from .models import CoachProposal, CoachSettings
+    cs = CoachSettings.objects.select_for_update().filter(user=user).first()
+    CoachProposal.objects.filter(user=user, module=module).delete()
+    if cs and any(ai.BY_SCOPE[c].module == module for c in cs.features):
+        withdraw(cs)
 
 
 def record_consent(cs):

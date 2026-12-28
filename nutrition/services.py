@@ -93,17 +93,22 @@ def delete_recipe(user, recipe):
 
 # ---- writing entries ---------------------------------------------------------------------------------------------------
 
+def _entry(repeat, day):
+    return DayEntry(user=repeat.user, module="nutrition", date=day, origin=f"repeat:{repeat.pk}:{day.isoformat()}",
+                    **{f: getattr(repeat, f) for f in ENTRY_FIELDS})
+
+
+def _meal(repeat, entry):
+    return Meal(entry=entry, repeat=repeat, **{f: getattr(repeat, f) for f in MEAL_FIELDS})
+
+
 def _write(repeat, days):
-    entries = DayEntry.objects.bulk_create([
-        DayEntry(user=repeat.user, module="nutrition", date=day, origin=f"repeat:{repeat.pk}:{day.isoformat()}",
-                 **{f: getattr(repeat, f) for f in ENTRY_FIELDS}) for day in days])
-    Meal.objects.bulk_create([Meal(entry=e, repeat=repeat, **{f: getattr(repeat, f) for f in MEAL_FIELDS}) for e in entries])
+    entries = DayEntry.objects.bulk_create([_entry(repeat, day) for day in days])
+    Meal.objects.bulk_create([_meal(repeat, e) for e in entries])
 
 
-def _extend(repeat, today, to, skip=()):
-    """Write the repeat's days after written_to, up to and including `to`. Never a day that has already gone by."""
-    if to <= repeat.written_to:
-        return
+def _days(repeat, today, to, skip=()):
+    """The repeat's days after written_to, up to and including `to`. Never a day that has already gone by."""
     last = min(to, repeat.until) if repeat.until else to
     first = max(repeat.written_to + dt.timedelta(days=1), today)
     steps = max(0, -((repeat.start - first).days // repeat.every))  # first occurrence on or after `first`
@@ -112,7 +117,13 @@ def _extend(repeat, today, to, skip=()):
         if day not in skip:
             days.append(day)
         day += dt.timedelta(days=repeat.every)
-    _write(repeat, days)
+    return days
+
+
+def _extend(repeat, today, to, skip=()):
+    if to <= repeat.written_to:
+        return
+    _write(repeat, _days(repeat, today, to, skip))
     repeat.written_to = to
     repeat.save(update_fields=["written_to"])
 
@@ -136,6 +147,16 @@ def ensure(user, day):
                 _extend(repeat, today, max(day, today + dt.timedelta(days=AHEAD_DAYS)))
     except wellness.ModuleOff:
         pass  # turned off while the page was loading: write nothing
+
+
+def unwritten(user, day):
+    """What `ensure` would add up to `day`, as unsaved entries with their meal. Writes nothing."""
+    today, out = user.profile.today(), []
+    for repeat in MealRepeat.objects.filter(user=user, written_to__lt=day).select_related("user", "recipe"):
+        for d in _days(repeat, today, min(day, today + dt.timedelta(days=MAX_AHEAD_DAYS))):
+            out.append(_entry(repeat, d))
+            _meal(repeat, out[-1])  # sets entry.meal
+    return out
 
 
 def _start_repeat(user, entry, meal, every, to=None, skip=()):

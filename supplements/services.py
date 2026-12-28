@@ -2,6 +2,8 @@
 
 Deliberately absent: suggested doses, interaction checks and advice on what to do about a missed entry."""
 import datetime as dt
+import hashlib
+import json
 from decimal import Decimal
 
 from django.db import transaction
@@ -21,6 +23,12 @@ KEEP = "keep"  # stock on the form was left as shown
 ONE_DAY = dt.timedelta(days=1)
 SCHEDULE_FIELDS = ["name", "form", "strength", "strength_unit", "quantity", "instructions", "repeat", "weekdays", "every",
                    "start_date", "end_date", "slots"]  # a change in any of these replaces the planned entries
+
+
+def snapshot(s):
+    """Changes whenever anything about the product, its schedule or its directions does. Not the stock or what was recorded."""
+    seen = [[f, str(getattr(s, f))] for f in (*SCHEDULE_FIELDS, "notes")]
+    return hashlib.sha256(json.dumps(seen).encode()).hexdigest()
 
 
 # ---- planning -------------------------------------------------------------------------------------------------------

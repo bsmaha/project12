@@ -1,8 +1,9 @@
 """Reading meals, supplements, measurements, equipment and goals back from a file (#27, docs/DATA-EXCHANGE.md).
 
 Two files are read: an export of this app that includes them, and a `project12.wellness.v1` file someone wrote by hand or
-with an AI. `check` turns one into rows to add; it writes nothing. `apply` runs the same check again under the locks and
-writes them, all or nothing.
+with an AI. `check` turns one into rows to add; it only reads. The preview shows every value those rows would store. `apply`
+runs the same check again under the locks and writes them, all or nothing, and only if they and the member's own rows they
+build on are still exactly what the preview was made from (`Result.digest`).
 
 An import only ever adds. The exceptions are in a `project12.wellness.v1` file, are shown first, and touch nothing recorded:
 `replace_planned_meals`, and other times of the day for a supplement. Ids in a file only link its own rows; they are never
@@ -15,10 +16,12 @@ import re
 import secrets
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal
 from types import SimpleNamespace
 
 from django import forms
 from django.db import transaction
+from django.db.models import Model, Q
 from django.utils import timezone
 
 from accounts.models import EQUIPMENT_LABELS
@@ -44,7 +47,7 @@ EXPORT_SCHEMA = "project12.export.v1"
 MAX_DEPTH = 12
 LIMITS = {"entries": 5000, "recipes": 500, "repeats": 100, "supplements": supplements.MAX_SUPPLEMENTS, "readings": 5000, "reminders": 50}
 KEEP_PREVIEW = dt.timedelta(days=1)  # what an unanswered preview holds is deleted after this
-SHOWN_ROWS = 60  # per section, on the preview
+SHOWN_ROWS = 60  # per section; the rest are on the preview too, folded
 MAX_ERRORS = 12
 SETTINGS = "settings"
 SECTIONS = ["nutrition", "supplements", "measurements"]  # the order services.set_enabled locks in
@@ -148,21 +151,21 @@ class Section:
     code: str
     label: str
     off: bool = False
-    rows: list = field(default_factory=list)  # [{kind: added|changed|removed, what, before, after}]
+    rows: list = field(default_factory=list)  # [{kind: added|changed|removed, what, before, after, more: [(label, text)]}]
     notes: list = field(default_factory=list)
     todo: dict = field(default_factory=dict)  # what `apply` writes
     chosen: bool = True  # ticked on the preview
 
-    def add(self, what, after="", before="", kind="added"):
-        self.rows.append({"kind": kind, "what": what, "before": before, "after": after})
+    def add(self, what, after="", before="", kind="added", more=None):
+        self.rows.append({"kind": kind, "what": what, "before": before, "after": after, "more": more or []})
 
     @property
     def shown(self):
         return self.rows[:SHOWN_ROWS]
 
     @property
-    def hidden(self):
-        return max(0, len(self.rows) - SHOWN_ROWS)
+    def folded(self):
+        return self.rows[SHOWN_ROWS:]
 
 
 @dataclass
@@ -170,12 +173,45 @@ class Result:
     errors: list
     sections: list
     notes: list
+    day: str = ""  # the member's own day: from tomorrow the same file does something else
 
     @property
     def digest(self):
-        """Names exactly what the preview showed, so that applying something else is refused."""
-        shown = [[s.code, s.off, s.rows, s.notes] for s in self.sections]
-        return hashlib.sha256(json.dumps(shown, default=str, sort_keys=True).encode()).hexdigest()[:32]
+        """Names exactly what would be written and what the preview showed, so that applying anything else is refused."""
+        plan = [self.day, self.notes, [[s.code, s.off, s.rows, s.notes, _canonical(s.todo)] for s in self.sections]]
+        return hashlib.sha256(json.dumps(plan, default=str).encode()).hexdigest()
+
+
+def _canonical(value):
+    """A value of Section.todo as plain JSON, the same for the same plan. A row that exists counts with everything in it that the
+    import builds on or removes, so a later change to it shows even where the preview has only its name."""
+    if isinstance(value, DayEntry):  # a repeat's coming day is the same row before and after it is written
+        meal = nutrition.meal_of(value)
+        return [value.origin or value.pk, value.status, str(value.date), *(str(getattr(value, f)) for f in nutrition.ENTRY_FIELDS),
+                *(_canonical(getattr(meal, f)) for f in nutrition.MEAL_FIELDS)]
+    if isinstance(value, Supplement):
+        return [value.pk, supplements.snapshot(value)]
+    if isinstance(value, Model):
+        return [value._meta.label, [[f.attname, _canonical(getattr(value, f.attname))] for f in value._meta.concrete_fields]]
+    if isinstance(value, dict):
+        return sorted(([repr(k), _canonical(v)] for k, v in value.items()), key=lambda kv: kv[0])
+    if isinstance(value, set):
+        return sorted(str(v) for v in value)
+    if isinstance(value, list | tuple):
+        return [_canonical(v) for v in value]
+    if isinstance(value, Decimal):
+        return units.number(value)
+    return value if value is None or isinstance(value, str | int | float | bool) else str(value)
+
+
+# What the preview calls each stored value. `Check.more` refuses one that is missing here, so nothing is written unseen.
+LABELS = {
+    "note": "Note", "label": "Meal", "amount": "Your portion", "unit": "Portion unit", "cook_for": "Servings to cook", "adaptation": "For others at the table",
+    "recipe": "Recipe", "kept_recipe": "Recipe as it was then", "instead": "Ate instead", "energy_kcal": "Energy (kcal)", "protein_g": "Protein (g)",
+    "carbs_g": "Carbs (g)", "fat_g": "Fat (g)", "done_at": "Recorded at", "minutes": "Minutes", "servings": "Servings", "ingredients": "Ingredients",
+    "instructions": "Directions", "strength": "Strength", "quantity": "Amount", "taken": "Amount taken", "slot": "When", "notes": "Notes",
+    "stock": "Left in stock", "stock_at": "Stock counted at", "refill": "On your refill list", "from_tomorrow": "Starts tomorrow",
+    "source": "Source", "fasting": "Fasting", "reported_range": "Range on the report", "group": "Kind", "time": "Time", "skips": "Days left out"}
 
 
 def _plural(n, one, many=None):
@@ -251,6 +287,29 @@ class Check:
             self.error(where, " ".join(found))
         return None
 
+    def more(self, **values):
+        """[(label, text)] for the values that say something, for a row of the preview."""
+        out = []
+        for name, v in values.items():
+            if v is None or v == "" or v is False or v == []:
+                continue
+            if isinstance(v, dict):  # a recipe
+                v = "\n".join(str(v[k]) for k in ("title", "ingredients", "instructions") if v[k])
+            elif isinstance(v, dt.datetime):
+                v = f"{v.astimezone(self.profile.tz):%-d %b %Y, %H:%M}"
+            elif isinstance(v, dt.time):
+                v = f"{v:%H:%M}"
+            elif isinstance(v, Decimal):
+                v = units.number(v)
+            out.append((LABELS[name], "Yes" if v is True else str(v)))
+        return out
+
+    def meal_more(self, d, recipes):
+        """A meal's own values, from the file or a stored meal."""
+        linked = recipes.get(d.get("recipe")) if d.get("recipe") is not None else None
+        title = linked["title"] if isinstance(linked, dict) else linked and linked.title
+        return self.more(**{**d, "recipe": title})
+
     # -- the whole file
 
     def run(self):
@@ -269,7 +328,7 @@ class Check:
             self.notes.append("Photo check-ins are not imported. Photos are never part of these files.")
         if not self.revision:
             self.notes.append("Plan versions, workouts, Health Connect records, AI reviews and account settings in an export are not imported.")
-        return Result(list(dict.fromkeys(self.errors))[:MAX_ERRORS], [s for s in found if s is not None], self.notes)
+        return Result(list(dict.fromkeys(self.errors))[:MAX_ERRORS], [s for s in found if s is not None], self.notes, self.today.isoformat())
 
     def new_section(self, code, needs=True):
         return Section(code, BY_CODE[code].label, off=needs and code not in self.on)
@@ -312,17 +371,19 @@ class Check:
             return True
         return False
 
-    def new_entries(self, s, rows, scheduled, slot=lambda row: "", leaving=()):
+    def new_entries(self, s, rows, scheduled, slot=lambda row: "", leaving=(), coming=(), covered=lambda e, row: False, more=lambda row: []):
         """The rows that aren't in the account yet, each counted once. Planned days that passed are left out, and so are
-        planned days of a schedule in the same file, which writes its own. Whatever is there already wins."""
+        planned days of a schedule, here or in the file, which writes its own (`covered`). Whatever is there already wins; `coming` are
+        entries a repeat is about to write, which count as there."""
         there = Counter()
         status = {}
-        mine = DayEntry.objects.filter(user=self.user, module=s.code).exclude(pk__in=leaving).select_related("dose")
-        for e in mine:
+        gone = {e.origin for e in leaving if e.pk is None}
+        mine = DayEntry.objects.filter(user=self.user, module=s.code).exclude(pk__in=[e.pk for e in leaving if e.pk]).select_related("dose")
+        for e in [*mine, *(e for e in coming if e.origin not in gone)]:
             key = (e.date, e.time, e.title.casefold(), e.dose.slot if hasattr(e, "dose") else "")
             there[key] += 1
             status[key] = e.status
-        new, same, differs, passed = [], 0, 0, 0
+        new, same, differs, passed, twice, planned_by, seen = [], 0, 0, 0, 0, 0, set()
         for e, row, path in rows:
             key = (e["date"], e["time"], e["title"].casefold(), slot(row))
             if there[key] > 0:
@@ -333,26 +394,34 @@ class Check:
                 continue
             elif e["status"] == "planned" and e["date"] < self.today:
                 passed += 1
+            elif e["status"] == "planned" and covered(e, row):
+                planned_by += 1
+            elif e["status"] == "planned" and key in seen:
+                twice += 1
             else:
                 new.append((e, row, path))
+                if e["status"] == "planned":
+                    seen.add(key)
         if same:
             s.notes.append(f"{_plural(same, 'entry', 'entries')} already in your account" + (
                 f", {differs} of them recorded differently there. Yours stay as they are." if differs else "."))
         if passed:
             s.notes.append(f"{_plural(passed, 'planned day', 'planned days')} that passed with nothing recorded {'is' if passed == 1 else 'are'} left out.")
+        if planned_by:
+            s.notes.append(f"{_plural(planned_by, 'planned entry', 'planned entries')} left out: a schedule already plans the same.")
+        if twice:
+            s.notes.append(f"{_plural(twice, 'planned entry', 'planned entries')} listed more than once in the file. Each is added once.")
         for e, row, _path in sorted(new, key=lambda n: (n[0]["status"] == "planned", n[0]["date"], n[0]["time"] or dt.time.max)):
             when = _day(e["date"]) + (f", {e['time']:%H:%M}" if e["time"] else "")
             done = {"done": BY_CODE[s.code].done, "skipped": "Skipped", "planned": "Planned"}[e["status"]]
-            s.add(f"{when}: {e['title']}", " · ".join(filter(None, [done, self.detail(row)])))
+            s.add(f"{when}: {e['title']}", " · ".join(filter(None, [done, self.detail(row)])),
+                  more=self.more(done_at=e["done_at"], note=e["note"]) + more(row))
         return new
 
     def detail(self, row):
-        dose, meal = row.get("supplement"), row.get("meal")
-        if isinstance(dose, dict):
-            unit = dose.get("form")
-            words = [w for c, _choice, w, _many in units._FORMS if c == unit]
-            return f"{dose.get('planned_quantity')} {words[0] if words else ''}".strip()
-        return str(meal.get("label") or "") if isinstance(meal, dict) else ""
+        """What a row's first line says about a meal or dose. The rest is in its details."""
+        d = row.get("clean", {})
+        return units.amount(d["quantity"], d["form"]) if "quantity" in d else d.get("label", "")
 
     def taken_days(self, new, module, title, time):
         """Days from today on that already have, or are about to get, an entry with this name and time."""
@@ -401,17 +470,19 @@ class Check:
 
         mine = {tuple(r.copy().values()): r for r in Recipe.objects.filter(user=user).order_by("-pk")}
         titles = {r.title.casefold() for r in mine.values()}
-        recipes, same = {}, 0  # id in the file -> an existing Recipe or the data of a new one
+        recipes, same, fresh = {}, 0, {}  # id in the file -> an existing Recipe or the data of a new one
         for key, row, path in self.ids(self.rows(given, "recipes", "recipes", LIMITS["recipes"]), "recipes"):
             data = self.recipe(row, path) if self.known(row, {"id", "title", "servings", "minutes", "ingredients", "instructions"}, path) else None
             if data is None:
                 recipes[key] = None
                 continue
-            recipes[key] = mine.get(tuple(data.values()), data)
+            says = tuple(data.values())
+            recipes[key] = mine.get(says) or fresh.setdefault(says, data)  # listed twice, it is still one recipe
             if recipes[key] is data:
                 again = data["title"].casefold() in titles
-                s.add(f"Recipe: {data['title']}", _plural(data["servings"], "serving") + (" · you have another recipe with this name, which stays" if again else ""))
-            else:
+                s.add(f"Recipe: {data['title']}", _plural(data["servings"], "serving") + (" · you have another recipe with this name, which stays" if again else ""),
+                      more=self.more(minutes=data["minutes"], ingredients=data["ingredients"], instructions=data["instructions"]))
+            elif not isinstance(recipes[key], dict):
                 same += 1
         if same:
             s.notes.append(f"{_plural(same, 'recipe')} already in your account.")
@@ -429,7 +500,9 @@ class Check:
                 continue
             repeats[key] = {**d, "recipe": self.ref(row.get("recipe"), recipes, path), **self.kept(row, path)}
 
-        removing = []
+        # Days a repeat hasn't written yet are planned too. They are worked out here, and written only by an import.
+        last = max([e["date"] for e, _row, _path in entries], default=self.today)
+        removing, coming = [], nutrition.unwritten(user, last) if "nutrition" in self.on and last > self.today else []
         if swap:
             removing = self.replaced(swap, {(e["date"], e["time"], e["title"].casefold()) for e, _row, _path in entries})
         meals = []
@@ -443,9 +516,11 @@ class Check:
                 row = {**row, "clean": {**form.cleaned_data, "recipe": self.ref(extra.get("recipe"), recipes, path), **self.kept(extra, path),
                                         **({} if done else {"instead": "", **dict.fromkeys(FIGURES)})}}
             meals.append((e, row, path))
-        new = self.new_entries(s, meals, bool(repeats), leaving=[e.pk for e in removing])
+        new = self.new_entries(s, meals, bool(repeats), leaving=removing, coming=coming, more=lambda row: self.meal_more(
+            {k: v for k, v in row.get("clean", {}).items() if k != "label"}, recipes))
         for e in removing:
-            s.add(f"{_day(e.date)}{f', {e.time:%H:%M}' if e.time else ''}: {e.title}", before="Planned", kind="removed")
+            s.add(f"{_day(e.date)}{f', {e.time:%H:%M}' if e.time else ''}: {e.title}", before="Planned", kind="removed", more=self.more(note=e.note, **{
+                f: getattr(nutrition.meal_of(e), f) for f in nutrition.MEAL_FIELDS if f != "recipe"}, recipe=str(getattr(nutrition.meal_of(e).recipe, "title", ""))))
         start = {f: [] for f in ("repeats",)}
         known = [(r.title.casefold(), r.time, r.every, r.until, r.label.casefold(), r.start) for r in MealRepeat.objects.filter(user=user)]
         for d in filter(None, repeats.values()):
@@ -453,11 +528,15 @@ class Check:
                 continue  # ended: its recorded days are entries of their own
             this = (d["title"].casefold(), d["time"], d["every"], d["until"], d["label"].casefold())
             if any(k[:5] == this and (k[5] - d["start"]).days % d["every"] == 0 for k in known):
-                s.notes.append(f"“{d['title']}” already repeats in your account.")
+                s.notes.append(f"“{d['title']}” already repeats in your account, or twice in the file.")
                 continue
-            start["repeats"].append({**d, "taken": self.taken_days(new, "nutrition", d["title"], d["time"])})
+            known.append((*this, d["start"]))
+            taken = self.taken_days(new, "nutrition", d["title"], d["time"])
+            start["repeats"].append({**d, "taken": taken})
             s.add(f"Repeat: {d['title']}", " · ".join(filter(None, [dict(EVERY)[d["every"]], f"{d['time']:%H:%M}" if d["time"] else "", f"from {_day(max(d['start'], self.today))}",
-                                                                     f"until {_day(d['until'])}" if d["until"] else ""])))
+                                                                     f"until {_day(d['until'])}" if d["until"] else ""])),
+                  more=self.meal_more({k: d[k] for k in ("note", "recipe", *nutrition.PORTION)}, recipes)
+                  + self.more(skips=", ".join(_day(x) for x in sorted(taken))))
         if start["repeats"] and not self.revision:
             s.notes.append("Repeats write their days again from today. A coming day you had changed or deleted goes back to the repeat.")
 
@@ -497,39 +576,95 @@ class Check:
             return []
         if "nutrition" not in self.on:
             return []
-        nutrition.ensure(self.user, days["to"])
-        planned = DayEntry.objects.filter(user=self.user, module="nutrition", status="planned", date__gte=days["from"], date__lte=days["to"])
-        return [e for e in planned if (e.date, e.time, e.title.casefold()) not in coming]
+        planned = nutrition.meals(self.user).filter(status="planned", date__gte=days["from"], date__lte=days["to"]).order_by("date", "time", "title", "pk")
+        later = [e for e in nutrition.unwritten(self.user, days["to"]) if e.date >= days["from"]]
+        return [e for e in sorted([*planned, *later], key=lambda e: (e.date, e.time or dt.time.max, e.title, e.origin)) if (e.date, e.time, e.title.casefold()) not in coming]
 
     # -- supplements
+
+    @staticmethod
+    def identity(name, form, strength, strength_unit):
+        """The same product: another strength is another product."""
+        return " ".join(name.split()).casefold(), form, strength, strength_unit
+
+    def products(self, s, given):
+        """({id in the file: a stored Supplement, the data of a new one, or None}, [(stored one, its new times)]).
+
+        A product is matched by name, form and strength, and only when that names one row on both sides. A row that equals a stored
+        one is that one. Otherwise a product listed twice is refused, and one the member tracks twice, or in another strength, is
+        left alone: guessing could plan it twice or put one strength's record on another."""
+        products, retime, rest, listed = {}, [], [], Counter()
+        stored = list(Supplement.objects.filter(user=self.user).order_by("pk"))
+        free = list(stored)
+
+        def of(x):
+            return self.identity(x.name, x.form, x.strength, x.strength_unit)
+        for key, row, path in self.ids(given, "supplements"):
+            products[key] = None
+            d = self.product(row, path)
+            if d is None:
+                continue
+            this = of(SimpleNamespace(**d["data"]))
+            listed[this] += 1
+            have = next((x for x in free if all(getattr(x, f) == d["data"][f] for f in supplements.SCHEDULE_FIELDS)), None)
+            if have:
+                free.remove(have)
+                products[key] = have
+                s.notes.append(f"{have.name} is already in your account.")
+            else:
+                rest.append((key, d, this, path))
+        new = 0
+        for key, d, this, path in rest:
+            data, name = d["data"], d["data"]["name"]
+            if listed[this] > 1:
+                self.error(path, f"{name} is in the file more than once with this strength. List it once, with all its times.")
+                continue
+            same = [x for x in stored if of(x) == this]
+            others = [x for x in stored if of(x)[:2] == this[:2] and x not in same]
+            if len(same) > 1:
+                s.notes.append(f"You track {name} more than once, so the file can't say which one it means. They all stay as they are.")
+            elif same:
+                have = products[key] = same[0]
+                differs = [f for f in supplements.SCHEDULE_FIELDS if getattr(have, f) != data[f]]
+                if differs == ["slots"] and self.revision and len(have.slots) == len(data["slots"]):
+                    retime.append((have, data["slots"]))
+                    s.add(have.name, slots_text(data["slots"]), slots_text(have.slots), "changed", more=self.more(
+                        strength=units.strength(have.strength, have.strength_unit, have.form), quantity=units.amount(have.quantity, have.form),
+                        instructions=have.instructions, notes=have.notes))
+                else:
+                    s.notes.append(f"{have.name} is already in your account with other details. It stays as it is; change it on its own page.")
+            elif others:
+                s.notes.append(f"You track {name} in another strength. That one stays as it is, and this one isn't added. Add it on the supplements page if you take both.")
+            else:
+                products[key] = d
+                new += 1
+        if new and new + len(stored) > supplements.MAX_SUPPLEMENTS:
+            self.error("supplements", f"your account can have at most {supplements.MAX_SUPPLEMENTS}, and has {len(stored)}.")
+        return products, retime
+
+    def scheduled(self, products, retime):
+        """A test for a planned dose that a schedule, stored or in the file, plans by itself."""
+        moved = {have.pk: slots for have, slots in retime}
+        rows = [(x, moved.get(x.pk, x.slots)) for x in Supplement.objects.filter(user=self.user)]
+        rows += [(SimpleNamespace(**d["data"]), d["data"]["slots"]) for d in products.values() if isinstance(d, dict)]
+        by_name = {}
+        for x, slots in rows:
+            by_name.setdefault(x.name.casefold(), []).append((x, slots))
+
+        def covered(e, row):
+            dose = row.get("clean")
+            slot = dose["slot"] if dose else f"{e['time']:%H:%M}" if e["time"] else None
+            return any(supplements.occurs(x, e["date"]) and (slot in slots or (slot is None and any(":" not in t for t in slots)))
+                       and (not dose or self.identity("", dose["form"], dose["strength"], dose["strength_unit"]) == self.identity("", x.form, x.strength, x.strength_unit))
+                       for x, slots in by_name.get(e["title"].casefold(), ()))
+        return covered
 
     def supplements(self, entries):
         given = self.rows(self.wellness, "supplements", "supplements", LIMITS["supplements"])
         if not (given or entries):
             return None
         s = self.new_section("supplements")
-        mine = {}
-        for x in Supplement.objects.filter(user=self.user).order_by("-pk"):
-            mine[(x.name.casefold(), x.form)] = x
-        products, retime = {}, []
-        for key, row, path in self.ids(given, "supplements"):
-            products[key] = None
-            d = self.product(row, path)
-            if d is None:
-                continue
-            have = mine.get((d["data"]["name"].casefold(), d["data"]["form"]))
-            if have is None:
-                products[key] = d
-                continue
-            products[key] = have
-            differs = [f for f in supplements.SCHEDULE_FIELDS if getattr(have, f) != d["data"][f]]
-            if not differs:
-                s.notes.append(f"{have.name} is already in your account.")
-            elif differs == ["slots"] and self.revision and len(have.slots) == len(d["data"]["slots"]):
-                retime.append((have, d["data"]["slots"]))
-                s.add(have.name, slots_text(d["data"]["slots"]), slots_text(have.slots), "changed")
-            else:
-                s.notes.append(f"{have.name} is already in your account with other details. It stays as it is; change it on its own page.")
+        products, retime = self.products(s, given)
 
         doses = []
         for e, row, path in entries:
@@ -548,23 +683,27 @@ class Check:
                                         "strength_unit": d["strength_unit"], "quantity": d["planned_quantity"], "instructions": d["instructions"],
                                         "taken": (d["taken_quantity"] or None) if e["status"] == "done" else None}}
             doses.append((e, row, path))
-        new = self.new_entries(s, doses, bool(products), slot=lambda row: row.get("clean", {}).get("slot", ""))
+        new = self.new_entries(s, doses, bool(products), slot=lambda row: row.get("clean", {}).get("slot", ""), covered=self.scheduled(products, retime),
+                               more=self.dose_more)
         today = {e["title"].casefold() for e, _row, _path in new if e["date"] == self.today}
         today |= {t.casefold() for t in DayEntry.objects.filter(user=self.user, module="supplements", date=self.today).values_list("title", flat=True)}
-        count = 0
-        for d in products.values():
-            if isinstance(d, dict):
-                count += 1
-                data = d["data"]
-                d["today_too"] = data["name"].casefold() not in today
-                s.add(data["name"], " · ".join(filter(None, [units.amount(data["quantity"], data["form"]), units.strength(data["strength"], data["strength_unit"], data["form"]),
-                                                             supplements.schedule_text(SimpleNamespace(**data), self.today)])))
-        if count and count + len(mine) > supplements.MAX_SUPPLEMENTS:
-            self.error("supplements", f"your account can have at most {supplements.MAX_SUPPLEMENTS}.")
-        if count:
+        added = [d for d in products.values() if isinstance(d, dict)]
+        for d in added:
+            data = d["data"]
+            d["today_too"] = data["name"].casefold() not in today
+            s.add(data["name"], " · ".join(filter(None, [units.amount(data["quantity"], data["form"]), units.strength(data["strength"], data["strength_unit"], data["form"]),
+                                                         supplements.schedule_text(SimpleNamespace(**data), self.today)])),
+                  more=self.more(instructions=data["instructions"], notes=data["notes"], stock=data["stock"], stock_at=data["stock"] and d["stock_at"], refill=d["refill"],
+                                 from_tomorrow="" if d["today_too"] else "today already has it"))
+        if added:
             s.notes.append("Project12 doesn't check products, amounts or combinations. Only import what you already take.")
         s.todo = {"products": products, "retime": retime, "entries": new}
         return s
+
+    def dose_more(self, row):
+        d = row.get("clean")
+        return self.more(slot=units.slot_text(d["slot"]), strength=units.strength(d["strength"], d["strength_unit"], d["form"]),
+                         instructions=d["instructions"], taken=d["taken"] and units.amount(d["taken"], d["form"])) if d else []
 
     def slots(self, value, path):
         clocks = []
@@ -634,7 +773,8 @@ class Check:
             s.notes.append(f"{_plural(same, 'value')} already in your account.")
         for r in sorted(new, key=lambda r: (r["date"], r["time"] or dt.time())):
             name = r["custom"].name if r["custom"] else catalog.BY_CODE[r["metric"]].label
-            s.add(f"{_day(r['date'])}{f', {r['time']:%H:%M}' if r['time'] else ''}: {name}", measurements.value_text(SimpleNamespace(**r)))
+            s.add(f"{_day(r['date'])}{f', {r['time']:%H:%M}' if r['time'] else ''}: {name}", measurements.value_text(SimpleNamespace(**r)),
+                  more=self.more(fasting={"yes": "Yes", "no": "No"}.get(r["fasting"], ""), reported_range=r["reported_range"], source=r["source"], note=r["note"]))
 
         fresh = self.new_entries(s, entries, bool(given.get("reminders")))
         reminders = []
@@ -646,9 +786,11 @@ class Check:
             if self.cadence_key(c) in mine:
                 s.notes.append(f"The reminder “{c.title}” is already in your account.")
                 continue
+            mine.add(self.cadence_key(c))
             c.removed = sorted(d.isoformat() for d in self.taken_days(fresh, "measurements", c.title, c.time))
             reminders.append(c)
-            s.add(f"Reminder: {c.title}", f"Every {c.every} {c.unit if c.every != 1 else c.unit[:-1]}, from {_day(max(c.start, self.today))}")
+            s.add(f"Reminder: {c.title}", f"Every {c.every} {c.unit if c.every != 1 else c.unit[:-1]}, from {_day(max(c.start, self.today))}",
+                  more=self.more(group=c.get_group_display(), time=c.time))
 
         shown = given.get("display_units") or {}
         if not isinstance(shown, dict) or any(not isinstance(u, str) or u not in catalog.UNIT_CHOICES.get(k, []) for k, u in shown.items()):
@@ -657,7 +799,7 @@ class Check:
         if shown and DisplayUnits.objects.filter(user=self.user).exists():
             shown = {}
         elif shown:
-            s.add("Units to show", ", ".join(shown.values()))
+            s.add("Units to show", ", ".join(f"{k}: {u}" for k, u in shown.items()))
         s.todo = {"readings": new, "entries": fresh, "reminders": reminders, "units": shown}
         return s
 
@@ -760,7 +902,13 @@ class Check:
             s.notes.append("Weights are left out: full-body strength training is off.")
         elif loads.count(new) and new != (self.profile.strength_gear or {}):
             changes["strength_gear"] = new
-            s.add("Weights", _plural(loads.count(new), "item"), _plural(loads.count(self.profile.strength_gear), "item"), "changed")
+            s.add("Weights", weights_text(new), weights_text(self.profile.strength_gear), "changed")
+
+
+def weights_text(gear):
+    gear = gear or {}
+    parts = [f"{word}: {loads.show(gear[k])} {gear['unit']}" for k, word in zip(loads.KINDS, ("pairs", "singles", "kettlebells"), strict=True) if gear.get(k)]
+    return ", ".join(parts + (["bench"] if gear.get("bench") else [])) or "None"
 
 
 def slots_text(slots):
@@ -838,10 +986,16 @@ def _write_entries(user, module, rows):
 
 
 def _write_nutrition(user, todo):
-    DayEntry.objects.filter(pk__in=[e.pk for e in todo["remove"]], user=user, status="planned").delete()
-    recipes = {None: None}
+    if todo["remove"]:
+        nutrition.ensure(user, max(e.date for e in todo["remove"]))  # a repeat's coming day is written first, so that it stays deleted
+        mine = DayEntry.objects.filter(user=user, module="nutrition", status="planned")
+        mine.filter(Q(pk__in=[e.pk for e in todo["remove"] if e.pk]) | Q(origin__in=[e.origin for e in todo["remove"] if not e.pk])).delete()
+    recipes, made = {None: None}, {}
     for key, r in todo["recipes"].items():
-        recipes[key] = nutrition.save_recipe(user, None, r) if isinstance(r, dict) else r
+        if isinstance(r, dict):
+            says = tuple(r.values())
+            made[says] = r = made.get(says) or nutrition.save_recipe(user, None, r)
+        recipes[key] = r
     rows = todo["entries"]
     Meal.objects.bulk_create([Meal(entry=entry, **{**row["clean"], "recipe": recipes[row["clean"]["recipe"]]})
                               for entry, (_e, row, _path) in zip(_write_entries(user, "nutrition", rows), rows, strict=True) if "clean" in row])
@@ -892,6 +1046,7 @@ def schema():
             "replace_planned_meals (from, to): takes the meals that are still planned on those days off the plan before the new ones are added.",
             "wellness.supplements: only what the member already takes, exactly as they gave it. Never suggest a product, an amount or how often. "
             "For one that is already there, only its times can change, and only to the same number of times a day.",
+            "List a supplement once per strength, with all its times. A planned dose its schedule already covers is left out.",
             "Supplement times: up to 3 clock times like 08:00, or " + ", ".join(c for c, _label in units.LABELS) + ".",
             "wellness.measurements.readings: metric and unit from the lists below, or a name and unit of the member's own; value, date.",
             "equipment, goals and full_body.weights are shown with what they do to the plan, and approved separately.",

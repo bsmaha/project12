@@ -358,6 +358,7 @@ def set_preferences(user, read=None, write_workouts=None, ai=None):
     """Change what is exchanged. Turning a category off stops new data; what was already imported stays until the
     member deletes it. Unknown names are refused rather than ignored."""
     p = HealthPreferences.objects.select_for_update().get(pk=HealthPreferences.of(user).pk)
+    shared = set(p.ai)
     for name, value in (("read", read), ("ai", ai)):
         if value is None:
             continue
@@ -369,6 +370,9 @@ def set_preferences(user, read=None, write_workouts=None, ai=None):
             raise Invalid("write_workouts must be true or false")
         p.write_workouts = write_workouts
     p.save()
+    if shared - set(p.ai):
+        from coach.hooks import health_narrowed
+        health_narrowed(user)
     return preferences_dict(user)
 
 
