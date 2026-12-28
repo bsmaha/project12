@@ -1,12 +1,14 @@
 """The member's own Google Drive, where their progress photos live (docs/GOOGLE-DRIVE.md).
 
-Photos never pass through this server: the browser sends and reads them itself (photos.js) with the short-lived access
-token from `token`. The server keeps the long-lived one encrypted, makes the folder, and deletes files. The only scope is
+The browser sends and reads photos itself (photos.js) with the short-lived access token from `token`. The one time a photo
+passes through this server is `download`, for an AI app the member lets look at it; it is never stored. The server keeps the
+long-lived token encrypted, makes the folder, and deletes files. The only scope is
 drive.file, so Google shows this app nothing but the files it made. No token, code or file id ever goes into a log."""
 import base64
 import datetime as dt
 import hashlib
 import logging
+import time
 import uuid
 from contextvars import ContextVar
 from urllib.parse import quote, urlencode
@@ -202,6 +204,30 @@ def is_photo(conn, access, file_id):
     f = _json(r)
     return (f.get("id") == file_id and f.get("mimeType") == "image/jpeg" and f.get("trashed") is False
             and bool(conn.folder_id) and f.get("parents") == [conn.folder_id])
+
+
+def download(access, file_id, most=8_000_000):
+    """The bytes of one photo, or None when Google can't find it. In memory only."""
+    r = _call("GET", _file(file_id), access, params={"alt": "media"}, stream=True)
+    try:
+        if r.status_code == 404:
+            return None
+        if r.status_code == 401:
+            raise Rejected
+        if r.status_code != 200:
+            log.warning("google drive: download answered %s", r.status_code)
+            raise Unavailable
+        data, until = b"", time.monotonic() + 15
+        for part in r.iter_content(65536):
+            data += part
+            if len(data) > most or time.monotonic() > until:
+                raise Unavailable
+        return data
+    except requests.RequestException as e:
+        log.warning("google drive: %s", type(e).__name__)
+        raise Unavailable from None
+    finally:
+        r.close()
 
 
 def delete(access, file_id):

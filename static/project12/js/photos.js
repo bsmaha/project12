@@ -1,5 +1,5 @@
 // Project12 · progress photos. The browser saves photos in the member's own Google Drive and reads them from there; our
-// server never gets the picture, only which file it is. What is saved is a fresh drawing of the photo, 1600 px at most, so
+// server only keeps which file it is, never the picture. What is saved is a fresh drawing of the photo, 1600 px at most, so
 // the location and camera details stay on the device. The original is never sent anywhere.
 (function () {
   'use strict';

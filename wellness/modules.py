@@ -22,7 +22,7 @@ MODULES = [
            home="supplements:home", home_label="Your supplements"),
     Module("measurements", "Body measurements and health screenings", "Record measurements and results you were given, and see how they change. No targets, scores or advice.",
            "Measurement", home="measurements:home", home_label="Your measurements"),
-    Module("photos", "Progress photographs", "Add dated front, side and back photos and compare two dates. Only you can see them.",
+    Module("photos", "Progress photographs", "Add dated front, side and back photos and compare two dates. Only you can see them, and an AI app if you allow it.",
            "Photo check-in", missed="No photos", home="photos:journal", home_label="Your progress photos"),
     Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
 ]

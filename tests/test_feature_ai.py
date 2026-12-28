@@ -119,7 +119,7 @@ def test_unknown_avoided_foods_are_said_to_be_unknown(full):
 
 def test_the_choices_are_recorded_and_exported(full, client_for):
     c = client_for(full)
-    share(c, "nutrition:read", "nutrition:draft", "supplements:draft", "photos:read", "x")  # a draft without its read, and codes that don't exist
+    share(c, "nutrition:read", "nutrition:draft", "supplements:draft", "photos:write", "x")  # a draft without its read, and codes that don't exist
     assert hooks.feature_scopes(full) == ["nutrition:read", "nutrition:draft"]
     assert ConsentRecord.objects.latest("at").features == ["nutrition:read", "nutrition:draft"]
     data = c.get(reverse("data:export") + "?format=json&include=coach").json()
@@ -393,8 +393,7 @@ def test_an_app_drafts_and_the_member_approves(on, full, client_for):  # noqa: F
     assert CoachProposal.objects.get(pk=first["draft_id"]).status == "stale"
 
 
-def test_no_tool_mentions_photos_or_can_write_without_a_draft():
-    assert not any("photo" in (t.name + t.summary).lower() for t in tools.TOOLS.values())
+def test_no_tool_can_write_without_a_draft():
     assert {n for n, t in tools.TOOLS.items() if t.write} == {"draft_plan_adjustment", "draft_meals", "draft_supplement_times"}
     assert all(t.scope in tools.SCOPES for t in tools.TOOLS.values()) and set(ALL) < set(tools.SCOPES)
 

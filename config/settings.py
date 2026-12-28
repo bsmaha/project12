@@ -213,6 +213,7 @@ OAUTH2_PROVIDER = {
         "supplements:draft": "Draft other times for supplements you already track, for you to review",
         "measurements:read": "Read your last body measurements",
         "screenings:read": "Read your last screening results",
+        "photos:read": "Look at your progress photos (each one it looks at is sent to the company behind this app)",
     },
     "DEFAULT_SCOPES": ["training:read"],
     "OAUTH2_VALIDATOR_CLASS": "connector.oauth.Project12Validator",

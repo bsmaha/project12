@@ -142,7 +142,7 @@ class FakeDrive:
         known = {"id": file_id, "mimeType": f["mime"], "trashed": f["trashed"], "parents": [f["parent"] or "root"]}
         return 200, {k: known[k] for k in q["fields"].split(",")}
 
-    def request(self, method, url, headers=None, timeout=None, allow_redirects=True, params=None, data=None, json=None):
+    def request(self, method, url, headers=None, timeout=None, allow_redirects=True, params=None, data=None, json=None, stream=False):
         """Replaces requests.request in photos.drive."""
         assert timeout and not allow_redirects
         if self.down:
@@ -151,6 +151,7 @@ class FakeDrive:
         status, out = self.answer(method, url, headers or {}, form=data, body=json)
         r = requests.Response()
         r.status_code = status
+        r._content_consumed = True
         r._content = out if isinstance(out, bytes) else __import__("json").dumps(out).encode()
         return r
 

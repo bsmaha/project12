@@ -55,11 +55,11 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 
 - **Comparing** puts two dates side by side in the same view, as they are. There is no alignment, overlay, score or estimate.
 - **Repeating:** `PhotoSchedule` plans ordinary entries about half a year ahead (`services.top_up`, when the member opens their photos). Changing it replaces only planned days from today on. Emails use the shared opt-in.
-- **The photos** are only in the member's own Google Drive, never on our server: [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) has the connection, what is stored here, deletion and setup. At most 10 photos a check-in.
+- **The photos** are only in the member's own Google Drive, never kept on our server: [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) has the connection, what is stored here, deletion and setup. At most 10 photos a check-in.
 - **Access:** the pages are for the signed-in owner while the feature is on. Someone else gets a 404, and never a token for another member's Drive.
 - **Export:** the photos are already the member's own files. The normal export can have the check-ins (dates, names and notes), never the photos or their file ids.
 - **Writes** all go through `photos/services.py`. Each takes `wellness.services.require_on` first, so turning the feature off waits for a write in progress and refuses the next one.
-- **AI:** photos are not in the coach's context or in MCP, whatever a member agreed to share. Using them there would need its own design and consent.
+- **AI:** an AI app connected over MCP can look at photos, only with the member's `photos:read` permission and switch ([MCP.md](MCP.md#progress-photos)). They are never in the coach's context, whatever a member agreed to share.
 
 ## Building a module on this
 1. Keep the module's own data (recipes, products, measurements) in its own models. Guard every page with `services.day_modules` or `services.enabled`, and start every write, inside its transaction, with `services.require_on(user, code)`. It locks the setting, so a simultaneous turn-off can't slip past it. For an entry, `services.lock_entry` does that and checks the owner.
