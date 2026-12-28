@@ -13,12 +13,13 @@ missing_list: no indoor equipment saved yet.{% endcomment %}
     <a class="p12-btn p12-btn--primary" href="{% url 'settings_indoor' %}?session={{ session.pk }}">Set up indoor equipment</a>
     {% elif problem %}
     <p class="p12-alert" role="status">{{ problem }}</p>
+    {% if can_move %}<a class="p12-btn" href="{% url 'schedule:cant_train' session.pk %}">Postpone or skip</a>{% endif %}
     {% else %}
     <p style="margin:0"><strong>About {{ new.minutes }} minutes</strong>{% if new.shorter %} · shorter than the planned {{ new.original.minutes }}{% endif %}</p>
     {% if new.no_pulling %}<p class="p12-alert" role="status">No pulling exercise is possible here, so this doesn't replace your pull-up training.</p>{% endif %}
     <ul class="p12-list">{% for r in new.rows %}
       <li style="display:flex;align-items:center;gap:12px;padding:12px 0"><span style="flex:1;min-width:0;display:grid"><strong>{{ r.name }}</strong><span style="color:var(--p12-muted)">{{ r.text }}</span></span>
-        <span class="p12-tag {% if r.status == 'missing' %}p12-tag--partial{% elif r.status == 'replaced' or r.status == 'added' %}p12-tag--rest{% endif %}" style="white-space:nowrap">{{ r.label }}</span></li>{% endfor %}
+        <span class="p12-tag {% if r.status == 'missing' %}p12-tag--partial{% elif r.status == 'replaced' %}p12-tag--rest{% endif %}" style="white-space:nowrap">{{ r.label }}</span></li>{% endfor %}
     </ul>
     <p style="margin:0;color:var(--p12-muted)">It counts as a workout in your history. It doesn't count toward your next stage or as pull-up progress.</p>
     {% endif %}

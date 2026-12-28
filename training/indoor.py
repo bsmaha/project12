@@ -5,8 +5,7 @@ back until it starts. The plan itself never changes. There are no exercise rules
 `planner.resolve_exercise` (stage, release switch, overhead restriction, equipment, approved alternatives in the same unit)
 and `safety.dose_error`, like any other session. An exercise with no usable alternative is left out and named.
 
-Time freed by left-out exercises goes to exercises from the member's own strength days, at their planned numbers, but never
-to hanging work, nor to pulling on a day that had none. The result never has more sets or takes longer than the original.
+Nothing is added in its place: the session gets shorter, never longer, and no exercise is borrowed from another day.
 """
 import datetime as dt
 import hashlib
@@ -18,7 +17,6 @@ from django.db import OperationalError, transaction
 from accounts.models import Profile
 
 from . import engine, loads, planner, safety
-from . import stages as S
 from .models import Exercise, ScheduledSession, SessionExercise
 from .workouts import OVERDUE_DAYS, Refused, close_stale, todays_session
 
@@ -42,34 +40,6 @@ def _original(session):
 
 def _exercises():
     return {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
-
-
-def _same_movement(a, b):
-    return a == b or any(a in ladder and b in ladder for ladder in S.LADDERS)
-
-
-def _fill(session, profile, place, exercises, stage, kept, missing, original):
-    """Items from the plan's strength days that fit in the freed time, the left-out kinds of work first."""
-    seconds, sets = engine.day_seconds(original), sum(i["sets"] for i in original)
-    pulling = any(exercises[i["exercise"]].pattern == engine.PULL for i in original)
-    out, patterns = [], {exercises[slug].pattern for slug in missing}
-    pool = [it for it in engine.items_of(session.plan_version.template) if session.week >= int(it.get("from_week", 1))]
-    pool.sort(key=lambda it: it["exercise"] not in exercises or exercises[it["exercise"]].pattern not in patterns)
-    for it in pool:
-        slug = it["exercise"]
-        if any(_same_movement(slug, x["exercise"]) for x in kept + out):
-            continue
-        ex = planner.resolve_exercise(slug, profile, exercises, stage, place)
-        if ex is None or ex.slug != slug or safety.is_mobility(slug) or ex.overhead or (ex.pattern == engine.PULL and not pulling):
-            continue
-        it = planner.within_limits(ex, it, "strength", stage, profile)
-        new = {"exercise": slug, "sets": 1 if session.short else it["sets"], "target": it["target"],
-               "rest_seconds": int(it.get("rest_seconds") or ex.default_rest_seconds),
-               "load": loads.carry(slug, it.get("load"), profile.strength_gear), "load_chosen": "", "from": None, "reason": ""}
-        trial = kept + out + [new]
-        if sum(i["sets"] for i in trial) <= sets and engine.day_seconds(trial) <= seconds:
-            out.append(new)
-    return out
 
 
 def build(session, profile, place):
@@ -102,18 +72,13 @@ def build(session, profile, place):
         items.append(new)
         rows.append({"status": "kept", "label": "Same", "name": name, "text": _dose(new, ex)} if ex.slug == it["exercise"] else
                     {"status": "replaced", "label": "Replaced", "name": ex.name, "text": f"{_dose(new, ex)}, instead of {name.lower()}"})
-    if (missing or len(items) < len(original["items"])) and not engine.pain_recent(session.user, profile.today()):
-        for new in _fill(session, profile, place, exercises, stage, items, missing, original["items"]):
-            items.append(new)
-            ex = exercises[new["exercise"]]
-            rows.append({"status": "added", "label": "Added", "name": ex.name, "text": f"{_dose(new, ex)}, from your plan"})
     if not items:
-        raise Refused("Nothing in this session can be done with that. You can postpone or skip it instead.")
+        raise Refused("Nothing in this session can be done with that. You can postpone or skip the session instead.")
     same = [(i["exercise"], i["sets"]) for i in items] == [(i["exercise"], i["sets"]) for i in original["items"]]
     minutes = original["minutes"] if same else min(original["minutes"], math.ceil(engine.day_seconds(items) / 60))
     seen = hashlib.sha256(json.dumps([place, original, items, minutes], sort_keys=True).encode()).hexdigest()
     return {"rows": rows, "items": items, "missing": missing, "minutes": minutes, "original": original, "digest": seen,
-            "shorter": minutes < original["minutes"], "same": same,
+            "shorter": minutes < original["minutes"],
             "no_pulling": engine.PULL in {exercises[i["exercise"]].pattern for i in original["items"]}
             - {exercises[i["exercise"]].pattern for i in items}}
 

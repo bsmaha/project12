@@ -621,7 +621,7 @@ def indoor_view(request, pk):
     try:
         ctx["new"] = indoor.build(session, profile, place)
     except workouts.Refused as e:
-        ctx["problem"] = str(e)
+        ctx["problem"], ctx["can_move"] = str(e), place != "indoor" or profile.indoor_equipment is not None
     return render(request, "project12/app/indoor.html", ctx)
 
 

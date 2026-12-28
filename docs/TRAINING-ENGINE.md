@@ -408,9 +408,9 @@ bench are listed once, for full-body training; one tick says whether they can be
 **What the session becomes**
 1. Each exercise stays if it can be done there. Otherwise its first usable approved alternative takes over at the same sets and
    target. Otherwise it is left out and shown as **No equivalent**.
-2. The time this frees goes to exercises from the member's own strength days, at their planned numbers, the missing kind of work
-   first. Never hanging work, and no pulling on a day that had none. Nothing is added within 14 days of pain or illness.
-3. The result never has more sets or takes longer than the original. If it is shorter, the page says so.
+2. Nothing is added for what is left out. The session gets shorter, and the page says so. A shortened session stays at one set
+   of each exercise.
+3. When nothing in the session can be done there, the page offers to postpone or skip it.
 
 Every exercise passes the same checks as any other session: stage, release switch, overhead restriction, unit and limits. The catalog
 has **no alternative for pull-ups or scapular pulls**, and rows only swap between a low bar and rings, so bodyweight-only sessions
@@ -428,4 +428,8 @@ the new session. Postponing or shortening keeps the switch. Swaps during the wor
 | pain, illness and next-day feedback | pulling exercises: comparable evidence, key lift, best sets |
 | other exercises at exactly the plan's sets and target | exercises that replaced another one |
 
-**Design assumptions needing review:** the filling rule in step 2, and pull-ups on an indoor bar not counting.
+**Design assumption needing review:** pull-ups on an indoor bar not counting.
+
+**Not included: filling the freed time** with exercises from the member's other strength days. Equal sets and time in one session
+don't bound the load over several indoor days, or the recovery before the day the exercise was borrowed from. It needs its own rules
+and a professional review first.

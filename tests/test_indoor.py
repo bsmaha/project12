@@ -112,15 +112,65 @@ def use_planned(user, s):
     return s
 
 
-def test_no_pull_up_equivalent_is_said_and_freed_time_uses_the_plan():
+def test_no_pull_up_equivalent_is_said_and_nothing_fills_the_gap():
     u = member(4)
     s = first(u, "pull-up")
+    planned = slugs(s)
     new = indoor.build(s, u.profile, "bodyweight")
     status = {r["name"]: r["status"] for r in new["rows"]}
-    assert status["Strict pull-up"] == status["Low-bar row"] == "missing" and new["no_pulling"]
-    assert "added" in status.values()
-    in_plan = {(i["exercise"], i["sets"], i["target"]) for i in engine.items_of(s.plan_version.template)}
-    assert all((i["exercise"], i["sets"], i["target"]) in in_plan for i in new["items"])
+    assert status["Strict pull-up"] == status["Low-bar row"] == "missing" and new["no_pulling"] and new["shorter"]
+    assert len(new["rows"]) == len(planned) and {i["exercise"] for i in new["items"]} == set(planned) - set(new["missing"])
+
+
+@pytest.mark.parametrize("pullups", [0, 1, 4, 8])
+@pytest.mark.parametrize("place,indoors", [("bodyweight", None), ("indoor", ["rings", "dumbbell"])])
+def test_indoor_days_in_a_row_never_add_load(pullups, place, indoors):
+    """Rain all month: every session switched. Each day holds only its own exercises or what replaced them, set for set."""
+    u = member(pullups, indoors=indoors)
+    switched = list(ScheduledSession.objects.filter(user=u, kind="strength").order_by("date"))
+    planned = {s.pk: {x[0]: x[1:3] for x in items(s)} for s in switched}
+    assert len(switched) >= 8
+    for s in switched:
+        s = use(u, s, place)
+        for a in s.attempts.select_related("exercise", "substituted_from"):
+            source = a.substituted_from or a.exercise
+            assert planned[s.pk][source.slug] == (a.sets_planned, a.target)
+        assert s.attempts.count() + len(s.planned["missing"]) <= len(planned[s.pk])
+
+
+@pytest.mark.parametrize("shorten_first", [True, False])
+def test_a_shortened_session_gains_nothing_when_switched(shorten_first):
+    u = member(4)
+    s = first(u, "pull-up")
+    planned = set(slugs(s))
+    if shorten_first:
+        planner.shorten(s)
+        s = use(u, s, "bodyweight")
+    else:
+        s = use(u, s, "bodyweight")
+        planner.shorten(s)
+        s = use(u, s, "bodyweight")
+    assert s.short and set(slugs(s)) < planned and all(x[1] == 1 for x in items(s))
+
+
+def test_a_gentle_restart_gains_nothing_when_switched():
+    u = member(4)
+    planner.restart(u, reduced=True)
+    for s in ScheduledSession.objects.filter(user=u, kind="strength", short=True):
+        planned = set(slugs(s))
+        s = use(u, s, "bodyweight")
+        assert set(slugs(s)) <= planned and all(x[1] == 1 for x in items(s))
+
+
+def test_nothing_usable_offers_postpone_or_skip(client_for):
+    u = member(4)
+    s = first(u, "pull-up")
+    s.attempts.exclude(exercise__pattern="Pull").delete()
+    page = client_for(u).get(reverse("schedule:indoor", args=[s.pk]) + "?place=bodyweight").content.decode()
+    assert "Nothing in this session" in page and "Use for this session" not in page
+    assert reverse("schedule:cant_train", args=[s.pk]) in page
+    with pytest.raises(workouts.Refused, match="postpone or skip"):
+        indoor.switch(u, s.pk, "bodyweight", "")
 
 
 def test_replaced_exercise_records_what_it_stands_for():
@@ -129,18 +179,6 @@ def test_replaced_exercise_records_what_it_stands_for():
     a = s.attempts.get(exercise__slug="ring-row")
     assert a.substituted_from.slug == "low-bar-row" and a.substitution_reason == "indoor"
     assert indoor.summary(s) == {"label": "Indoor", "missing": []}
-
-
-def test_nothing_is_added_after_pain_or_to_a_day_without_pulling():
-    u = member(4, indoors=["low_bar", "rings"])
-    s = first(u, "pull-up")
-    added = [r for r in indoor.build(s, u.profile, "bodyweight")["rows"] if r["status"] == "added"]
-    past = ScheduledSession.objects.filter(user=u).exclude(pk=s.pk).order_by("-date").first()
-    do(past, days_ago=2, next_day_feeling="pain")
-    assert added and not [r for r in indoor.build(s, u.profile, "bodyweight")["rows"] if r["status"] == "added"]
-    ScheduledSession.objects.filter(pk=past.pk).update(next_day_feeling="")
-    push = ScheduledSession.objects.filter(user=u, kind="strength", status="planned").exclude(attempts__exercise__pattern="Pull").first()
-    assert all(engine.EXERCISES[i["exercise"]]["pattern"] != "Pull" for i in indoor.build(push, u.profile, "indoor")["items"])
 
 
 def test_draft_exercises_stay_behind_the_release_switch(settings):
