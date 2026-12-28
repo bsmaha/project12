@@ -303,6 +303,27 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-feats p { margin: 0; color: var(--p12-ink-2); line-height: 1.5; }
 @media (max-width: 820px) { .p12-feats { grid-template-columns: minmax(0, 1fr); } .p12-feats li { padding: 18px; } .p12-feats-wrap > h2 { padding-top: 48px; } }
 
+/* Progress photos: shown whole, never cropped or adjusted */
+.p12-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.p12-photos--large { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.p12-photos figure, .p12-photocmp figure { margin: 0; min-width: 0; }
+.p12-photos img, .p12-photocmp__pair img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; background: var(--p12-quiet); border-radius: 8px; }
+.p12-photos figcaption, .p12-photocmp figcaption { font-size: var(--p12-small); font-weight: 700; padding-top: 4px; overflow-wrap: anywhere; }
+.p12-shot-add { display: grid; gap: 8px; padding: 12px 14px; border: 2px dashed #8A8F96; border-radius: var(--p12-radius-lg); }
+.p12-shot-add h3 { margin: 0; font-size: 1.1875rem; }
+.p12-shot-add p { margin: 0; font-weight: 700; }
+.p12-shot-add__row, .p12-photocmp__dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.p12-file { position: relative; overflow: hidden; }
+.p12-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.p12-file:focus-within { box-shadow: var(--p12-focus); }
+.p12-file.is-chosen { border-color: var(--p12-blue); background: var(--p12-blue-tint); }
+.p12-photocmp { padding: 20px 16px; width: 100%; max-width: 900px; min-height: calc(100dvh - 76px); gap: 16px; align-content: start; }
+.p12-photocmp__views { display: flex; flex-wrap: wrap; gap: 8px; }
+.p12-photocmp__views .p12-btn { min-height: var(--p12-tap); overflow-wrap: anywhere; }
+.p12-photocmp__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.p12-photocmp__pair p { margin: 0; aspect-ratio: 3 / 4; display: grid; place-items: center; text-align: center; padding: 8px; background: var(--p12-quiet); border-radius: 8px; }
+.p12-photocmp__dates .p12-btn { grid-column: 1 / -1; }
+
 /* Optional features: a day's entries on Today and the day page */
 .p12-agenda { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--p12-line-soft); }
 .p12-agenda li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--p12-line-soft); }

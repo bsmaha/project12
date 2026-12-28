@@ -9,6 +9,7 @@ from donations import views as donate
 from health import api as health_api, views as hv
 from measurements import views as mv
 from nutrition import views as nv
+from photos import views as pv
 from supplements import views as supv
 from training import api, exchange, settings_views as sv, views as tv
 from wellness import views as wv
@@ -130,6 +131,19 @@ data = ([
     path("schema/", exchange.schema, name="schema"),
 ], "data")
 
+photos = ([
+    path("", pv.journal, name="journal"),
+    path("new/", pv.new, name="new"),
+    path("compare/", pv.compare, name="compare"),
+    path("repeat/", pv.schedule, name="schedule"),
+    path("check-in/<int:pk>/", pv.checkin, name="checkin"),
+    path("check-in/<int:pk>/add/", pv.add, name="add"),
+    path("check-in/<int:pk>/delete/", pv.delete_checkin, name="delete_checkin"),
+    path("image/<uuid:pk>/", pv.image, name="image"),
+    path("image/<uuid:pk>/thumb/", pv.image, {"kind": "thumb"}, name="thumb"),
+    path("image/<uuid:pk>/delete/", pv.delete_photo, name="delete_photo"),
+], "photos")
+
 api_v1 = ([
     path("", api.index, name="index"),
     path("me", api.me, name="me"),
@@ -212,6 +226,8 @@ urlpatterns = [
     path("app/profile/review/", sv.review, name="settings_review"),
     path("app/profile/review/decide/", sv.review_decide, name="settings_review_decide"),
     path("app/profile/delete/", acc.delete_account, name="delete_account"),
+    path("app/photos/", include(photos)),
+    path("app/data/photos/<int:part>/", pv.export, name="photos_export"),
     path("app/workout/", include(workouts)),
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),

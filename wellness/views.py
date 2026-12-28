@@ -148,6 +148,8 @@ def record(request, pk):
 @app_view()
 @entry_view
 def delete(request, pk):
+    if DayEntry.objects.filter(pk=pk, user=request.user, module="photos").exists():  # deleted there, where its photos are shown
+        return redirect("photos:checkin", pk)
     return _back_to(request, services.delete(request.user, pk))
 
 

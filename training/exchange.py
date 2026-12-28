@@ -307,8 +307,9 @@ def data_home(request, upload_errors=None):
         imp.date = imp.applied_at or imp.created_at
         imp.rollback_url = reverse("data:rollback", args=[imp.base_version]) if imp.status == "applied" and imp.base_version else ""
         recent.append(imp)
+    from photos.services import export_parts as photo_parts
     from wellness.services import stored
-    return render(request, "project12/app/data.html", {"optional_stored": stored(request.user),
+    return render(request, "project12/app/data.html", {"optional_stored": stored(request.user), "photo_parts": photo_parts(request.user),
         "export_parts": EXPORT_PARTS, "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
         "schema_url": reverse("data:schema"), "recent_imports": recent, "upload_errors": upload_errors or []},
         status=400 if upload_errors else 200)

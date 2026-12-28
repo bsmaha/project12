@@ -1,0 +1,15 @@
+{% extends "project12/base.html" %}
+{% block title %}Repeat photo check-ins · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% url 'photos:journal' as u %}{% include "project12/includes/_back.html" with href=u label="Progress photos" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Repeat photo check-ins</h1>
+    <p class="p12-lede">Puts a check-in on Today and Plan. Skip any you like; nothing depends on them.</p>
+    <label class="p12-field">How often<select name="weeks">{% for v, l in form.fields.weeks.choices %}<option value="{{ v }}"{% if v|stringformat:"s" == form.weeks.value|stringformat:"s" %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% for e in form.weeks.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <label class="p12-field">Starting<input type="date" name="start" required value="{{ form.start.value|date:'Y-m-d'|default:form.start.value }}">{% for e in form.start.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+    <p style="margin:0;color:var(--p12-muted)">Email reminders for photo check-ins are {% if emails %}on{% else %}off{% endif %}. Change that under <a href="{% url 'settings_reminders' %}">Reminders</a>.</p>
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Save</button></div>
+</form>
+{% endblock %}

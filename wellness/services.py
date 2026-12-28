@@ -92,6 +92,8 @@ def lock_entry(user, pk):
 
 def edit_url(e):
     """Where the module that owns an entry edits it, or "" when the short form does."""
+    if e.module == "photos":
+        return reverse("photos:checkin", args=[e.pk])
     if hasattr(e, "dose"):
         return reverse("supplements:log", args=[e.pk])
     return nutrition.edit_url(e) if e.module == "nutrition" else ""
