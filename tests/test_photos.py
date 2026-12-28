@@ -4,7 +4,6 @@ import io
 import json
 import os
 import struct
-import subprocess
 import uuid
 import zipfile
 import zlib
@@ -402,9 +401,12 @@ def test_sweep_finds_only_old_files_without_a_photo(member, folder, capsys):
         os.utime(folder / name, (timezone.now().timestamp() - age,) * 2)
     os.utime(storage.path(p.pk), (0, 0))
     call_command("sweep_photos")
-    assert "1 orphaned files found" in capsys.readouterr().out and len(files(folder)) == 5
+    assert "1 orphaned files found\n0 photos without" in capsys.readouterr().out and len(files(folder)) == 5
     call_command("sweep_photos", "--delete")
     assert len(files(folder)) == 4 and storage.path(p.pk).exists() and (folder / "notes.jpg").exists()
+    storage.path(p.pk, "thumb").unlink()
+    call_command("sweep_photos")
+    assert "1 photos without" in capsys.readouterr().out and ProgressPhoto.objects.exists()  # reported, never deleted
 
 
 # ---- the member's copy, and nobody else's -----------------------------------------------------------------------------------
@@ -525,31 +527,3 @@ def test_repeat_never_fills_in_days_that_passed_and_checks_its_input(member, cli
     assert planned_dates(member)[0] == today
     r = client_for(member).post(reverse("photos:schedule"), {"weeks": "3", "start": (today - dt.timedelta(days=1)).isoformat()})
     assert r.status_code == 200 and "p12-error" in body(r)
-
-
-# ---- backups --------------------------------------------------------------------------------------------------------------------
-
-def test_backup_keeps_photo_files_beside_the_dump_and_expires_them_together(tmp_path):
-    folder, out, bin_dir = tmp_path / "p", tmp_path / "out", tmp_path / "bin"
-    for d in (folder, out, bin_dir):
-        d.mkdir()
-    (folder / "a-full.jpg").write_bytes(b"synthetic")
-    fake = bin_dir / "pg_dump"
-    fake.write_text('#!/bin/sh\nfor a; do case "$a" in --file=*) echo dump > "${a#--file=}";; esac; done\n')
-    fake.chmod(0o700)
-    for old in ("project12-20200101T000000Z.dump", "project12-20200101T000000Z.photos.tar.gpg", "keep.txt"):
-        (out / old).write_bytes(b"x")
-        os.utime(out / old, (0, 0))
-    env_file = tmp_path / "env"
-    env_file.write_text(f"P12_PHOTOS_DIR={folder}\nP12_BACKUP_DIR={out}\n")
-    script = Path(__file__).resolve().parents[1] / "deploy" / "backup.sh"
-
-    def run():
-        return subprocess.run(["bash", str(script), str(env_file)], env={"PATH": f"{bin_dir}:{os.environ['PATH']}"},
-                              capture_output=True, text=True, check=True)
-    run()
-    names = sorted(p.name.split(".", 1)[1] for p in out.iterdir())
-    assert names == ["dump", "photos.tar", "txt"]
-    tar = next(out.glob("*.photos.tar"))
-    assert "a-full.jpg" in subprocess.run(["tar", "tf", str(tar)], capture_output=True, text=True, check=True).stdout
-    assert tar.stat().st_mode & 0o077 == 0

@@ -43,7 +43,12 @@ trap on_exit EXIT
 
 svc_stop  # no web worker writes while the snapshot is taken and the database is replaced
 if [[ $WITH_DB -eq 1 ]]; then
-  "$(dirname "$0")/backup.sh" "$P12_ENV_FILE" >/dev/null && echo "rollback: took a backup of the current state first"
+  # Only the database is replaced, so only that is needed; the photo files stay as they are.
+  if P12_BACKUP_DB_ONLY=1 "$(dirname "$0")/backup.sh" "$P12_ENV_FILE" >/dev/null; then
+    echo "rollback: took a backup of the current state first"
+  else
+    echo "rollback: WARNING the backup of the current state reported a failure (see above); continuing" >&2
+  fi
   # pg_restore --clean cannot drop tables the dump does not know about (ones the update added), so drop the app
   # role's objects in THIS database and load the dump in ONE transaction: any error leaves it exactly as it was.
   { echo "DROP OWNED BY CURRENT_USER;"
