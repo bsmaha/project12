@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "health",
     "wellness",
     "nutrition",
+    "measurements",
     "supplements",
     "coach",
     "oauth2_provider",

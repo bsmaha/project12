@@ -342,6 +342,25 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
   .p12-shop li, .p12-shop__tick { min-height: 0; padding: 2px 0; break-inside: avoid; }
 }
 
+/* Measurements: value forms, value lists, unit and period switches */
+.p12-value { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; align-items: start; }
+.p12-value--pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.p12-value__unit { align-self: center; padding-top: 30px; font-weight: 700; color: var(--p12-muted); overflow-wrap: anywhere; }
+.p12-value__wide { grid-column: 1 / -1; }
+.p12-values { list-style: none; margin: 0; padding: 0; }
+.p12-values li { border-top: 1px solid var(--p12-line-soft); }
+.p12-values li > a, .p12-values li > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; text-decoration: none; }
+.p12 .p12-values li > a { color: var(--p12-ink); }
+.p12-values li > * > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.p12-values small { display: block; font-size: var(--p12-small); color: var(--p12-muted); }
+.p12-values__now { flex: none; text-align: right; }
+.p12-segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 2px solid var(--p12-ink); border-radius: var(--p12-radius); overflow: hidden; background: var(--p12-ground); }
+.p12 .p12-segment a, .p12-segment button { font: inherit; font-size: 1rem; font-weight: 700; min-height: var(--p12-tap); border: 0; background: none; color: var(--p12-ink); display: flex; align-items: center; justify-content: center; text-decoration: none; cursor: pointer; }
+.p12 .p12-segment [aria-current], .p12-segment [aria-pressed="true"] { background: var(--p12-ink); color: #fff; }
+.p12-compare { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.p12-compare dt { line-height: 1.35; font-size: .875rem; font-weight: 700; color: var(--p12-muted); }
+.p12-compare dd { margin: 0; font-size: 1.375rem; font-weight: 700; }
+
 /* Supplements */
 .p12-supp-pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: end; }
 .p12-supp-set { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px 12px; }

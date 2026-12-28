@@ -1,0 +1,2 @@
+{# One labelled select. f: BoundField, label. #}
+<label class="p12-field">{{ label }}<select name="{{ f.html_name }}">{% for v, l in f.field.choices %}<option value="{{ v }}"{% if v == f.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% for e in f.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
