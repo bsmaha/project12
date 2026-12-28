@@ -9,6 +9,21 @@ from .modules import BY_CODE
 RANGE_DAYS = 366
 
 
+def happened_at(profile, entry, day, time):
+    """The moment a member says an entry happened, or a ValidationError that says why it can't be."""
+    if abs((day - entry.date).days) > RANGE_DAYS:
+        raise forms.ValidationError("Choose a day within a year of the planned day.")
+    before = entry.done_at.astimezone(profile.tz) if entry.done_at else None
+    if before and (day, time) == (before.date(), dt.time(before.hour, before.minute)):
+        return entry.done_at  # untouched: keep the exact moment, also in a repeated hour
+    moment = services.local_moment(profile, day, time)
+    if moment is None:
+        raise forms.ValidationError("The clocks went forward and skipped that time. Choose another.")
+    if moment > timezone.now():
+        raise forms.ValidationError("That time hasn't happened yet.")
+    return moment
+
+
 class EntryForm(forms.Form):
     """Add or change a planned entry. The module can't change afterwards."""
 
@@ -49,16 +64,5 @@ class RecordedForm(forms.Form):
         data = super().clean()
         if self.entry.status != "done" or not data.get("done_date") or not data.get("done_time"):
             return data
-        if abs((data["done_date"] - self.entry.date).days) > RANGE_DAYS:
-            raise forms.ValidationError("Choose a day within a year of the planned day.")
-        before = self.entry.done_at.astimezone(self.profile.tz)
-        if (data["done_date"], data["done_time"]) == (before.date(), dt.time(before.hour, before.minute)):
-            data["done_at"] = self.entry.done_at  # untouched: keep the exact moment, also in a repeated hour
-            return data
-        moment = services.local_moment(self.profile, data["done_date"], data["done_time"])
-        if moment is None:
-            raise forms.ValidationError("The clocks went forward and skipped that time. Choose another.")
-        if moment > timezone.now():
-            raise forms.ValidationError("That time hasn't happened yet.")
-        data["done_at"] = moment
+        data["done_at"] = happened_at(self.profile, self.entry, data["done_date"], data["done_time"])
         return data

@@ -53,7 +53,7 @@ def profile(request):
     ]
     on = [BY_CODE[c].label for c in wellness.enabled(user)]
     groups.insert(3, {"title": "Optional features", "rows": [
-        {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}]})
+        {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}, *wellness.links(user)]})
     if "strength" in wellness.enabled(user):
         groups[1]["rows"].append({"label": "Full-body training", "url": reverse("settings_full_body"),
                                   "value": ("On" if p.full_body else "Chosen, not available yet" if p.training_focus == "full_body"

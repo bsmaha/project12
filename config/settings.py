@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "donations",
     "health",
     "wellness",
+    "supplements",
     "coach",
     "oauth2_provider",
     "connector",

@@ -1,0 +1,27 @@
+{% extends "project12/base.html" %}
+{# One planned dose. form: LogForm; entry with entry.dose; row from wellness.services.row. #}
+{% block title %}{{ entry.title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1" style="overflow-wrap:anywhere">{{ entry.title }}</h1>
+    <p class="p12-lede">Planned {{ entry.date|date:"D j M" }}{% if entry.time %}, {{ row.time }}{% endif %} · {{ entry.dose.detail }} · {{ row.status_label }}</p>
+    {% if entry.dose.instructions %}<p style="margin:0;overflow-wrap:anywhere">{{ entry.dose.instructions }}</p>{% endif %}
+    {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+    <form method="post" id="p12-log" style="display:grid;gap:16px">{% csrf_token %}<input type="hidden" name="was" value="{{ entry.status }}">
+      <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">What happened</legend>
+        {% for v, l in form.status.field.choices %}{% if v != "done" or not later %}<label class="p12-option"><input type="radio" name="status" value="{{ v }}" required{% if v == form.status.value %} checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title" style="font-size:1.0625rem">{{ l }}</span></span></label>{% endif %}{% endfor %}
+        {% include "project12/app/supplements/_errors.html" with f=form.status %}</fieldset>
+      {% if not later %}<fieldset class="p12-supp-taken"><legend class="p12-legend">If taken</legend>
+        <label class="p12-field">Day<input type="date" name="done_date" value="{{ form.done_date.value|date:'Y-m-d'|default:form.done_date.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.done_date %}</label>
+        <label class="p12-field">Time<input type="time" name="done_time" value="{{ form.done_time.value|time:'H:i'|default:form.done_time.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.done_time %}</label>
+        <label class="p12-field">Amount in {{ unit }} (optional)<input type="number" name="taken" min="0" step="any" inputmode="decimal" value="{{ form.taken.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.taken %}</label></fieldset>{% endif %}
+      <label class="p12-field">Note (optional)<input type="text" name="note" maxlength="300" value="{{ form.note.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.note %}</label>
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+    {% if entry.dose.supplement_id %}<a class="p12-agenda__add" href="{% url 'supplements:edit' entry.dose.supplement_id %}">Change the supplement or its schedule</a>{% endif %}
+    <form method="post" action="{% url 'wellness:delete' entry.pk %}" style="display:grid">{% csrf_token %}<button class="p12-btn p12-btn--stop">Delete this entry</button></form>
+  </main>
+</div>
+{% endblock %}
