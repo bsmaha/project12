@@ -5,6 +5,7 @@ every page and reminder at once while its entries stay stored. Nothing here read
 import datetime as dt
 from collections import Counter
 
+from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -27,10 +28,16 @@ class ModuleOff(Exception):
 
 # ---- settings -----------------------------------------------------------------------------------------------------
 
+def available():
+    """Codes of the modules this server offers. One that isn't is off for everyone, whatever they chose before; their
+    choice and entries stay stored, and they can still export and delete them."""
+    return [c for c in CODES if c != "photos" or settings.P12_PHOTOS]
+
+
 def enabled(user):
-    """Codes of the modules this member has turned on, in display order."""
+    """Codes of the modules this member has turned on and the server offers, in display order."""
     on = set(ModuleSetting.objects.filter(user=user, enabled=True).values_list("module", flat=True))
-    return [c for c in CODES if c in on]
+    return [c for c in available() if c in on]
 
 
 def day_modules(user):
@@ -38,7 +45,7 @@ def day_modules(user):
 
 
 def reminder_modules(user):
-    return list(ModuleSetting.objects.filter(user=user, enabled=True, reminders=True, module__in=DAY_CODES)
+    return list(ModuleSetting.objects.filter(user=user, enabled=True, reminders=True, module__in=set(DAY_CODES) & set(available()))
                 .values_list("module", flat=True))
 
 
@@ -48,7 +55,7 @@ def set_enabled(user, codes):
     back on never restarts emails by itself."""
     from coach.hooks import feature_off
     on = set(enabled(user))
-    for code in CODES:
+    for code in available():
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
             if code == supplements.MODULE:
@@ -63,7 +70,7 @@ def set_enabled(user, codes):
 def require_on(user, code):
     """Every write to a module's data starts here, inside its transaction. The setting stays locked until the write
     commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
-    if not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
+    if code not in available() or not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
         raise ModuleOff(code)
 
 

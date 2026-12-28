@@ -180,6 +180,8 @@ PROJECT12_WELLNESS_IMPORT_MAX_BYTES = 2 * 1024 * 1024  # optional features: year
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Full-body training (#29) is an unreviewed draft: "1" only on a test server, until docs/TRAINING-ENGINE.md, section 12 is met
 P12_FULL_BODY = env_bool("P12_FULL_BODY", False)
+# Progress photos (#31) are kept off until they are stored in each member's own Google Drive instead of on this server.
+P12_PHOTOS = env_bool("P12_PHOTOS", False)
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 # Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which
