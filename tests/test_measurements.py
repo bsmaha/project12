@@ -574,3 +574,66 @@ def test_turning_off_waits_for_a_write_and_same_forms_at_once_store_once():
     late = run(lambda: services.save_new(u, values(value="70"), when(u)))
     late.join(10)
     assert results[-1] == "ModuleOff" and Reading.objects.count() == 1
+
+
+# ---- identical values (MA's review of PR 35) ----------------------------------------------------------------------------------------
+
+def test_correcting_into_an_exact_copy_is_refused_and_loses_nothing(member, c):
+    first = reading(member, value="80", source="home", note="a")
+    second = reading(member, value="81", source="home", note="a")
+    before = snapshot()
+    url = reverse("measurements:edit", args=[second.pk])
+    same = {"waist": "80", "waist_unit": "cm", "date": day(member).isoformat(), "source": "home", "note": "a"}
+    page = body(c.post(url, same))
+    assert "already have exactly this value" in page and 'value="80"' in page
+    assert snapshot() == before
+    assert add(c, "body", member, **same).status_code == 302  # the resubmission finds the first one
+    assert snapshot() == before
+    assert c.post(url, {**same, "time": "00:00"}).status_code == 302  # told apart by a time
+    assert Reading.objects.count() == 2
+    assert c.post(reverse("measurements:edit", args=[first.pk]), same).status_code == 302  # saving it unchanged is fine
+
+
+def test_copies_that_already_exist_never_break_a_resubmission(member, c):
+    a, b = reading(member, value="80"), reading(member, value="80")
+    e = cadence(member, every=1) and DayEntry.objects.get(date=day(member))
+    data = {"waist": "80", "waist_unit": "cm", "date": day(member).isoformat()}
+    assert add(c, "body", member, **data).status_code == 302
+    assert c.post(reverse("measurements:edit", args=[b.pk]), data).status_code == 302  # unchanged
+    assert add(c, "body", member, **data, query=f"?entry={e.pk}").status_code == 302
+    assert list(Reading.objects.order_by("pk").values_list("pk", "entry")) == [(a.pk, e.pk), (b.pk, None)]
+
+
+def test_a_reminder_links_the_identical_value_already_saved(member, c):
+    r = reading(member, value="80", source="home")
+    was = Reading.objects.values(*services.AS_ENTERED, "created_at", "updated_at").get()
+    cadence(member, every=1)
+    e = DayEntry.objects.get(date=day(member))
+    query = f"?entry={e.pk}"
+    for _ in range(2):  # and a retry
+        assert add(c, "body", member, waist="80", source="home", query=query).status_code == 302
+    e.refresh_from_db()
+    assert e.status == "done" and Reading.objects.get().entry_id == e.pk
+    assert Reading.objects.values(*services.AS_ENTERED, "created_at", "updated_at").get() == was
+    c.post(reverse("wellness:record", args=[e.pk]), {"status": "planned"})
+    page = body(c.get(reverse("measurements:add", args=["body"]) + query))
+    assert "Already recorded" in page and reverse("measurements:edit", args=[r.pk]) in page and 'name="waist"' not in page
+    add(c, "body", member, weight="81", query=query)
+    e.refresh_from_db()
+    assert e.status == "done" and Reading.objects.count() == 2
+
+
+def test_a_value_that_answers_another_reminder_is_refused_not_moved(member, c):
+    cadence(member, every=1, title="Morning")
+    cadence(member, every=1, title="Evening")
+    one, two = (DayEntry.objects.get(date=day(member), title=t) for t in ("Morning", "Evening"))
+    add(c, "body", member, waist="80", query=f"?entry={one.pk}")
+    before = snapshot()
+    for _ in range(2):
+        page = body(add(c, "body", member, waist="80", weight="81", query=f"?entry={two.pk}"))
+        assert "already saved for “Morning”" in page and 'value="81"' in page
+        assert snapshot() == before  # not half saved either
+    wellness.record(member, one.pk, "planned")  # an undone reminder still owns its value
+    assert "already saved for" in body(add(c, "body", member, waist="80", query=f"?entry={two.pk}"))
+    add(c, "body", member, waist="80", note="after dinner", query=f"?entry={two.pk}")
+    assert set(Reading.objects.values_list("entry", flat=True)) == {one.pk, two.pk}

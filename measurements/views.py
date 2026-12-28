@@ -117,12 +117,12 @@ def _add(request, title, series_list, back):
         try:
             saved = services.save_new(user, form.values(), form.common(), entry and entry.pk)
         except wellness.Refused as err:
-            messages.info(request, str(err))
-            return redirect(request.get_full_path())
-        messages.info(request, "Saved.")
-        if entry:
-            return redirect("today")
-        return redirect(_series_url(_of(saved[0])) if len(saved) == 1 else reverse("measurements:home"))
+            form.add_error(None, str(err))  # what was typed stays on the page
+        else:
+            messages.info(request, "Saved.")
+            if entry:
+                return redirect("today")
+            return redirect(_series_url(_of(saved[0])) if len(saved) == 1 else reverse("measurements:home"))
     return render(request, "project12/app/measurements/values.html", {
         "title": title, "form": form, "entry": entry, "back": back,
         "kept": [{"label": _of(r).label, "text": services.value_text(r), "pk": r.pk} for r in kept]})
@@ -190,9 +190,13 @@ def edit(request, pk):
     s = _of(reading)
     form = ValuesForm(request.user.profile, [s], services.display_units(request.user), request.POST or None, reading=reading)
     if request.method == "POST" and form.is_valid():
-        services.update_reading(request.user, pk, {**form.values()[0], **form.common()})
-        messages.info(request, "Saved.")
-        return redirect(_series_url(s))
+        try:
+            services.update_reading(request.user, pk, {**form.values()[0], **form.common()})
+        except wellness.Refused as err:
+            form.add_error(None, str(err))
+        else:
+            messages.info(request, "Saved.")
+            return redirect(_series_url(s))
     return render(request, "project12/app/measurements/values.html", {
         "title": f"Correct {s.label}", "form": form, "reading": reading, "back": _series_url(s)})
 

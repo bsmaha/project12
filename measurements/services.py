@@ -161,6 +161,32 @@ def overview(user):
 # Every write below checks for itself that the module is on and the row is the member's own (else ModuleOff or
 # DoesNotExist). The module's lock also puts one member's writes in a row, so a form sent twice at once is stored once.
 
+AS_ENTERED = ("value", "value2", "unit", "date", "time", "source", "note", "fasting", "reported_range")
+
+
+def _identical(user, fields):
+    """The member's readings that say exactly the same, oldest first. Call with the module's lock held."""
+    return Reading.objects.filter(user=user, **{k: fields[k] for k in ("metric", "custom", *AS_ENTERED)}).order_by("pk")
+
+
+def _store(user, fields, entry):
+    """The reading that says this: the one already there, or a new one. `entry` is linked to it. A reading answers one
+    reminder at most, so one that already answers another is refused, not moved."""
+    same = list(_identical(user, fields).select_related("entry"))
+    if not same:
+        return Reading.objects.create(user=user, entry=entry, **fields)
+    if entry is None:
+        return same[0]
+    free = next((r for r in same if r.entry_id is None), None)
+    if free is None:
+        other = same[0].entry
+        raise wellness.Refused(f"Exactly this value is already saved for “{other.title}” on {other.date.day} {other.date:%b}. "
+                               "Add a time or a note if this is another measurement, or mark this reminder as done without values.")
+    Reading.objects.filter(pk=free.pk).update(entry=entry)  # only the link: the value and its history stay as they are
+    free.entry = entry
+    return free
+
+
 @transaction.atomic
 def save_new(user, values, common, entry_pk=None):
     """Store the values of one form. Sending the same form twice stores them once. With `entry_pk`, the values answer
@@ -175,7 +201,7 @@ def save_new(user, values, common, entry_pk=None):
     if entry and any((r.metric, r.custom_id) in {(v["metric"], v["custom"] and v["custom"].pk) for v in values}
                      for r in entry.readings.all()):
         raise wellness.Refused("This reminder already has that value. Correct it instead of adding it again.")
-    saved = [Reading.objects.get_or_create(user=user, **v, **common, defaults={"entry": entry})[0] for v in values]
+    saved = [_store(user, {**v, **common}, entry) for v in values]
     if entry:
         wellness.record(user, entry.pk, "done")
     return saved
@@ -183,9 +209,15 @@ def save_new(user, values, common, entry_pk=None):
 
 @transaction.atomic
 def update_reading(user, pk, fields):
+    """Correct a reading. Refused when it would become an exact copy of another: merging the two would lose one, so the
+    member decides."""
     wellness.require_on(user, MODULE)
     r = Reading.objects.select_for_update().get(pk=pk, user=user)
-    for k in ("value", "value2", "unit", "date", "time", "source", "note", "fasting", "reported_range"):
+    new = {"metric": r.metric, "custom": r.custom, **{k: fields[k] for k in AS_ENTERED}}
+    if any(getattr(r, k) != new[k] for k in AS_ENTERED) and _identical(user, new).exclude(pk=pk).exists():
+        raise wellness.Refused("You already have exactly this value for that day and time. Nothing was changed. "
+                               "If this one is a duplicate, delete it below; otherwise give it a time or a note.")
+    for k in AS_ENTERED:
         setattr(r, k, fields[k])
     r.save()
     return r
