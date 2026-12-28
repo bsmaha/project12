@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 import os
+import threading
+import uuid
 from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -32,7 +34,7 @@ def google(settings, monkeypatch):
 
 
 def connect(user, google):
-    services.connect(user, {"access_token": google.access(), "refresh_token": "refresh-Synthetic-token", "expires_in": 3599}, google.account, google.address)
+    services.connect(user, google.consent(), google.account, google.address)
     conn = services.connection(user)
     drive.folder(conn, drive.token(conn))
     return services.connection(user)
@@ -58,21 +60,32 @@ def check_in(user, ago=0, **kw):
 def photo(user, google, view="Front", ago=0, entry=None):
     """What the browser does: the file into Drive, then its record here."""
     e = entry or check_in(user, ago)
-    drive_id = google.put(f"{e.date} {view}.jpg", b"\xff\xd8 synthetic", services.connection(user).folder_id)
-    return services.add_photo(user, e.pk, view, drive_id, **SIZE)
+    return services.add_photo(user, e.pk, view, in_drive(user, google, f"{e.date} {view}.jpg"), services.connection(user).key, **SIZE)
 
 
-def sent(view, drive_id="file_000000000000"):
-    return {"view": view, "drive_id": drive_id, **SIZE}
+def in_drive(user, google, name="x.jpg"):
+    conn = services.connection(user)
+    return google.put(name, b"\xff\xd8 synthetic", conn.folder_id, owner=conn.account_id)
+
+
+def sent(view, user=None, google=None, drive_id=None):
+    """What photos.js posts. With `google`: after it has put the file there."""
+    conn = services.connection(user) if user else None
+    return {"view": view, "drive_id": drive_id or (in_drive(user, google) if google else "file_000000000000"),
+            "key": conn.key if conn else uuid.uuid4(), **SIZE}
 
 
 def body(r):
     return r.content.decode()
 
 
+def unescape(r):
+    return body(r).replace("&#x27;", "'")
+
+
 # ---- adding -----------------------------------------------------------------------------------------------------------
 
-def test_front_side_back_and_own_view_make_one_done_check_in(member, client_for):
+def test_front_side_back_and_own_view_make_one_done_check_in(member, client_for, google):
     c = client_for(member)
     today = member.profile.today().isoformat()
     r = c.post(reverse("photos:new"), {"date": today})
@@ -80,7 +93,7 @@ def test_front_side_back_and_own_view_make_one_done_check_in(member, client_for)
     e = DayEntry.objects.get()
     assert e.status == "planned" and r["Location"] == reverse("photos:checkin", args=[e.pk])
     for view in ("front", "Side", " BACK ", "Arms  up"):
-        c.post(reverse("photos:add", args=[e.pk]), sent(view, f"file_{view.strip().lower():x<12}".replace(" ", "")))
+        c.post(reverse("photos:add", args=[e.pk]), sent(view, member, google))
     e.refresh_from_db()
     assert e.status == "done" and {p.view for p in e.photos.all()} == {"Front", "Side", "Back", "Arms up"}
     page = body(c.get(reverse("photos:checkin", args=[e.pk])))
@@ -99,11 +112,12 @@ def test_a_check_in_without_photos_is_fine(member, client_for):
 
 def test_a_second_photo_for_a_view_never_replaces_the_first(member, client_for, google):
     p = photo(member, google)
-    r = client_for(member).post(reverse("photos:add", args=[p.entry_id]), sent("FRONT"))
-    assert r.status_code == 400 and "already has a Front photo" in r.json()["error"]
+    r = client_for(member).post(reverse("photos:add", args=[p.entry_id]), sent("FRONT", member, google))
+    assert r.status_code == 400 and r.json()["refused"] and r.json()["remove"] and "already has a Front photo" in r.json()["error"]
     assert ProgressPhoto.objects.get() == p
-    with pytest.raises(IntegrityError), transaction.atomic():
-        ProgressPhoto.objects.create(entry=p.entry, view="Front", width=1, height=1)
+    for view, drive_id in (("Front", "file_other"), ("Side", p.drive_id)):
+        with pytest.raises(IntegrityError), transaction.atomic():
+            ProgressPhoto.objects.create(entry=p.entry, view=view, drive_id=drive_id, width=1, height=1)
 
 
 def test_no_photos_on_a_later_day_and_at_most_ten_views(member, google, monkeypatch):
@@ -115,11 +129,11 @@ def test_no_photos_on_a_later_day_and_at_most_ten_views(member, google, monkeypa
         photo(member, google, "Side", entry=e)
 
 
-@pytest.mark.parametrize("change", [{"drive_id": "../../about"}, {"drive_id": "a" * 200}, {"drive_id": ""}, {"width": "0"}, {"height": "99999"}, {"width": "x"}])
+@pytest.mark.parametrize("change", [{"drive_id": "../../about"}, {"drive_id": "a" * 200}, {"drive_id": ""}, {"width": "0"}, {"height": "99999"}, {"width": "x"}, {"key": "x"}])
 def test_only_something_that_can_be_a_drive_photo_is_recorded(member, client_for, change):
     e = check_in(member)
-    assert client_for(member).post(reverse("photos:add", args=[e.pk]), sent("Front") | change).status_code == 400
-    assert "short name" in client_for(member).post(reverse("photos:add", args=[e.pk]), sent("  ")).json()["error"]
+    assert client_for(member).post(reverse("photos:add", args=[e.pk]), sent("Front", member) | change).status_code == 400
+    assert "short name" in client_for(member).post(reverse("photos:add", args=[e.pk]), sent("  ", member)).json()["error"]
     e.refresh_from_db()
     assert e.status == "planned" and not ProgressPhoto.objects.exists()
 
@@ -188,7 +202,7 @@ def test_connecting_asks_only_for_the_apps_own_files_and_keeps_tokens_encrypted(
     conn = services.connection(newcomer)
     assert conn.connected and b"Synthetic" not in bytes(conn.refresh_token) + bytes(conn.access_token)
     got = c.post(reverse("photos:drive_token"), {"folder": "1"})
-    assert got["Cache-Control"] == "no-store, private" and set(got.json()) == {"token", "folder"}
+    assert got["Cache-Control"] == "no-store, private" and set(got.json()) == {"ok", "token", "key", "folder"}
     assert google.folders[got.json()["folder"]]["name"] == drive.FOLDER
     assert "refresh-Synthetic" not in body(got)
 
@@ -242,7 +256,7 @@ def test_access_that_ended_at_google_asks_to_connect_again(member, client_for, g
     assert c.post(reverse("photos:drive_token"), {"fresh": "1"}).json()["token"] != first
     DriveConnection.objects.update(expires_at=timezone.now() + dt.timedelta(minutes=5))
     assert c.post(reverse("photos:drive_token")).json()["token"] != first
-    google.refresh_ok = False
+    google.end()
     assert c.post(reverse("photos:drive_token"), {"fresh": "1"}).status_code == 409
     assert "Connect Google Drive again" in body(c.get(reverse("photos:journal"))) and ProgressPhoto.objects.exists()
 
@@ -253,11 +267,11 @@ def test_tokens_are_bound_to_their_owner_and_never_logged(member, client_for, go
     mine = services.connection(member)
     DriveConnection.objects.create(user=other, account_id="perm-9", address="b@example.com", refresh_token=mine.refresh_token, access_token=mine.access_token, expires_at=mine.expires_at)
     assert client_for(other).post(reverse("photos:drive_token")).status_code == 409  # copied over: it can't be opened
-    google.down = True
     p = photo(member, google)
+    google.down = True
     c = client_for(member)
     assert c.post(reverse("photos:drive_token"), {"fresh": "1"}).status_code == 502
-    assert "Nothing was changed" in body(c.post(reverse("photos:delete_photo", args=[p.pk]), follow=True))
+    assert "confirm the deletion, so the photo is still listed" in unescape(c.post(reverse("photos:delete_photo", args=[p.pk]), follow=True))
     assert "google drive" in caplog.text and not any(w in caplog.text for w in ("Synthetic", p.drive_id, "http", "member@"))
 
 
@@ -331,7 +345,7 @@ def writes(user, entry, photo):
     today = user.profile.today()
     return [lambda: services.open_day(user, today - dt.timedelta(days=9)),
             lambda: services.change(user, entry.pk, {"date": today, "title": "Changed", "note": ""}),
-            lambda: services.add_photo(user, entry.pk, "Side", "file_000000000000", **SIZE),
+            lambda: services.add_photo(user, entry.pk, "Side", "file_000000000000", uuid.uuid4(), **SIZE),
             lambda: services.delete_photo(user, photo.pk), lambda: services.delete_check_in(user, entry.pk),
             lambda: services.set_schedule(user, 4, today), lambda: services.top_up(user)]
 
@@ -389,7 +403,7 @@ def test_when_google_is_down_nothing_is_deleted_and_when_disconnected_only_the_r
     c = client_for(member)
     google.down = True
     for name, pk in (("delete_photo", p.pk), ("delete_checkin", p.entry_id)):
-        assert "Nothing was changed" in body(c.post(reverse(f"photos:{name}", args=[pk]), follow=True))
+        assert "still listed here" in body(c.post(reverse(f"photos:{name}", args=[pk]), follow=True))
     assert ProgressPhoto.objects.exists()
     google.down = False
     c.post(reverse("photos:drive_disconnect"))
@@ -431,12 +445,278 @@ def test_an_account_is_deleted_even_when_google_is_down(member, client_for, goog
     assert not type(member).objects.filter(pk=member.pk).exists()
 
 
-def test_two_members_with_one_google_account_do_not_cut_each_other_off(member, client_for, google):
+# ---- what Google doesn't confirm ---------------------------------------------------------------------------------------------
+
+def test_a_check_in_that_is_only_partly_deleted_says_so_and_can_be_tried_again(member, client_for, google):
+    e = check_in(member)
+    first, second = photo(member, google, entry=e), photo(member, google, "Side", entry=e)
+    google.fails = {("DELETE", f"/drive/v3/files/{second.drive_id}"): 500}
+    c = client_for(member)
+    page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert "Only 1 photo deleted. Google Drive didn't confirm the deletion, so the other one is still listed here." in page
+    assert list(e.photos.all()) == [second] and first.drive_id not in google.files and second.drive_id in google.files
+    google.fails = {}
+    assert "Check-in deleted, with its photos." in body(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert not DayEntry.objects.exists() and not google.photos
+
+
+def test_a_photo_added_while_its_check_in_is_deleted_is_kept(member, client_for, google):
+    e = photo(member, google).entry
+
+    def before(method, path):
+        if method == "DELETE":
+            google.before = None
+            photo(member, google, "Side", entry=e)
+    google.before = before
+    assert "was added while" in body(client_for(member).post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert [p.view for p in e.photos.all()] == ["Side"]
+
+
+def test_a_used_up_token_is_replaced_while_deleting_and_adding(member, client_for, google):
+    c = client_for(member)
+    p = photo(member, google)
+    google.live.clear()
+    assert "Front photo deleted." in body(c.post(reverse("photos:delete_photo", args=[p.pk]), follow=True))
+    data = sent("Side", member, google)
+    google.live.clear()
+    assert c.post(reverse("photos:add", args=[p.entry_id]), data).json() == {"ok": True}
+    google.live.clear()
+    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).status_code == 200
+
+
+@pytest.mark.parametrize("trouble", [{"fails": {("POST", "/revoke"): 503}}, {"fails": {("POST", "/revoke"): 400}}, {"down": True}])
+def test_disconnecting_is_not_reported_until_google_confirms_it(member, client_for, google, trouble):
+    c = client_for(member)
+    for k, v in trouble.items():
+        setattr(google, k, v)
+    page = unescape(c.post(reverse("photos:drive_disconnect"), follow=True))
+    assert "still connected here" in page and "https://myaccount.google.com/connections" in page and "Google Drive disconnected" not in page
+    assert services.connection(member).connected and google.grants
+    google.fails, google.down = {}, False
+    assert "Google Drive disconnected." in body(c.post(reverse("photos:drive_disconnect"), follow=True))
+    assert not services.connection(member).connected and not google.grants and not google.live
+
+
+def test_disconnecting_works_when_the_access_had_already_ended(member, client_for, google):
+    google.end()
+    assert "Google Drive disconnected." in body(client_for(member).post(reverse("photos:drive_disconnect"), follow=True))
+    assert not services.connection(member).connected
+
+
+@pytest.mark.parametrize("trouble,said,unsaid", [
+    ({}, ["is in the trash"], ["confirm"]),
+    ({"fails": {("PATCH", "/drive"): 500}}, ["it may still be in your Google Drive"], ["myaccount"]),
+    ({"fails": {("POST", "/revoke"): 500}}, ["is in the trash", "https://myaccount.google.com/connections"], []),
+    ({"down": True}, ["it may still be in your Google Drive", "https://myaccount.google.com/connections"], ["is in the trash of"]),
+    (None, ["are still in your Google Drive"], ["confirm", "myaccount"])], ids=["fine", "folder", "revoke", "down", "disconnected"])
+@pytest.mark.parametrize("what", ["features_delete", "delete_account"])
+@pytest.mark.django_db(transaction=True)  # so that the commit hooks run before the page answers, as in production
+def test_deleting_everything_says_what_google_confirmed(member, client_for, google, what, trouble, said, unsaid):
+    photo(member, google)
+    if trouble is None:
+        services.disconnect(member)
+    for k, v in (trouble or {}).items():
+        setattr(google, k, v)
+    data = {"modules": ["photos"], "confirm": "delete"} if what == "features_delete" else {"confirm": "on", "password": "a-long-test-password"}
+    c = client_for(member)
+    page = unescape(c.post(reverse(what), data, follow=True))
+    assert not DriveConnection.objects.exists() and not ProgressPhoto.objects.exists()
+    assert all(w in page for w in said) and not any(w in page for w in unsaid), page
+
+
+# ---- only this member's photos, in this member's folder ------------------------------------------------------------------------
+
+def test_only_a_jpeg_in_the_members_own_photo_folder_is_recorded(member, client_for, google):
     other = make_user("b@example.com", onboarded_at=timezone.now())
     days.set_enabled(other, ["photos"])
-    connect(other, google)
-    client_for(member).post(reverse("photos:drive_disconnect"))
-    assert client_for(other).post(reverse("photos:drive_token"), {"fresh": "1"}).status_code == 200
+    google.account = "perm-2"
+    theirs = in_drive(connect(other, google).user, google)
+    google.account = "perm-1"
+    folder = services.connection(member).folder_id
+    trashed = in_drive(member, google)
+    google.files[trashed]["trashed"] = True
+    wrong = {"invented": "file_999999999999", "folder": folder, "another member's": theirs, "in the trash": trashed,
+             "elsewhere in the Drive": google.put("x.jpg", b"x"), "in another folder": google.put("x.jpg", b"x", google.put("y", b"", mime=drive.FOLDER_TYPE)),
+             "not a photo": google.put("x.pdf", b"x", folder, "application/pdf"), "not a JPEG": google.put("x.png", b"x", folder, "image/png")}
+    e = check_in(member)
+    c = client_for(member)
+    for what, drive_id in wrong.items():
+        r = c.post(reverse("photos:add", args=[e.pk]), sent("Front", member, drive_id=drive_id))
+        assert r.status_code == 400 and "isn't in your photo folder" in r.json()["error"], what
+    e.refresh_from_db()
+    assert not ProgressPhoto.objects.exists() and e.status == "planned"
+    assert all(method == "GET" for method, url in google.calls if "/drive/v3/files/" in url)  # looked at, never touched
+    assert set(wrong.values()) - {"file_999999999999"} <= set(google.files)
+
+
+def test_a_file_is_recorded_once_and_saying_it_again_is_fine(member, client_for, google):
+    e = check_in(member)
+    c = client_for(member)
+    data = sent("Front", member, google)
+    for _ in range(2):  # the first answer got lost
+        assert c.post(reverse("photos:add", args=[e.pk]), data).json() == {"ok": True}
+    p = ProgressPhoto.objects.get()
+    for entry, view in ((e, "Side"), (check_in(member, ago=7), "Front")):
+        r = c.post(reverse("photos:add", args=[entry.pk]), {**data, "view": view})
+        assert r.status_code == 400 and r.json()["refused"] and not r.json()["remove"]  # the browser must not take it away
+    assert ProgressPhoto.objects.get() == p and p.drive_id in google.files
+
+
+def test_only_a_certain_no_lets_the_browser_take_the_file_away(member, client_for, google):
+    e = check_in(member)
+    c = client_for(member)
+    data = sent("Front", member, google)
+    google.down = True
+    r = c.post(reverse("photos:add", args=[e.pk]), data)
+    assert r.status_code == 502 and "refused" not in r.json()
+    google.down = False
+    url = reverse("photos:add", args=[e.pk])
+    e.delete()
+    r = c.post(url, data)
+    assert r.status_code == 404 and r.json()["refused"] and r.json()["remove"]
+
+
+def test_one_google_account_belongs_to_one_member(member, client_for, google):
+    photo(member, google)
+    other = make_user("b@example.com", onboarded_at=timezone.now())
+    days.set_enabled(other, ["photos"])
+    c = client_for(other)
+    for _ in ("connected", "disconnected"):
+        assert "already used by another member" in back(c, state=start(c)["state"], code="y")
+        assert services.connection(other) is None
+        assert services.connection(member).connected == bool(google.grants)
+        services.disconnect(member)
+    google.account = "perm-2"
+    assert "Google Drive connected." in back(c, state=start(c)["state"], code="y")
+
+
+def test_access_that_is_not_kept_is_ended_again(member, client_for, google):
+    photo(member, google)
+    c = client_for(member)
+    google.account = "perm-2"
+    assert "Your photos are in the Google Drive of" in back(c, state=start(c)["state"], code="y")
+    assert set(google.grants.values()) == {"perm-1"} and services.connection(member).connected
+    google.fails = {("POST", "/revoke"): 500}
+    assert "https://myaccount.google.com/connections" in back(c, state=start(c)["state"], code="y")
+
+
+def test_changing_accounts_without_photos_leaves_the_old_one(member, client_for, google):
+    folder = services.connection(member).folder_id
+    c = client_for(member)
+    google.account, google.address = "perm-2", "other@example.com"
+    page = back(c, state=start(c)["state"], code="y")
+    assert "Google Drive connected." in page and "About the Google account you used before: Your photo folder is in the trash" in page
+    assert google.files[folder]["trashed"] and set(google.grants.values()) == {"perm-2"}
+    conn = services.connection(member)
+    assert conn.account_id == "perm-2" and not conn.folder_id
+
+
+# ---- a slow answer for a connection that has changed meanwhile --------------------------------------------------------------------
+
+def during(google, wanted, act):
+    """Run `act` once, while a call to `wanted` is on its way."""
+    def before(method, path):
+        if path == wanted:
+            google.before = None
+            act()
+    google.before = before
+
+
+def reconnect(user, google, account="perm-1"):
+    google.account = account
+    services.connect(user, google.consent(), account, f"{account}@example.com")
+
+
+def state(user):
+    return DriveConnection.objects.filter(user=user).values("key", "account_id", "folder_id", "access_token", "refresh_token").get()
+
+
+@pytest.mark.parametrize("act", [lambda u, g: services.disconnect(u), lambda u, g: reconnect(u, g), lambda u, g: reconnect(u, g, "perm-2")],
+                         ids=["disconnected", "connected again", "another account"])
+def test_a_slow_refresh_never_overwrites_what_came_after(member, client_for, google, act):
+    seen = {}
+
+    def go():
+        act(member, google)
+        seen.update(state(member))
+    during(google, "/token", go)
+    assert client_for(member).post(reverse("photos:drive_token"), {"fresh": "1"}).status_code == 409
+    assert seen and state(member) == seen
+
+
+def test_access_that_ended_for_the_old_connection_does_not_end_the_new_one(member, google):
+    old = services.connection(member)
+
+    def go():
+        google.end()
+        reconnect(member, google)
+    during(google, "/token", go)
+    with pytest.raises(drive.NotConnected):
+        drive.token(old, fresh=True)
+    assert services.connection(member).connected and drive.token(services.connection(member), fresh=True)
+
+
+def test_a_folder_for_the_old_connection_is_never_made_or_kept(member, google):
+    old = services.connection(member)
+    access = drive.token(old)
+    reconnect(member, google, "perm-2")
+    before, folders = state(member), len(google.folders)
+    with pytest.raises(drive.NotConnected):
+        drive.folder(old, access)
+    assert state(member) == before and len(google.folders) == folders
+
+
+@pytest.mark.parametrize("when", ["before", "while Google is asked"])
+def test_a_photo_sent_with_an_earlier_connection_is_not_recorded(member, client_for, google, when):
+    e = check_in(member)
+    data = sent("Front", member, google)
+    if when == "before":
+        reconnect(member, google, "perm-2")
+    else:
+        during(google, f"/drive/v3/files/{data['drive_id']}", lambda: reconnect(member, google, "perm-2"))
+    r = client_for(member).post(reverse("photos:add", args=[e.pk]), data)
+    assert r.status_code == 400 and "connected again meanwhile" in r.json()["error"]
+    assert not ProgressPhoto.objects.exists()
+
+
+def test_a_photo_sent_to_a_folder_that_was_replaced_is_not_recorded(member, client_for, google):
+    e = check_in(member)
+    data = sent("Front", member, google)
+    google.files[services.connection(member).folder_id]["trashed"] = True
+    assert client_for(member).post(reverse("photos:drive_token"), {"folder": "1"}).status_code == 200
+    assert "isn't in your photo folder" in client_for(member).post(reverse("photos:add", args=[e.pk]), data).json()["error"]
+
+
+def test_folders_that_were_replaced_are_cleaned_up_too(member, client_for, google, commit):
+    first = services.connection(member).folder_id
+    photo(member, google)
+    google.files[first]["trashed"] = True
+    second = client_for(member).post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"]
+    google.files[first]["trashed"] = False  # the member took it out of the trash again
+    with commit():
+        days.delete_entries(member, "photos")
+    assert google.files[first]["trashed"] and google.files[second]["trashed"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_first_photos_at_once_share_one_folder(planned_user, google):
+    from django.db import connection as db
+    days.set_enabled(planned_user, ["photos"])
+    services.connect(planned_user, google.consent(), google.account, google.address)
+    gate, got = threading.Barrier(2), []
+
+    def go():
+        try:
+            gate.wait(10)
+            got.append(services.drive_access(planned_user, folder=True)[2])
+        finally:
+            db.close()
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(got) == 2 and len(set(got)) == 1 and list(google.folders) == [got[0]]
 
 
 # ---- the member's copy, and nobody else's -----------------------------------------------------------------------------------
@@ -570,7 +850,7 @@ def test_with_the_switch_off_photos_stop_everywhere_but_stay_the_members_own(mem
     c.post(reverse("photos:add", args=[planned.pk]), sent("Side"))
     c.post(reverse("wellness:record", args=[planned.pk]), {"status": "done"})
     with pytest.raises(days.ModuleOff), transaction.atomic():
-        services.add_photo(member, planned.pk, "Side", "file_000000000000", **SIZE)
+        services.add_photo(member, planned.pk, "Side", "file_000000000000", uuid.uuid4(), **SIZE)
     planned.refresh_from_db()
     assert planned.status == "planned" and ProgressPhoto.objects.count() == 1
     for url in (reverse("today"), reverse("plan"), reverse("progress"), reverse("profile"), reverse("settings_reminders")):
@@ -595,3 +875,14 @@ def test_the_switch_needs_the_whole_google_setup(missing):
     out = subprocess.run([sys.executable, "-c", "from config import settings; print(settings.P12_PHOTOS)"], check=True, text=True, capture_output=True, env=env)
     assert out.stdout.strip() == str(not missing)
     assert "\nP12_PHOTOS=0\n" in (Path(__file__).parents[1] / "deploy" / "project12.env.example").read_text()
+
+
+def test_a_restored_database_has_forgotten_every_access(member, client_for, google):
+    from django.db import connection as db
+    p = photo(member, google)
+    with db.cursor() as cur:
+        cur.execute((Path(__file__).parents[1] / "deploy" / "forget_drive_access.sql").read_text())
+    conn = services.connection(member)
+    assert not conn.connected and not conn.access_token and conn.folder_id
+    assert client_for(member).post(reverse("photos:drive_token")).status_code == 409
+    assert "Connect Google Drive again" in body(client_for(member).get(reverse("photos:journal"))) and p.drive_id in google.files

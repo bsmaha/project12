@@ -55,7 +55,7 @@ To check that a backup can be restored, run `deploy/restore_drill.sh` where the 
 To restore for real:
 
 1. Stop the app, so nothing is added or deleted meanwhile. Keep the current database until you are done.
-2. Restore the dump into an empty database: `gpg --decrypt project12-<time>.dump.gpg | pg_restore --no-owner --no-privileges -d <database>`.
+2. Restore the dump into an empty database: `gpg --decrypt project12-<time>.dump.gpg | pg_restore --no-owner --no-privileges -d <database>`. Then run `psql -d <database> -f deploy/forget_drive_access.sql`: Google Drive access that members ended since that backup must not come back, so everyone connects again.
 3. Start the app.
 
 A restore also brings back what members deleted after that backup was taken. A progress photo deleted since then shows as no longer in the member's Drive until they delete it again.

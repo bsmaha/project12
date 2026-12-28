@@ -7,10 +7,13 @@ import base64
 import datetime as dt
 import hashlib
 import logging
+import uuid
+from contextvars import ContextVar
 from urllib.parse import quote, urlencode
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -25,6 +28,7 @@ TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
 API = "https://www.googleapis.com/drive/v3"
 FOLDER = "Project12 progress photos"
+FOLDER_TYPE = "application/vnd.google-apps.folder"
 TIMEOUT = (3, 6)  # seconds; the server has two workers
 SPARE = dt.timedelta(minutes=10)  # an access token handed out lasts at least this long
 
@@ -33,8 +37,12 @@ class Unavailable(Exception):
     """Google can't be reached, or answered with something we can't use."""
 
 
+class Rejected(Unavailable):
+    """Google no longer takes this access token. A new one may work."""
+
+
 class NotConnected(Exception):
-    """No access: never connected, disconnected, or ended by the member or Google."""
+    """No access: never connected, disconnected, ended by the member or Google, or replaced since this call began."""
 
 
 def _call(method, url, token=None, **kw):
@@ -48,6 +56,8 @@ def _call(method, url, token=None, **kw):
 
 def _json(r):
     """The answer of a call that worked."""
+    if r.status_code == 401:
+        raise Rejected
     if r.status_code != 200:
         log.warning("google drive: answered %s", r.status_code)
         raise Unavailable
@@ -101,9 +111,30 @@ def fields(user_id, got):
     return out
 
 
+def _update(conn, **values):
+    """Change this very connection. False when it has ended or been replaced since `conn` was read."""
+    return bool(DriveConnection.objects.filter(pk=conn.pk, key=conn.key).update(**values))
+
+
 def forget(conn):
     """Drop the tokens only: the photos are still known."""
-    DriveConnection.objects.filter(pk=conn.pk).update(refresh_token=b"", access_token=b"", expires_at=None)
+    _update(conn, key=uuid.uuid4(), refresh_token=b"", access_token=b"", expires_at=None)
+
+
+def _refresh(conn):
+    """Google's answer with a new access token."""
+    r = _tokens(grant_type="refresh_token", refresh_token=vault.unseal(conn.user_id, conn.refresh_token, purpose="drive").reveal())
+    if r.status_code == 400 and "invalid_grant" in r.text:  # access ended on Google's side
+        raise NotConnected
+    got = _json(r)
+    if not got.get("access_token"):
+        raise Unavailable
+    return got
+
+
+def _stored(conn):
+    if conn.access_token and conn.expires_at > timezone.now() + SPARE:
+        return vault.unseal(conn.user_id, conn.access_token, purpose="drive").reveal()
 
 
 def token(conn, fresh=False):
@@ -111,27 +142,33 @@ def token(conn, fresh=False):
     if conn is None or not conn.connected:
         raise NotConnected
     try:
-        if not fresh and conn.access_token and conn.expires_at > timezone.now() + SPARE:
-            return vault.unseal(conn.user_id, conn.access_token, purpose="drive").reveal()
-        refresh = vault.unseal(conn.user_id, conn.refresh_token, purpose="drive").reveal()
-    except vault.VaultError:  # the server's secret changed
+        have = None if fresh else _stored(conn)
+        if have:
+            return have
+        got = _refresh(conn)
+    except (vault.VaultError, NotConnected):  # VaultError: the server's secret changed
         forget(conn)
         raise NotConnected from None
-    r = _tokens(grant_type="refresh_token", refresh_token=refresh)
-    if r.status_code == 400 and "invalid_grant" in r.text:  # access ended on Google's side
-        forget(conn)
+    if not _update(conn, **fields(conn.user_id, {**got, "refresh_token": None})):
         raise NotConnected
-    got = _json(r)
-    if not got.get("access_token"):
-        raise Unavailable
-    DriveConnection.objects.filter(pk=conn.pk).update(**fields(conn.user_id, {**got, "refresh_token": None}))
     return got["access_token"]
 
 
-def revoke(conn, value):
-    """End this app's access to the account, unless another member here uses the same one: Google ends it for both."""
-    if not DriveConnection.objects.filter(account_id=conn.account_id).exclude(pk=conn.pk).exclude(refresh_token=b"").exists():
-        _call("POST", REVOKE, data={"token": value})
+def revoke(refresh):
+    """End this app's access to the account. Raises Unavailable unless Google confirms it, or says it had already ended."""
+    r = _call("POST", REVOKE, data={"token": refresh})
+    if r.status_code != 200 and not (r.status_code == 400 and "invalid_token" in r.text):
+        log.warning("google drive: revoke answered %s", r.status_code)
+        raise Unavailable
+
+
+def end(conn):
+    """Revoke the access of a connection that has one."""
+    try:
+        refresh = vault.unseal(conn.user_id, conn.refresh_token, purpose="drive").reveal()
+    except vault.VaultError:
+        raise Unavailable from None  # we can't open it any more, so we can't end it either
+    revoke(refresh)
 
 
 # ---- files -------------------------------------------------------------------------------------------------------------
@@ -140,38 +177,83 @@ def _file(file_id):
     return f"{API}/files/{quote(file_id, safe='')}"
 
 
+@transaction.atomic
 def folder(conn, access):
-    """The id of the photo folder, made again when it is gone or in the trash: a photo added there would be lost with it."""
-    if conn.folder_id:
-        r = _call("GET", _file(conn.folder_id), access, params={"fields": "trashed"})
+    """The id of the photo folder, made again when it is gone or in the trash: a photo added there would be lost with it.
+    The connection stays locked meanwhile, so two first photos at once get the same folder."""
+    now = DriveConnection.objects.select_for_update().filter(pk=conn.pk, key=conn.key).first()
+    if now is None:
+        raise NotConnected
+    if now.folder_id:
+        r = _call("GET", _file(now.folder_id), access, params={"fields": "trashed"})
         if r.status_code != 404 and not _json(r).get("trashed"):
-            return conn.folder_id
-    made = _json(_call("POST", f"{API}/files", access, params={"fields": "id"},
-                       json={"name": FOLDER, "mimeType": "application/vnd.google-apps.folder"}))
-    conn.folder_id = made["id"]
-    DriveConnection.objects.filter(pk=conn.pk).update(folder_id=conn.folder_id)
-    return conn.folder_id
+            return now.folder_id
+        now.old_folders = [*now.old_folders, now.folder_id]
+    now.folder_id = _json(_call("POST", f"{API}/files", access, params={"fields": "id"}, json={"name": FOLDER, "mimeType": FOLDER_TYPE}))["id"]
+    now.save(update_fields=["folder_id", "old_folders"])
+    return now.folder_id
+
+
+def is_photo(conn, access, file_id):
+    """Whether this is a JPEG in the member's photo folder, by Google's own description of it. Never asks for the picture."""
+    r = _call("GET", _file(file_id), access, params={"fields": "id,mimeType,trashed,parents"})
+    if r.status_code == 404:
+        return False
+    f = _json(r)
+    return (f.get("id") == file_id and f.get("mimeType") == "image/jpeg" and f.get("trashed") is False
+            and bool(conn.folder_id) and f.get("parents") == [conn.folder_id])
 
 
 def delete(access, file_id):
     """Delete one photo for good. One that is already gone counts as deleted."""
     r = _call("DELETE", _file(file_id), access)
+    if r.status_code == 401:
+        raise Rejected
     if r.status_code not in (200, 204, 404):
         log.warning("google drive: delete answered %s", r.status_code)
         raise Unavailable
 
 
-def leave(conn):
-    """After a member deleted all their photos here, or their account: the folder goes to the trash of their Drive, where
-    they have 30 days to take it back, and our access ends. Best effort, since their data here is already gone."""
+# ---- leaving -----------------------------------------------------------------------------------------------------------
+
+BY_HAND = "Remove Project12 yourself at https://myaccount.google.com/connections"
+_left = ContextVar("photos_left", default="")
+
+
+def parting_words():
+    """What the last `leave` in this request has to tell the member; "" when there was none. Read once."""
+    text = _left.get()
+    _left.set("")
+    return text
+
+
+def _to_trash(conn):
+    """True when Google confirmed that every photo folder is in the trash, or gone."""
+    done = True
     try:
-        access = token(conn)
-        if conn.folder_id:
-            r = _call("PATCH", _file(conn.folder_id), access, params={"fields": "id"}, json={"trashed": True})
-            if r.status_code != 200:
+        access = _stored(conn) or _refresh(conn)["access_token"]
+        for folder_id in filter(None, [conn.folder_id, *conn.old_folders]):
+            r = _call("PATCH", _file(folder_id), access, params={"fields": "id"}, json={"trashed": True})
+            if r.status_code not in (200, 404):
                 log.warning("google drive: folder not moved to the trash, answered %s", r.status_code)
-        revoke(conn, access)
-    except NotConnected:
-        pass
+                done = False
+    except (Unavailable, NotConnected, vault.VaultError):
+        return False
+    return done
+
+
+def leave(conn):
+    """After a member deleted all their photos here, or their account, or chose another Google account: the folder goes to
+    the trash of their Drive, where they have 30 days to take it back, and our access ends. The connection is already
+    deleted here, so whatever Google doesn't confirm is for the member to finish: `parting_words` tells them."""
+    if not conn.connected:
+        _left.set("Your progress photos are still in your Google Drive, because it wasn't connected." if conn.folder_id else "")
+        return
+    words = ("Your photo folder is in the trash of your Google Drive." if _to_trash(conn) else
+             "Google didn't confirm that your photo folder is in the trash, so it may still be in your Google Drive. You can delete it there.") if conn.folder_id else ""
+    try:
+        end(conn)
     except Unavailable:
-        log.warning("google drive: a deleted member's photo folder may still be in their Drive")
+        log.warning("google drive: access of a deleted connection not confirmed as ended")
+        words += f" Google didn't confirm that our access has ended. {BY_HAND}."
+    _left.set(words.strip())

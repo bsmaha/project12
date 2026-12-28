@@ -4,8 +4,9 @@ and every write first takes `days.require_on`: it refuses while the module is of
 The pictures are in the member's own Google Drive (drive.py) and never on this server. Nothing here scores or measures
 one, and nothing outside this app knows about them: not the AI coach, not MCP apps, not emails, not the JSON export."""
 import datetime as dt
+import uuid
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from wellness import services as days
@@ -22,6 +23,13 @@ HORIZON = dt.timedelta(weeks=26)
 
 class Refused(Exception):
     """The message is for the member."""
+
+
+class PartlyDeleted(Exception):
+    """Google stopped answering after `done` photos of a check-in were deleted. The rest are still listed."""
+
+    def __init__(self, done, left):
+        self.done, self.left = done, left
 
 
 def check_ins(user):
@@ -68,38 +76,54 @@ def change(user, pk, data):
     entry.save(update_fields=["date", "title", "note", "updated_at"])
 
 
-def _access(user):
-    """An access token for deleting files, or None when Drive isn't connected: then only our own record goes. Raises
-    drive.Unavailable. Called before the transaction, so that access that ended is remembered."""
-    try:
-        return drive.token(connection(user))
-    except drive.NotConnected:
-        return None
+def _remove(user, photo_pk):
+    """One photo: its file first, then our record of it, so that a failure leaves something to try again with. Returns
+    (the photo, True when the file is gone from Drive too): without a connected Drive only our own record goes."""
+    for fresh in (False, True):
+        try:  # before the transaction, so that access that ended is remembered
+            access = drive.token(connection(user), fresh)
+        except drive.NotConnected:
+            access = None
+        try:
+            with transaction.atomic():
+                days.require_on(user, MODULE)
+                photo = photos(user).select_for_update(of=["self"]).get(pk=photo_pk)
+                if access:
+                    drive.delete(access, photo.drive_id)
+                photo.delete()
+                return photo, bool(access)
+        except drive.Rejected:
+            if fresh:
+                raise
 
 
 def delete_check_in(user, pk):
-    """The check-in and its photos. True when the files are gone from Drive too."""
-    access = _access(user)
+    """The check-in and its photos, one by one: Google can't delete several at once, so each is settled by itself. True
+    when the files are gone from Drive too."""
+    with transaction.atomic():
+        found = list(_lock(user, pk).photos.order_by("created_at", "pk").values_list("pk", flat=True))
+    gone = []
+    for photo_pk in found:
+        try:
+            gone.append(_remove(user, photo_pk)[1])
+        except ProgressPhoto.DoesNotExist:  # deleted somewhere else meanwhile
+            continue
+        except drive.Unavailable:
+            if gone:
+                raise PartlyDeleted(len(gone), photos(user).filter(entry=pk).count()) from None
+            raise
     with transaction.atomic():
         entry = _lock(user, pk)
-        found = list(entry.photos.values_list("drive_id", flat=True))
-        for drive_id in found if access else []:
-            drive.delete(access, drive_id)  # first: if Google fails, the rows stay and the member can try again
+        if entry.photos.exists():
+            raise Refused("A photo was added while this check-in was being deleted. Delete it again to remove that one too.")
         entry.delete()
-    return bool(access) or not found
+    return all(gone)
 
 
 def delete_photo(user, pk):
     """(check-in, view, True when the file is gone from Drive too)."""
-    access = _access(user)
-    with transaction.atomic():
-        days.require_on(user, MODULE)
-        photo = photos(user).select_for_update(of=["self"]).get(pk=pk)
-        if access:
-            drive.delete(access, photo.drive_id)
-        entry_pk, view = photo.entry_id, photo.view
-        photo.delete()
-    return entry_pk, view, bool(access)
+    photo, gone = _remove(user, pk)
+    return photo.entry_id, photo.view, gone
 
 
 # ---- the member's Drive -------------------------------------------------------------------------------------------------
@@ -108,29 +132,66 @@ def connection(user):
     return DriveConnection.objects.filter(user=user).first()
 
 
-@transaction.atomic
+TAKEN = "That Google account is already used by another member here. Choose a different one."
+
+
 def connect(user, got, account_id, address):
-    """Keep the access a member just gave. Photos stay in one account: another one can't read them."""
+    """Keep the access a member just gave. Photos stay in one account: another one can't read them. Access we don't keep
+    is ended again."""
+    try:
+        old = _connect(user, got, account_id, address)
+    except (Refused, days.ModuleOff):
+        if not DriveConnection.objects.filter(account_id=account_id).exclude(refresh_token=b"").exists():  # else it would end that connection too
+            try:
+                drive.revoke(got["refresh_token"])
+            except drive.Unavailable:
+                raise Refused(f"Google Drive wasn't connected, and Google didn't confirm that our access has ended. {drive.BY_HAND}.") from None
+        raise
+    if old:
+        drive.leave(old)
+
+
+@transaction.atomic
+def _connect(user, got, account_id, address):
+    """Returns the connection to another account that this one replaced, if it did."""
     days.require_on(user, MODULE)
     old = DriveConnection.objects.select_for_update().filter(user=user).first()
     same = old is not None and old.account_id == account_id
     if old and not same and photos(user).exists():
         raise Refused(f"Your photos are in the Google Drive of {old.address}. Connect that account, or delete the photos here first.")
-    DriveConnection.objects.update_or_create(user=user, defaults={
-        "account_id": account_id, "address": address, "folder_id": old.folder_id if same else "", **drive.fields(user.pk, got)})
+    try:
+        with transaction.atomic():
+            DriveConnection.objects.update_or_create(user=user, defaults={
+                "account_id": account_id, "address": address, "key": uuid.uuid4(), "folder_id": old.folder_id if same else "",
+                "old_folders": old.old_folders if same else [], **drive.fields(user.pk, got)})
+    except IntegrityError:
+        raise Refused(TAKEN) from None
+    return None if same else old
 
 
 def disconnect(user):
-    """End our access. The photos stay in the member's Drive, and connecting the same account shows them again."""
+    """End our access. The photos stay in the member's Drive, and connecting the same account shows them again. Unless
+    Google confirms it, the connection stays (drive.Unavailable), so that it can be tried again."""
     with transaction.atomic():
         days.require_on(user, MODULE)
     conn = connection(user)
-    try:
-        access = drive.token(conn)
-    except drive.NotConnected:
+    if conn is None or not conn.connected:
         return
-    drive.revoke(conn, access)
+    drive.end(conn)
     drive.forget(conn)
+
+
+def drive_access(user, fresh=False, folder=False):
+    """(token, connection, folder id or ""). For the browser, and only ever for the member's own Drive."""
+    conn = connection(user)
+    access = drive.token(conn, fresh)
+    if not folder:
+        return access, conn, ""
+    try:
+        return access, conn, drive.folder(conn, access)
+    except drive.Rejected:
+        access = drive.token(conn, fresh=True)
+        return access, conn, drive.folder(conn, access)
 
 
 def stored(user):
@@ -153,15 +214,15 @@ def view_name(user, text):
     return next((v for v in known if v.lower() == text.lower()), text)
 
 
-@transaction.atomic
-def add_photo(user, entry_pk, view, drive_id, width, height):
-    """Record a photo the member's browser has just put in their Drive, and mark the check-in done. When this refuses,
-    the browser takes the file away again."""
+def _addable(user, entry_pk, view, drive_id):
+    """(check-in, locked; the view's name; this very photo when it is already recorded). Refuses what can't be added."""
     entry = _lock(user, entry_pk)
-    conn = connection(user)
-    if conn is None or not conn.connected:
-        raise Refused("Connect Google Drive first.")
     view = view_name(user, view)
+    known = ProgressPhoto.objects.filter(drive_id=drive_id).first()
+    if known:
+        if known.entry_id == entry.pk and known.view == view:
+            return entry, view, known
+        raise Refused("That file is already used for another photo.")
     if not view:
         raise Refused("Give the view a short name.")
     if entry.date > user.profile.today():
@@ -170,11 +231,49 @@ def add_photo(user, entry_pk, view, drive_id, width, height):
         raise Refused(f"This check-in already has a {view} photo. Delete it first to use another.")
     if entry.photos.count() >= MAX_VIEWS:
         raise Refused(f"A check-in can have {MAX_VIEWS} photos.")
-    photo = ProgressPhoto.objects.create(entry=entry, view=view, drive_id=drive_id, width=width, height=height)
-    if entry.status == "skipped":
-        days.record(user, entry.pk, "planned")
-    days.record(user, entry.pk, "done")
+    return entry, view, None
+
+
+CHANGED = "Google Drive was disconnected or connected again meanwhile, so the photo wasn't added. Load the page again."
+
+
+def add_photo(user, entry_pk, view, drive_id, key, width, height):
+    """Record a photo the member's browser has just put in their Drive, and mark the check-in done. `key` is the
+    connection it was sent with. Google is asked first whether the file is what the browser says: later we delete it by
+    this id. Saying the same thing again is fine: the browser does that when an answer got lost."""
+    with transaction.atomic():
+        known = _addable(user, entry_pk, view, drive_id)[2]
+    if known:
+        return known
+    conn = connection(user)
+    if conn is None or not conn.connected:
+        raise Refused("Connect Google Drive first.")
+    if conn.key != key:
+        raise Refused(CHANGED)
+    try:
+        try:
+            found = drive.is_photo(conn, drive.token(conn), drive_id)
+        except drive.Rejected:
+            found = drive.is_photo(conn, drive.token(conn, fresh=True), drive_id)
+    except drive.NotConnected:
+        raise Refused(CHANGED) from None
+    if not found:
+        raise Refused("The photo isn't in your photo folder in Google Drive, so it wasn't added. Choose it again.")
+    with transaction.atomic():
+        entry, view, known = _addable(user, entry_pk, view, drive_id)
+        if known:
+            return known
+        if not DriveConnection.objects.select_for_update().filter(user=user, key=key, folder_id=conn.folder_id).exists():
+            raise Refused(CHANGED)
+        photo = ProgressPhoto.objects.create(entry=entry, view=view, drive_id=drive_id, width=width, height=height)
+        if entry.status == "skipped":
+            days.record(user, entry.pk, "planned")
+        days.record(user, entry.pk, "done")
     return photo
+
+
+def recorded(drive_id):
+    return ProgressPhoto.objects.filter(drive_id=drive_id).exists()
 
 
 # ---- repeating check-ins -----------------------------------------------------------------------------------------------

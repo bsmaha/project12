@@ -4,31 +4,43 @@
 (function () {
   'use strict';
   var FILES = 'https://www.googleapis.com/drive/v3/files/';
+  var NEW_ID = FILES + 'generateIds?count=1&space=drive&type=files&fields=ids';
   var UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
   var LONGEST = 1600, SMALL = 360, SHORTEST = 100; // photos/forms.py PhotoForm
 
   var root = document.querySelector('[data-p12-drive]');
   if (!root) return;
   var access = null; // promise of a token, shared by everything on this page
+  var connection = null; // which Drive connection that token is for (DriveConnection.key)
 
-  // An error whose message is for the member.
-  function Told(message, refused) { this.message = message; this.refused = refused; }
-  function told(message, refused) { return Promise.reject(new Told(message, refused)); }
+  // An error whose message is for the member. `refused`: our server says for certain that the photo wasn't recorded.
+  // `remove`: and that its file belongs to no other photo.
+  function Told(message, answer) {
+    this.message = message;
+    this.refused = !!answer && answer.refused === true;
+    this.remove = this.refused && answer.remove === true;
+  }
+  function told(message, answer) { return Promise.reject(new Told(message, answer)); }
   function words(e) { return e instanceof Told ? e.message : 'Google Drive can\'t be reached. Check your connection and try again.'; }
 
+  // Asks our server. Only its own {ok: true} counts as yes: a page, such as the one to sign in, is no answer.
   function post(url, fields) {
     var data = new URLSearchParams(fields);
     data.set('csrfmiddlewaretoken', root.querySelector('input').value);
-    return fetch(url, { method: 'POST', body: data, credentials: 'same-origin' }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (d) {
-        return r.ok ? d : told(d.error || 'That didn\'t work. Load the page again.', r.status < 500);
+    return fetch(url, { method: 'POST', body: data, credentials: 'same-origin' }).catch(function () {
+      return told('We can\'t be reached. Check your connection and try again.');
+    }).then(function (r) {
+      if (r.redirected) return told('You may be signed out. Load the page again and sign in.');
+      return r.json().catch(function () { return null; }).then(function (d) {
+        if (r.ok && d && d.ok === true) return d;
+        return told((d && d.error) || 'That didn\'t work. Load the page again.', d);
       });
     });
   }
 
   function token(fields) {
     var p = post(root.dataset.p12Drive, fields || {});
-    access = p.then(function (d) { return d.token; });
+    access = p.then(function (d) { connection = d.key; return d.token; });
     access.catch(function () { access = null; });
     return p;
   }
@@ -96,26 +108,54 @@
 
   // ---- adding --------------------------------------------------------------------------------------------------------
 
-  function save(photo, name, folder) {
-    var data = new FormData();
-    var about = { name: name, parents: [folder], mimeType: 'image/jpeg' };
-    data.append('metadata', new Blob([JSON.stringify(about)], { type: 'application/json' }));
-    data.append('file', photo.blob);
-    return google(UPLOAD, { method: 'POST', body: data }).then(function (r) {
-      if (r.status === 403) return told('Google Drive didn\'t take the photo. Your Drive may be full.');
-      if (!r.ok) return told('Google Drive didn\'t take the photo. Try again.');
-      return r.json();
-    }).then(function (d) { return d.id; });
+  // A photo on its way: Google gives its file id before it is sent, and it is remembered in this tab until our server says
+  // that it is recorded, or that it isn't. So sending it again never makes a second file, and none is lost without a word.
+  // One is {id, view, width, height, key}, by id, for each check-in.
+
+  function waiting(url) {
+    try { return JSON.parse(sessionStorage.getItem('p12-photos ' + url)) || {}; } catch (e) { return {}; }
   }
 
-  document.querySelectorAll('form[data-p12-photo]').forEach(function (form) {
+  function remember(url, id, photo) {
+    var all = waiting(url);
+    if (photo) all[id] = photo; else delete all[id];
+    try { sessionStorage.setItem('p12-photos ' + url, JSON.stringify(all)); } catch (e) { /* then only until the page closes */ }
+  }
+
+  function newId() {
+    return google(NEW_ID).then(function (r) {
+      return r.ok ? r.json() : told('Google Drive didn\'t answer. Try again.');
+    }).then(function (d) { return d.ids[0]; });
+  }
+
+  // Google's multipart/related: first what the file is, then the file.
+  function upload(id, name, folder, blob) {
+    var boundary = 'p12-' + id;
+    var type = 'multipart/related; boundary=' + boundary;
+    var about = { id: id, name: name, parents: [folder], mimeType: 'image/jpeg' };
+    var body = new Blob(['--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(about) +
+      '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n', blob, '\r\n--' + boundary + '--\r\n'], { type: type });
+    return google(UPLOAD, { method: 'POST', body: body, headers: { 'Content-Type': type } });
+  }
+
+  // Takes a file away again. True only when Google confirmed it, for the Drive the file was sent to.
+  function remove(photo) {
+    return google(FILES + encodeURIComponent(photo.id), { method: 'DELETE' }).then(function (r) {
+      return (r.ok || r.status === 404) && connection === photo.key;
+    }).catch(function () { return false; });
+  }
+
+  var busy = false; // one photo at a time: a saved one loads the page again
+
+  var forms = Array.from(document.querySelectorAll('form[data-p12-photo]')).map(function (form) {
     var inputs = Array.from(form.querySelectorAll('input[type=file]'));
     var button = form.querySelector('button');
+    var label = Array.from(button.childNodes);
     var status = form.querySelector('[role=status]');
     var view = form.querySelector('[name=view]');
     var auto = button.hasAttribute('data-p12-auto');
-    var file = null, sending = false;
-    if (auto) button.hidden = true; // choosing the photo is enough
+    var file = null;
+    var kept = null, send = null; // the photo on its way, and what to upload unless that is done
 
     function say(text) { status.textContent = text; status.hidden = !text; }
 
@@ -127,34 +167,74 @@
       });
     }
 
-    function send() {
-      if (sending) return;
-      if (!file) { say('Choose a photo first.'); return; }
-      sending = true;
-      button.disabled = true;
-      say('Saving the photo…');
-      var photo;
-      draw(file, LONGEST).catch(function () {
+    // While a photo is on its way the form can only try that one again.
+    function redraw() {
+      inputs.forEach(function (i) { i.disabled = !!kept; i.parentNode.hidden = !!kept; });
+      if (!auto) view.readOnly = !!kept;
+      button.hidden = auto && !kept; // choosing the photo is enough
+      if (kept) button.textContent = 'Try again'; else button.replaceChildren.apply(button, label);
+    }
+
+    function keep(photo) { kept = photo; remember(form.action, photo.id, photo); }
+    function drop() { remember(form.action, kept.id, null); kept = send = null; }
+
+    function prepare() {
+      if (!file) return told('Choose a photo first.');
+      var photo, folder;
+      return draw(file, LONGEST).catch(function () {
         return told('That file isn\'t a photo we can read. Use a JPEG, PNG or WebP photo.');
       }).then(function (drawn) {
         photo = drawn;
         if (Math.min(photo.width, photo.height) < SHORTEST) return told('That photo is too small to compare. Use a larger one.');
         return token({ folder: '1' });
       }).then(function (d) {
-        return save(photo, form.dataset.day + ' ' + view.value.trim() + '.jpg', d.folder);
-      }).then(function (id) {
-        return post(form.action, { view: view.value, drive_id: id, width: photo.width, height: photo.height }).catch(function (e) {
-          // Refused, so it must not stay behind there. Without an answer it may be recorded: then the file has to stay.
-          if (!e.refused) return told('We didn\'t get an answer. Load the page again to see whether the photo was added.');
-          return google(FILES + encodeURIComponent(id), { method: 'DELETE' }).catch(function () {}).then(function () { throw e; });
+        folder = d.folder;
+        return newId().then(function (id) {
+          keep({ id: id, view: view.value, width: photo.width, height: photo.height, key: d.key });
+          send = function () { return upload(id, form.dataset.day + ' ' + kept.view.trim() + '.jpg', folder, photo.blob); };
         });
-      }).then(function () {
+      });
+    }
+
+    function deliver() {
+      if (!send) return null;
+      return send().catch(function (e) {
+        return told(words(e) + ' We don\'t know yet whether the photo arrived.');
+      }).then(function (r) {
+        if (r.ok || r.status === 409) { send = null; return null; } // 409: an earlier try did arrive
+        if (r.status >= 500 || r.status === 429) return told('Google Drive didn\'t confirm the photo. Try again.');
+        drop();
+        return told(r.status === 403 ? 'Google Drive didn\'t take the photo. Your Drive may be full.' : 'Google Drive didn\'t take the photo. Try again.');
+      });
+    }
+
+    function record() {
+      return post(form.action, { view: kept.view, drive_id: kept.id, key: kept.key, width: kept.width, height: kept.height }).catch(function (e) {
+        if (!e.refused) return told(e.message + ' We don\'t know yet whether the photo was added. Its file may be in your Google Drive.');
+        var photo = kept;
+        drop();
+        if (!e.remove) throw e;
+        return remove(photo).then(function (gone) {
+          if (gone) throw e;
+          return told(e.message + ' Google didn\'t confirm that its file is gone. Look in the photo folder in your Google Drive, and delete it there.');
+        });
+      });
+    }
+
+    function go() {
+      if (busy) { choose(null); say('Wait until the other photo is saved.'); return; }
+      busy = true;
+      button.disabled = true;
+      say('Saving the photo…');
+      (kept ? Promise.resolve() : prepare()).then(deliver).then(record).then(function () {
+        drop();
         location.reload();
       }).catch(function (e) {
-        sending = false;
+        busy = false;
         button.disabled = false;
         choose(null);
         inputs.forEach(function (i) { i.value = ''; });
+        redraw();
         say(words(e));
       });
     }
@@ -162,13 +242,36 @@
     inputs.forEach(function (input) {
       function chosen() {
         choose(input);
-        if (!file) say(''); else if (auto) send(); else say('Photo chosen. Name the view, then press Add.');
+        if (!file) say(''); else if (auto) go(); else say('Photo chosen. Name the view, then press Add.');
       }
       input.addEventListener('change', chosen);
-      if (input.files.length) chosen(); // picked before this script had loaded
+      if (input.files.length) setTimeout(chosen); // picked before this script had loaded
     });
-    form.addEventListener('submit', function (e) { e.preventDefault(); send(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); go(); });
+    redraw();
+
+    return {
+      url: form.action,
+      fits: function (photo) { return !kept && (!auto || view.value === photo.view); },
+      resume: function (photo) {
+        kept = photo;
+        if (!auto) view.value = photo.view;
+        choose(null);
+        redraw();
+        say('We don\'t know yet whether this photo was added. Its file may be in your Google Drive. Press Try again to finish.');
+      }
+    };
   });
+
+  // What an earlier load of this page left unfinished: added after all, or still to do. The last form takes any view.
+  if (forms.length) {
+    var left = waiting(forms[0].url);
+    Object.keys(left).forEach(function (id) {
+      if (document.querySelector('img[data-p12-photo-id="' + CSS.escape(id) + '"]')) { remember(forms[0].url, id, null); return; }
+      var form = forms.find(function (f) { return f.fits(left[id]); });
+      if (form) form.resume(left[id]);
+    });
+  }
 
   // Coming back with the browser's Back button must not show old photos or a form stuck on "Saving".
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });

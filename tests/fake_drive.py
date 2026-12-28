@@ -1,9 +1,8 @@
 """A stand-in for Google: the sign-in answers and the few Drive calls the app makes, for the server (`request`) and for the
-browser (`route`). It keeps files in memory and knows only what drive.file would show."""
+browser (`route`). It keeps files in memory and, like drive.file, shows an account only its own. It refuses what Google's
+documentation doesn't allow, so that a test can't pass with a request the real one would turn down."""
 import json
 import re
-from email.parser import BytesParser
-from email.policy import HTTP
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -12,12 +11,32 @@ SCOPE = "https://www.googleapis.com/auth/drive.file"
 FOLDER = "application/vnd.google-apps.folder"
 
 
+def related(content_type, raw):
+    """The (metadata, media type, media) of a multipart/related upload, or None when Google wouldn't take it
+    (developers.google.com/workspace/drive/api/guides/manage-uploads#multipart)."""
+    m = re.fullmatch(r"multipart/related; ?boundary=([\w-]{1,70})", content_type)
+    if not m:
+        return None
+    mark = b"--" + m[1].encode()
+    if not raw.startswith(mark + b"\r\n") or not raw.rstrip(b"\r\n").endswith(b"\r\n" + mark + b"--"):
+        return None
+    parts = raw[len(mark) + 2:raw.rindex(b"\r\n" + mark + b"--")].split(b"\r\n" + mark + b"\r\n")
+    if len(parts) != 2:
+        return None
+    (about_type, about), (media_type, media) = ((h.decode().partition("Content-Type: ")[2], b) for h, _, b in (p.partition(b"\r\n\r\n") for p in parts))
+    if about_type != "application/json; charset=UTF-8" or not media_type:
+        return None
+    return json.loads(about), media_type, media
+
+
 class FakeDrive:
     def __init__(self):
-        self.account, self.address = "perm-1", "member@example.com"
+        self.account, self.address = "perm-1", "member@example.com"  # who signs in next
         self.files, self.calls, self.n = {}, [], 0
-        self.live = set()  # access tokens that work
-        self.refresh_ok, self.down, self.scope = True, False, SCOPE
+        self.live, self.grants = {}, {}  # access tokens and refresh tokens that work, with their account
+        self.down, self.scope = False, SCOPE
+        self.fails = {}  # (method, start of the path) -> the status to answer instead
+        self.before = None  # called with (method, path) while a call is on its way
 
     def settings(self, settings):
         import base64
@@ -28,14 +47,26 @@ class FakeDrive:
         self.n += 1
         return f"{kind}_{self.n:012d}"
 
-    def access(self):
+    def access(self, account=None):
         token = self.new_id("access-Synthetic-token")
-        self.live.add(token)
+        self.live[token] = account or self.account
         return token
 
-    def put(self, name, data, parent="", mime="image/jpeg"):
-        file_id = self.new_id("file")
-        self.files[file_id] = {"name": name, "data": data, "parent": parent, "mime": mime, "trashed": False}
+    def consent(self, account=None):
+        """What Google gives after a member allowed access."""
+        refresh = self.new_id("refresh-Synthetic-token")
+        self.grants[refresh] = account or self.account
+        return {"access_token": self.access(account), "expires_in": 3599, "refresh_token": refresh, "scope": self.scope}
+
+    def end(self, account=None):
+        """The member removes the app's access in their Google account: every token of it stops working."""
+        for tokens in (self.live, self.grants):
+            for t in [t for t, a in tokens.items() if account in (None, a)]:
+                del tokens[t]
+
+    def put(self, name, data, parent="", mime="image/jpeg", owner=None, file_id=None):
+        file_id = file_id or self.new_id("file")
+        self.files[file_id] = {"name": name, "data": data, "parent": parent, "mime": mime, "trashed": False, "owner": owner or self.account}
         return file_id
 
     @property
@@ -51,32 +82,48 @@ class FakeDrive:
         u = urlsplit(url)
         q = {**{k: v[0] for k, v in parse_qs(u.query).items()}}
         self.calls.append((method, u.netloc + u.path))
+        if self.before:
+            self.before(method, u.path)
+        for (m, start), status in self.fails.items():
+            if m == method and u.path.startswith(start):
+                return status, {"error": {"code": status}}
         if u.netloc == "oauth2.googleapis.com":
             if u.path == "/revoke":
-                self.live.clear()
-                self.refresh_ok = False
+                account = self.grants.get(form["token"]) or self.live.get(form["token"])
+                if not account:
+                    return 400, {"error": "invalid_token"}
+                self.end(account)
                 return 200, {}
             if form["grant_type"] == "refresh_token":
-                if not self.refresh_ok:
+                if form["refresh_token"] not in self.grants:
                     return 400, {"error": "invalid_grant"}
-                return 200, {"access_token": self.access(), "expires_in": 3599}
+                return 200, {"access_token": self.access(self.grants[form["refresh_token"]]), "expires_in": 3599}
             self.form = form
-            self.refresh_ok = True
-            return 200, {"access_token": self.access(), "expires_in": 3599, "refresh_token": "refresh-Synthetic-token", "scope": self.scope}
-        if headers.get("Authorization", headers.get("authorization", "")).removeprefix("Bearer ") not in self.live:
+            return 200, self.consent()
+        account = self.live.get(headers.get("Authorization", headers.get("authorization", "")).removeprefix("Bearer "))
+        if not account:
             return 401, {"error": {"code": 401}}
+        mine = {k: f for k, f in self.files.items() if f["owner"] == account}
         if u.path == "/drive/v3/about":
             return 200, {"user": {"permissionId": self.account, "emailAddress": self.address}}
+        if u.path == "/drive/v3/files/generateIds":
+            assert q["type"] == "files" and q["space"] == "drive"
+            return 200, {"ids": [self.new_id("file") for _ in range(int(q["count"]))]}
         if u.path == "/upload/drive/v3/files":
-            parts = BytesParser(policy=HTTP).parsebytes(b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + raw).get_payload()
-            about, data = json.loads(parts[0].get_payload(decode=True)), parts[1].get_payload(decode=True)
-            if about["parents"][0] not in self.files:
+            assert q["uploadType"] == "multipart"
+            parts = related(content_type, raw)
+            if not parts or parts[1] != parts[0]["mimeType"]:
+                return 400, {"error": {"code": 400}}
+            about, mime, data = parts
+            if about["id"] in self.files:
+                return 409, {"error": {"code": 409}}
+            if about["parents"][0] not in mine:
                 return 404, {}
-            return 200, {"id": self.put(about["name"], data, about["parents"][0])}
+            return 200, {"id": self.put(about["name"], data, about["parents"][0], mime, account, about["id"])}
         if u.path == "/drive/v3/files" and method == "POST":
-            return 200, {"id": self.put(body["name"], b"", mime=body["mimeType"])}
+            return 200, {"id": self.put(body["name"], b"", mime=body["mimeType"], owner=account)}
         file_id = re.fullmatch(r"/drive/v3/files/([\w-]+)", u.path)[1]
-        if file_id not in self.files:
+        if file_id not in mine:
             return 404, {}
         f = self.files[file_id]
         if method == "DELETE":
@@ -85,7 +132,10 @@ class FakeDrive:
         if method == "PATCH":
             f.update(body)
             return 200, {"id": file_id}
-        return 200, f["data"] if q.get("alt") == "media" else {"trashed": f["trashed"]}
+        if q.get("alt") == "media":
+            return 200, f["data"]
+        known = {"id": file_id, "mimeType": f["mime"], "trashed": f["trashed"], "parents": [f["parent"] or "root"]}
+        return 200, {k: known[k] for k in q["fields"].split(",")}
 
     def request(self, method, url, headers=None, timeout=None, allow_redirects=True, params=None, data=None, json=None):
         """Replaces requests.request in photos.drive."""

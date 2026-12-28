@@ -42,14 +42,15 @@ def drive_page(new_page, google):
 
 
 def connect(user, google):
-    services.connect(user, {"access_token": google.access(), "refresh_token": "refresh-Synthetic-token", "expires_in": 3599}, google.account, google.address)
+    services.connect(user, google.consent(), google.account, google.address)
     conn = services.connection(user)
     return drive.folder(conn, drive.token(conn))
 
 
 def put(user, google, entry, view, size=(600, 800)):
-    drive_id = google.put(f"{entry.date} {view}.jpg", figure(view, size), services.connection(user).folder_id)
-    return services.add_photo(user, entry.pk, view, drive_id, *size)
+    conn = services.connection(user)
+    drive_id = google.put(f"{entry.date} {view}.jpg", figure(view, size), conn.folder_id)
+    return services.add_photo(user, entry.pk, view, drive_id, conn.key, *size)
 
 
 def figure(view, size=(3000, 4000), waist=0, **save):
@@ -184,7 +185,11 @@ def test_a_file_that_cannot_be_used_is_explained_and_never_sent(drive_page, goog
     page.wait_for_selector("text=Front photo added.")
 
 
-def test_a_refused_photo_is_taken_away_again_but_not_one_without_an_answer(drive_page, google):
+def form_for(page, view):
+    return page.locator("form[data-p12-photo]", has=page.locator(f"input[name=view][value='{view}']"))
+
+
+def test_a_refused_photo_is_taken_away_again_and_a_failed_clean_up_is_told(drive_page, google):
     u = member(google)
     page = drive_page(u)
     open_today(page)
@@ -192,12 +197,107 @@ def test_a_refused_photo_is_taken_away_again_but_not_one_without_an_answer(drive
     put(u, google, entry, "Front")  # added on another device meanwhile
     choose(page, figure("Front", (600, 800)))
     page.wait_for_selector("text=already has a Front photo")
-    assert len(google.photos) == 1
+    assert len(google.photos) == 1 and "didn't confirm" not in page.inner_text("main")
+    google.fails = {("DELETE", "/drive"): 500}
+    choose(page, figure("Front", (600, 800)))
+    page.wait_for_selector("text=Google didn't confirm that its file is gone")
+    assert len(google.photos) == 2 and ProgressPhoto.objects.count() == 1
+    google.fails = {}
     page.reload()
-    page.route("**/add/", lambda r: r.abort())
+    assert not page.locator("text=Try again").count() and not page.errors  # settled: nothing left to try
+
+
+def test_a_lost_answer_after_recording_keeps_the_photo_and_makes_no_second_one(drive_page, google):
+    page = drive_page(member(google))
+    open_today(page)
+
+    def lose(route):  # our server records the photo, and its answer never arrives
+        route.fetch()
+        route.abort()
+    page.route("**/add/", lose)
+    choose(page, figure("Front", (600, 800)))
+    form = form_for(page, "Front")
+    form.locator("text=don't know yet whether the photo was added").wait_for()
+    assert form.locator("input[type=file]").first.is_disabled()
+    p = ProgressPhoto.objects.get()
+    page.unroute("**/add/")
+    form.locator("button").click()
+    page.wait_for_selector("text=Front photo added.")
+    assert ProgressPhoto.objects.get() == p and list(google.photos) == [p.drive_id]
+    page.route("**/add/", lose)
     choose(page, figure("Side", (600, 800)))
-    page.wait_for_selector("text=Load the page again to see")
-    assert len(google.photos) == 2 and not page.errors
+    page.wait_for_selector("text=don't know yet whether the photo was added")
+    page.reload()  # instead of trying again
+    assert loaded(page, ".p12-photos img") == 2
+    assert not page.locator("text=Try again").count() and len(google.photos) == 2 and not page.errors
+
+
+def test_an_upload_without_an_answer_is_sent_again_under_the_same_id(drive_page, google):
+    page = drive_page(member(google))
+    open_today(page)
+    broken = []
+
+    def lose(route):  # Google keeps the file, and its answer never arrives
+        r = route.request
+        if r.method == "POST" and not broken:
+            broken.append(google.answer("POST", r.url, r.headers, raw=r.post_data_buffer, content_type=r.headers["content-type"])[0])
+            return route.abort()
+        return google.route(route)
+    page.route("https://www.googleapis.com/upload/**", lose)
+    choose(page, figure("Front", (600, 800)))
+    page.wait_for_selector("text=don't know yet whether the photo arrived")
+    assert broken == [200] and len(google.photos) == 1 and not ProgressPhoto.objects.exists()
+    form_for(page, "Front").locator("button").click()
+    page.wait_for_selector("text=Front photo added.")
+    assert list(google.photos) == [ProgressPhoto.objects.get().drive_id] and not page.errors
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_an_unfinished_upload_can_be_settled_after_loading_the_page_again(drive_page, google, arrived):
+    page = drive_page(member(google))
+    open_today(page)
+
+    def lose(route):
+        r = route.request
+        if arrived and r.method == "POST":
+            google.answer("POST", r.url, r.headers, raw=r.post_data_buffer, content_type=r.headers["content-type"])
+        return route.abort() if r.method == "POST" else google.route(route)
+    page.route("https://www.googleapis.com/upload/**", lose)
+    choose(page, figure("Front", (600, 800)))
+    page.wait_for_selector("text=don't know yet whether the photo arrived")
+    page.unroute("https://www.googleapis.com/upload/**")
+    page.reload()
+    form = form_for(page, "Front")
+    form.locator("text=Press Try again to finish").wait_for()
+    form.locator("button").click()
+    page.wait_for_selector("text=Front photo added." if arrived else "text=isn't in your photo folder")
+    assert ProgressPhoto.objects.count() == len(google.photos) == int(arrived) and not page.errors
+    if not arrived:
+        choose(page, figure("Front", (600, 800)))  # the form is ready for it again
+        page.wait_for_selector("text=Front photo added.")
+
+
+def test_a_session_that_ended_is_never_taken_for_a_yes(drive_page, google):
+    u = member(google)
+    page = drive_page(u)
+    open_today(page)
+    here = page.url
+    cookies = page.context.cookies()
+
+    def signed_out(route):  # between the upload and the record
+        page.context.clear_cookies(name="sessionid")
+        route.continue_(headers={k: v for k, v in route.request.headers.items() if k != "cookie"} | {
+            "cookie": "; ".join(f"{c['name']}={c['value']}" for c in cookies if c["name"] != "sessionid")})
+    page.route("**/add/", signed_out)
+    choose(page, figure("Front", (600, 800)))
+    page.wait_for_selector("text=You may be signed out")
+    assert len(google.photos) == 1 and not ProgressPhoto.objects.exists()
+    page.unroute("**/add/")
+    page.context.add_cookies(cookies)  # signed in again, in the same tab
+    page.goto(here)
+    form_for(page, "Front").locator("button:has-text('Try again')").click()
+    page.wait_for_selector("text=Front photo added.")
+    assert ProgressPhoto.objects.count() == len(google.photos) == 1
 
 
 def test_missing_photos_and_ended_access_are_explained(drive_page, google):
@@ -210,8 +310,7 @@ def test_missing_photos_and_ended_access_are_explained(drive_page, google):
     page.goto(f"/app/photos/check-in/{entry.pk}/")
     page.wait_for_selector("text=no longer in your Google Drive")
     assert loaded(page, f"img[data-p12-photo-id='{there.drive_id}']") == 1
-    google.live.clear()
-    google.refresh_ok = False
+    google.end()
     page.reload()
     page.wait_for_selector("text=connected any more")
     page.goto("/app/photos/")

@@ -19,7 +19,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). Nothing here ha
 - every address under `/app/` signed out, and another member's entries;
 - no private words, tokens or photo ids in logs, reminder emails or the default export, and no caching of private pages;
 - workouts unchanged by turning features on, using them, importing or approving a draft;
-- account deletion, which leaves no row behind and puts the photo folder in the trash of the member's Drive;
+- account deletion, which leaves no row behind and asks Google to put the photo folder in the trash of the member's Drive, and says so when Google doesn't confirm it;
 - every page with everything on, at 320, 412 and 1280 pixels wide.
 
 `deploy/rehearse.sh` runs the update, backup, restore and rollback on a throwaway database, and checks that the update turns nothing on for a member who was there before.

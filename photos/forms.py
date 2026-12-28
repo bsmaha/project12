@@ -37,6 +37,7 @@ class PhotoForm(forms.Form):
 
     view = forms.CharField(max_length=200, required=False)  # services.add_photo explains an empty one
     drive_id = forms.RegexField(r"^[A-Za-z0-9_-]{10,128}\Z")
+    key = forms.UUIDField()
     width = forms.IntegerField(min_value=100, max_value=1600)
     height = forms.IntegerField(min_value=100, max_value=1600)
 

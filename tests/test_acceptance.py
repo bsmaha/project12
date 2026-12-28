@@ -46,7 +46,7 @@ def use(client, user, today, google):  # noqa: F811
         DayEntry.objects.create(user=user, module=module, title=title, note=SECRET, date=today, time=dt.time(8))
     front = DayEntry.objects.get(module="photos")
     connect(user, google)
-    assert client.post(reverse("photos:add", args=[front.pk]), sent("Front", google.put("x.jpg", b"synthetic"))).status_code == 200
+    assert client.post(reverse("photos:add", args=[front.pk]), sent("Front", user, google)).status_code == 200
     for e in DayEntry.objects.exclude(module="photos"):
         post("wellness:record", {"status": "done"}, e.pk)
 

@@ -18,7 +18,7 @@ from . import drive, services
 from .forms import AHEAD, CheckInForm, DayForm, PhotoForm, ScheduleForm
 from .models import VIEWS, PhotoSchedule
 
-NO_GOOGLE = "Google Drive can't be reached right now. Nothing was changed. Try again in a few minutes."
+NOT_DELETED = "Google Drive didn't confirm the deletion, so {} still listed here. Try again in a few minutes."
 CONSENT_S = 15 * 60  # how long a member has to finish on Google's page
 
 
@@ -95,15 +95,24 @@ def checkin(request, pk):
 @require_POST
 @photo_view
 def add(request, pk):
-    """Called by photos.js once the photo is in the member's Drive. An error tells it to take the file away again."""
-    get_object_or_404(services.check_ins(request.user), pk=pk)
+    """Called by photos.js once the photo is in the member's Drive. Only `refused` says for certain that it wasn't
+    recorded, and only `remove` that the file belongs to no photo here, so that the browser may take it away again."""
+    def refuse(message, status=400):
+        drive_id = request.POST.get("drive_id", "")
+        return JsonResponse({"error": message, "refused": True, "remove": not services.recorded(drive_id)}, status=status)
+
     form = PhotoForm(request.POST)
-    if not form.is_valid():
-        return JsonResponse({"error": "That photo can't be added. Try again."}, status=400)
     try:
+        get_object_or_404(services.check_ins(request.user), pk=pk)
+        if not form.is_valid():
+            return refuse("That photo can't be added. Try again.")
         photo = services.add_photo(request.user, pk, **form.cleaned_data)
     except services.Refused as e:
-        return JsonResponse({"error": str(e)}, status=400)
+        return refuse(str(e))
+    except (ObjectDoesNotExist, Http404):
+        return refuse("This check-in was deleted, so the photo wasn't added.", 404)
+    except drive.Unavailable:
+        return JsonResponse({"error": "Google Drive can't be reached right now, so the photo isn't added yet."}, status=502)
     messages.info(request, f"{photo.view} photo added.")
     return JsonResponse({"ok": True})
 
@@ -116,8 +125,15 @@ STILL_THERE = " Google Drive isn't connected, so the file is still in your Drive
 def delete_checkin(request, pk):
     try:
         gone = services.delete_check_in(request.user, pk)
+    except services.PartlyDeleted as e:
+        messages.info(request, f"Only {e.done} photo{'' if e.done == 1 else 's'} deleted. " + NOT_DELETED.format(
+            "the other one is" if e.left == 1 else f"the other {e.left} are"))
+        return redirect("photos:checkin", pk)
+    except services.Refused as e:
+        messages.info(request, str(e))
+        return redirect("photos:checkin", pk)
     except drive.Unavailable:
-        messages.info(request, NO_GOOGLE)
+        messages.info(request, NOT_DELETED.format("the check-in is"))
         return redirect("photos:checkin", pk)
     messages.info(request, "Check-in deleted, with its photos." if gone else "Check-in deleted." + STILL_THERE.replace("the file is", "its photos are"))
     return redirect("photos:journal")
@@ -129,7 +145,7 @@ def delete_photo(request, pk):
     try:
         entry_pk, view, gone = services.delete_photo(request.user, pk)
     except drive.Unavailable:
-        messages.info(request, NO_GOOGLE)
+        messages.info(request, NOT_DELETED.format("the photo is"))
         return redirect("photos:checkin", get_object_or_404(services.photos(request.user), pk=pk).entry_id)
     messages.info(request, f"{view} photo deleted." + ("" if gone else STILL_THERE))
     return redirect("photos:checkin", entry_pk)
@@ -159,8 +175,11 @@ def drive_callback(request):
     else:
         try:
             got, account_id, address = drive.exchange(request.GET["code"], asked["verifier"])
+            drive.parting_words()
             services.connect(request.user, got, account_id, address)
             messages.info(request, "Google Drive connected.")
+            if words := drive.parting_words():
+                messages.info(request, f"About the Google account you used before: {words}")
         except services.Refused as e:
             messages.info(request, str(e))
         except drive.Unavailable:
@@ -175,7 +194,8 @@ def drive_disconnect(request):
         services.disconnect(request.user)
         messages.info(request, "Google Drive disconnected. Your photos are still there.")
     except drive.Unavailable:
-        messages.info(request, NO_GOOGLE)
+        messages.info(request, "Google didn't confirm that our access has ended, so Google Drive is still connected here. "
+                               f"Try again in a few minutes. You can also end it at Google: {drive.BY_HAND[0].lower() + drive.BY_HAND[1:]}.")
     return redirect("photos:journal")
 
 
@@ -183,19 +203,16 @@ def drive_disconnect(request):
 @photo_view
 def drive_token(request):
     """A short-lived token for photos.js, only ever for the signed-in member's own Drive. `folder`: also where to put a
-    new photo. `fresh`: the last one was refused."""
+    new photo. `fresh`: the last one was refused. `key` says which connection it is for (services.add_photo)."""
     if rate_limited("photo_token", request.user.pk, 300, 3600):
         return JsonResponse({"error": "Too many requests. Try again in an hour."}, status=429)
-    conn = services.connection(request.user)
     try:
-        out = {"token": drive.token(conn, fresh=bool(request.POST.get("fresh")))}
-        if request.POST.get("folder"):
-            out["folder"] = drive.folder(conn, out["token"])
+        access, conn, folder = services.drive_access(request.user, bool(request.POST.get("fresh")), bool(request.POST.get("folder")))
     except drive.NotConnected:
-        return JsonResponse({"error": "Google Drive isn't connected any more. Go back to Progress photos to connect it."}, status=409)
+        return JsonResponse({"error": "Google Drive isn't connected any more, or was connected again. Load the page again."}, status=409)
     except drive.Unavailable:
         return JsonResponse({"error": "Google Drive can't be reached right now. Try again in a few minutes."}, status=502)
-    response = JsonResponse(out)
+    response = JsonResponse({"ok": True, "token": access, "key": conn.key, **({"folder": folder} if folder else {})})
     response["Cache-Control"] = "no-store, private"
     return response
 

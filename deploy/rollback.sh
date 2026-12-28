@@ -26,6 +26,7 @@ if [[ $WITH_DB -eq 1 ]]; then
   # read the whole listing first: `pg_restore | grep -q` under pipefail fails at random (SIGPIPE) once the list is long
   LISTING="$(pg_restore --list "$DUMP")" || die "rollback: $DUMP can't be read"
   grep -q ' TABLE public training_scheduledsession ' <<<"$LISTING" || die "rollback: $DUMP is not a Project12 dump"
+  FORGET="$(cat "$(dirname "$0")/forget_drive_access.sql")" || die "rollback: forget_drive_access.sql is missing. Nothing changed"
   verify_db rollback
 fi
 
@@ -54,6 +55,8 @@ if [[ $WITH_DB -eq 1 ]]; then
   # role's objects in THIS database and load the dump in ONE transaction: any error leaves it exactly as it was.
   { echo "DROP OWNED BY CURRENT_USER;"
     pg_restore --no-owner --no-privileges --file=- "$DUMP"
+    echo "RESET search_path;"  # the dump empties it
+    echo "$FORGET"
   } | psql --quiet --set ON_ERROR_STOP=1 --single-transaction "${PG_ARGS[@]}" --dbname="$P12_DB_NAME" >/dev/null
   echo "rollback: database restored from $DUMP"
 fi

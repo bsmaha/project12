@@ -17,7 +17,7 @@ class ProgressPhoto(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     entry = models.ForeignKey(DayEntry, on_delete=models.CASCADE, related_name="photos")
     view = models.CharField(max_length=40)  # Front, Side, Back or the member's own name for it
-    drive_id = models.CharField(max_length=128)
+    drive_id = models.CharField(max_length=128, unique=True)
     width = models.PositiveSmallIntegerField()
     height = models.PositiveSmallIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -40,12 +40,17 @@ class PhotoSchedule(models.Model):
 
 class DriveConnection(models.Model):
     """The Google Drive a member's photos are in. It stays, without its tokens, after they disconnect or Google ends the
-    access, so that connecting again finds the same photos (drive.py)."""
+    access, so that connecting again finds the same photos (drive.py).
+
+    One Google account belongs to one member here: Google gives access per account and app, so two members sharing one
+    could open and delete each other's files, and ending the access of one would end the other's."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="photo_drive")
-    account_id = models.CharField(max_length=64)  # Google's own id for the Drive account
+    key = models.UUIDField(default=uuid.uuid4)  # new each time access begins or ends; a slow call for an older one changes nothing
+    account_id = models.CharField(max_length=64, unique=True)  # Google's own id for the Drive account
     address = models.CharField(max_length=254)  # shown to the member, so they know which account it is
     folder_id = models.CharField(max_length=128, blank=True)
+    old_folders = models.JSONField(default=list, blank=True)  # replaced ones: the member can take them out of the trash again
     refresh_token = models.BinaryField(default=bytes)  # both encrypted (coach.vault); empty = not connected
     access_token = models.BinaryField(default=bytes)
     expires_at = models.DateTimeField(null=True, blank=True)
