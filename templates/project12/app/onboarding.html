@@ -2,7 +2,7 @@
 {% comment %} One step per request (session-stored wizard). step: 1..7, total: 7, values: dict of answers so far.
    POST name="next" advances; name="back" returns. Nothing is saved to the plan until step 7 "Start my plan".
    Choices from the view: minute_choices [(10, note)…], weekdays [(code, label)], equipment_choices [(code, label)],
-   safety_questions [(code, text)], summary [(label, value)], back_to_back (bool), gentle_start (bool). {% endcomment %}
+   safety_questions [(code, text, answers)], summary [(label, value)], back_to_back (bool), gentle_start (bool). {% endcomment %}
 {% block title %}Set up your plan · Project12{% endblock %}
 {% block body %}
 <form class="p12-screen" method="post">
@@ -54,12 +54,7 @@
   {% elif step == 6 %}
     <h1 class="p12-h1">Before you start</h1>
     <p class="p12-lede">Optional, private, and only used to set a gentler start. Skip any question.</p>
-    {% for code, text in safety_questions %}
-    <fieldset class="p12-chips" style="grid-template-columns:repeat(2,minmax(0,1fr))"><legend style="color:var(--p12-ink);font-size:1.125rem">{{ text }}</legend>
-      <label class="p12-chip"><input type="radio" name="safety_{{ code }}" value="yes"><span>Yes</span></label>
-      <label class="p12-chip"><input type="radio" name="safety_{{ code }}" value="no"><span>No</span></label>
-    </fieldset>
-    {% endfor %}
+    {% for code, text, answers in safety_questions %}{% include "project12/includes/_safety_question.html" %}{% endfor %}
     {% if gentle_start %}<section class="p12-panel p12-panel--outline"><strong>We'll start without hanging or overhead pulling</strong><span>Rows, push-ups and shoulder care first. Please get assessed by a clinician before overhead work. This isn't medical advice.</span></section>{% endif %}
   {% else %}
     <h1 class="p12-h1">Your plan is ready</h1>

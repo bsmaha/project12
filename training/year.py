@@ -73,7 +73,7 @@ class _Forecast:
         self.stage_dates = {self.stage: self.start}
         self.checks = []  # (day, pull-ups to expect, why)
         self.goal_day = None
-        self.held = []  # what keeps the next stage closed, whatever the results
+        self.held, self.held_by = [], []  # what keeps the next stage closed, whatever the results
 
     def _own_weights(self):
         """A weighted exercise without a weight yet is played forward from the lightest one listed. Never shown."""
@@ -143,7 +143,8 @@ class _Forecast:
 
     def _gates(self):
         nxt = self.stage + 1
-        self.held = [detail for _, status, detail in engine.stage_gates(nxt, self.inputs) if status == "blocked"]
+        closed = [(code, detail) for code, status, detail in engine.stage_gates(nxt, self.inputs) if status == "blocked"]
+        self.held_by, self.held = [c for c, _ in closed], [d for _, d in closed]
         if nxt not in S.active_stages():
             self.held.append(f"Stage {nxt} isn't switched on yet.")
         return self.held
@@ -240,7 +241,7 @@ def outlook(user, today=None):
                 "week": _week(month, rotation),
             })
         first = _next_month(first)
-    return {"months": months, "stages": _stage_rows(f, last), "held": f.held, "next_stage": f.stage + 1 if f.held else None,
+    return {"months": months, "stages": _stage_rows(f, last), "held": f.held, "held_by": f.held_by, "next_stage": f.stage + 1 if f.held else None,
             "goal": f.inputs["goal"], "goal_when": f"{_when(f.goal_day)} {f.goal_day.year}" if f.goal_day else "",
             "maintaining": bool(trained) and trained[0]["mode"] == "maintain", "unset": unset}
 

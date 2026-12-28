@@ -94,6 +94,7 @@ def close_stale(user):
     """Unfinished sessions started on an earlier local day are closed as partial: unfinished sets never carry over.
     Runs before every training write (and on Today) in its own transaction, locking each row it closes."""
     planner.withdraw_full_body(user)
+    planner.withdraw_overhead(user)
     profile = Profile.objects.get(user=user)
     today = profile.today()
     with transaction.atomic():
@@ -265,6 +266,8 @@ def undo_last(user, attempt_pk):
     _check_open(a.session)
     last = a.sets.exclude(status="pending").order_by("-logged_at", "-number").first()
     if last is None or a.stop_reason == "withdrawn":  # those sets were closed by the server and must not reopen
+        return a
+    if a.exercise.overhead and Profile.objects.get(user=user).gentle_start:  # nor may one the safety answers now rule out
         return a
     if last.is_extra:
         last.delete()

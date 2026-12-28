@@ -13,7 +13,8 @@ from wellness import services as wellness
 from wellness.modules import BY_CODE
 
 from . import engine, indoor, loads, planner, stages
-from .views import MINUTE_CHOICES, _date, _days_label, _int, app_view
+from .views import (MINUTE_CHOICES, SAFETY_QUESTIONS, _date, _days_label, _int, app_view, read_safety,
+                    rules_out_overhead)
 
 TIME_CHOICES = [(f"{h:02d}:{m:02d}", f"{h:02d}:{m:02d}") for h in range(5, 22) for m in (0, 30)]
 
@@ -44,7 +45,9 @@ def profile(request):
             {"label": "Days and session length", "value": f"{_days_label(p.strength_day_list)} · {p.session_minutes} min",
              "url": reverse("settings_schedule")},
             {"label": "Equipment", "value": eq, "url": reverse("settings_equipment")},
-            {"label": "Indoor equipment", "value": _indoor_note(p), "url": reverse("settings_indoor")}]},
+            {"label": "Indoor equipment", "value": _indoor_note(p), "url": reverse("settings_indoor")},
+            {"label": "Safety answers", "value": "No hanging or overhead pulling for now" if p.gentle_start else "Nothing ruled out",
+             "url": reverse("settings_safety")}]},
         {"title": "Reminders", "rows": [{"label": "Email reminder",
                                          "value": f"On · {p.reminder_time.strftime('%H:%M')}"
                                          if p.reminder_enabled or wellness.reminder_modules(user) else "Off",
@@ -81,20 +84,22 @@ def _gear_note(gear):
 # ---- plan-affecting settings: preview first, apply only on approval (#12) -------------------------------------------
 
 PENDING = "p12_pending_settings"
-PLAN_FIELDS = {"goal_pullups", "target_date", "strength_days", "session_minutes", "equipment", "training_focus", "strength_gear"}
+PLAN_FIELDS = {"goal_pullups", "target_date", "strength_days", "session_minutes", "equipment", "training_focus", "strength_gear",
+               "safety_answers", "gentle_start"}
 
 
-def propose(request, changes, reason, force=False):
+def propose(request, changes, reason, force=False, note=""):
     """Hold the changed settings in the session and show what they would do to the plan. Nothing is saved yet."""
     p = request.user.profile
     current = {"goal_pullups": p.goal_pullups, "target_date": p.target_date.isoformat() if p.target_date else None,
                "strength_days": p.strength_days, "session_minutes": p.session_minutes, "equipment": sorted(p.equipment or []),
-               "training_focus": p.training_focus, "strength_gear": p.strength_gear or {}}
+               "training_focus": p.training_focus, "strength_gear": p.strength_gear or {},
+               "safety_answers": p.safety_answers or {}, "gentle_start": p.gentle_start}
     changes = {k: v for k, v in changes.items() if k in PLAN_FIELDS and current.get(k) != v}
     if not changes and not force:
         return redirect("profile")
     request.session[PENDING] = {"changes": changes, "reason": reason, "base": planner.latest_version(request.user).number,
-                                "gear": p.strength_gear or {}}
+                                "gear": p.strength_gear or {}, "answers": p.safety_answers or {}, "note": note}
     return redirect("settings_review")
 
 
@@ -117,7 +122,7 @@ def review(request):
     after = planner.rebuilt_template(user, profile=preview_profile)
     before_rows, after_rows = engine.describe(latest.template), engine.describe(after)
     return render(request, "project12/app/settings/review.html", {
-        "reason": pending["reason"], "before": before_rows, "after": after_rows, "unchanged": before_rows == after_rows,
+        "reason": pending["reason"], "note": pending.get("note", ""), "before": before_rows, "after": after_rows, "unchanged": before_rows == after_rows,
         "why": engine.rationale(after), "stale": latest.number != pending["base"]})
 
 
@@ -130,7 +135,8 @@ def review_decide(request):
         return redirect("profile")
     user = request.user
     try:
-        version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
+        version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"],
+                                         pending.get("gear"), pending.get("answers"))
     except planner.Refused as e:
         messages.error(request, str(e))
         return redirect("profile")
@@ -210,6 +216,32 @@ def full_body(request):
                             "Full-body training changed", force=waiting)
     return render(request, "project12/app/settings/full_body.html", {
         "form": form, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS, "released": stages.full_body_released()})
+
+
+@app_view()
+def safety_answers(request):
+    """The onboarding safety questions, to answer again. Only a change to what the plan rules out goes through the
+    preview; any other change is just saved."""
+    p = request.user.profile
+    answers, error = p.safety_answers or {}, ""
+    if request.method == "POST":
+        answers = read_safety(request.POST)
+        ruled_out = rules_out_overhead(answers)
+        if not ruled_out and len(answers) < len(SAFETY_QUESTIONS):
+            error = "Answer all three questions, so your plan never opens hanging or overhead work by accident."
+        elif ruled_out == p.gentle_start:
+            # filter: a plan-changing answer applied at the same moment in another tab is not half overwritten
+            saved = type(p).objects.filter(pk=p.pk, gentle_start=ruled_out).update(safety_answers=answers)
+            messages.info(request, "Saved. Your plan stays as it is." if saved else "Your answers changed in the meantime. Nothing was saved; try again.")
+            return redirect("profile")
+        else:
+            return propose(request, {"safety_answers": answers, "gentle_start": ruled_out}, "Safety answers changed", note=(
+                "Hanging and overhead pulling are left out from now on, also from a workout you already started, "
+                "and so are the stages that need them. Sets you logged stay." if ruled_out else
+                "Hanging and overhead pulling are possible again. You keep your current stage, and later stages open when your results are ready."))
+    return render(request, "project12/app/settings/safety.html", {
+        "questions": [(code, text, choices, answers.get(code)) for code, text, choices in SAFETY_QUESTIONS],
+        "ruled_out": p.gentle_start, "error": error})
 
 
 @app_view()

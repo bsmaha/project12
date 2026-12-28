@@ -1,0 +1,10 @@
+{% extends "project12/app/settings/_base.html" %}
+{% comment %}questions: [(code, text, answers, picked)], ruled_out: bool, error: text.{% endcomment %}
+{% block title %}Safety answers · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Safety answers</h1>
+<p class="p12-lede">Private. Answer for how you are today, and change it whenever that changes.</p>
+{% if error %}<p class="p12-error" role="alert" style="margin:0;font-weight:700;color:var(--p12-stop)">{{ error }}</p>{% endif %}
+{% for code, text, answers, picked in questions %}{% include "project12/includes/_safety_question.html" %}{% endfor %}
+<p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)">{% if ruled_out %}Your plan leaves out hanging and overhead pulling now, so it stays at Stage 1. {% endif %}An injury that isn't fully recovered, or a yes to either other question, leaves out hanging and overhead pulling. If you aren't sure, ask a clinician first. This isn't medical advice.</p>
+{% endblock %}
