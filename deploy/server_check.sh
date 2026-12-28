@@ -5,7 +5,7 @@
 #   deploy/server_check.sh trial LIVE_ENV_FILE    everything look does, then a trial with a made-up member
 # The trial never opens the live database or backups. It uses an empty database that an administrator makes
 # first (sudo -u postgres createdb -O <P12_DB_USER> <P12_DB_NAME>_trial), a new folder beside this checkout, and a new
-# p12-trial-<time> folder on the off-machine remote, which it removes again. It sends one real "backup failed" email.
+# p12-trial-<time>-<number> folder on the off-machine remote, which it removes again, or says so and fails. It sends one real "backup failed" email.
 # Needs P12_VENV: a virtualenv with this checkout's requirements.txt. Prints no secrets.
 set -euo pipefail
 umask 077
@@ -21,6 +21,7 @@ bad() { echo "MISSING  $*"; BAD=1; }
 you() { echo "YOU      $*"; }
 
 RECIPIENT="$(live P12_BACKUP_GPG_RECIPIENT)"; REMOTE="$(live P12_BACKUP_RCLONE_REMOTE)"
+MAX_MB="$(live P12_BACKUP_REMOTE_MAX_MB 5000)"; [[ "$MAX_MB" =~ ^[1-9][0-9]{0,8}$ ]] || MAX_MB=5000  # as in backup.sh
 BACKUPS="$(live P12_BACKUP_DIR "$LIVE_HOME/project12-backups")"
 
 echo "== 1. room for 29 nightly copies"
@@ -41,7 +42,9 @@ echo "== 3. off-machine copy"
 if [[ -z "$REMOTE" ]]; then bad "P12_BACKUP_RCLONE_REMOTE"
 elif ! rclone lsf "$REMOTE" --max-depth 1 >/dev/null 2>&1; then bad "rclone can't list P12_BACKUP_RCLONE_REMOTE"
 else ok "rclone reaches the remote"; rclone about "$REMOTE" 2>/dev/null | sed 's/^/         /' || true
-  echo "         $(rclone size "$REMOTE" 2>/dev/null | tail -n 1 || true); uploads stop at $(live P12_BACKUP_REMOTE_MAX_MB 5000) MB"
+  echo "         $(rclone size "$REMOTE" 2>/dev/null | tail -n 1 || true); uploads stop at $MAX_MB MB"
+  if ! OLD="$(rclone lsf "$REMOTE" --dirs-only --include 'p12-trial-*/**')"; then bad "a list of the folders on the remote"
+  elif [[ -n "$OLD" ]]; then bad "a clean remote: earlier trials left $(echo $OLD) there; the nightly job doesn't delete those. rclone purge each one"; fi
 fi
 KEEP="$(live P12_BACKUP_KEEP_DAYS 30)"
 if [[ "$KEEP" =~ ^[0-9]+$ ]] && (( 10#$KEEP <= 30 )); then ok "copies are kept $KEEP days"; else bad "P12_BACKUP_KEEP_DAYS is $KEEP; at most 30"; fi
@@ -61,9 +64,15 @@ stop() { echo "trial: FAILED: $*" >&2; exit 1; }
 [[ -n "$RECIPIENT" && -n "$REMOTE" ]] || stop "set the backup key and the remote first"
 [[ "$(cd "$HERE/.." && pwd)" != "$(cd "$(live P12_APP "$LIVE_HOME/project12-app")" 2>/dev/null && pwd)" ]] || stop "run this from a separate checkout, not the live one"
 [[ -x "${P12_VENV:-}/bin/python" ]] || stop "set P12_VENV to a virtualenv for this checkout"
-DB="$(live P12_DB_NAME)_trial"; ID="p12-trial-$(date -u +%Y%m%dT%H%M%SZ)"
+DB="$(live P12_DB_NAME)_trial"; ID="p12-trial-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM$RANDOM"
 HOME_T="$(dirname "$(cd "$HERE/.." && pwd)")/$ID"
 FAR="$REMOTE"; [[ "$FAR" == *: || "$FAR" == */ ]] || FAR+="/"; FAR+="$ID"
+# The trial's files count toward the same storage plan as the real backups, so the limit is for both together.
+USED="$(rclone size --json "$REMOTE" | grep -oE '"bytes": ?[0-9]+' | grep -oE '[0-9]+')" || stop "can't read how much is stored on the remote; nothing was put there"
+ROOM_MB=$(( MAX_MB - USED / 1048576 ))
+(( ROOM_MB > 10 )) || stop "$(( USED / 1048576 )) MB are stored on the remote and the limit is $MAX_MB MB; the trial needs 10 MB below it. Nothing was put there"
+FOLDERS="$(rclone lsf "$REMOTE" --dirs-only)" || stop "can't list the remote; nothing was put there"
+! grep -qxF "$ID/" <<<"$FOLDERS" || stop "$FAR already exists; run the trial again"
 mkdir "$HOME_T"
 cat > "$HOME_T/env" <<ENV
 P12_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
@@ -80,6 +89,7 @@ P12_LOCK_FILE=$HOME_T/release.lock
 P12_BACKUP_GPG_RECIPIENT=$RECIPIENT
 P12_BACKUP_RCLONE_REMOTE=$FAR
 P12_BACKUP_KEEP_DAYS=30
+P12_BACKUP_REMOTE_MAX_MB=$ROOM_MB
 P12_PHOTOS_DIR=$HOME_T/no-photos
 P12_ADMIN_EMAIL=$(live P12_ADMIN_EMAIL)
 P12_FROM_EMAIL=$(live P12_FROM_EMAIL)
@@ -89,7 +99,18 @@ ENV
 # The same bare environment as cron, so that a missing PATH entry or key folder shows up here.
 as_cron() { env -i HOME="$HOME" LOGNAME="$(id -un)" PATH=/usr/bin:/bin SHELL=/bin/sh \
               P12_ENV_FILE="$HOME_T/env" P12_VENV="$P12_VENV" "$HERE/cron_run.sh" backup "$@"; }
-trap 'rclone purge "$FAR" >/dev/null 2>&1 || true; rm -rf "$HOME_T/env" "$HOME_T"/release*.lock' EXIT
+UPLOADED=0
+clean_remote() {  # believes only a listing that worked and no longer shows the trial's folder
+  (( UPLOADED )) || return 0
+  local left
+  rclone purge "$FAR" || true
+  if left="$(rclone lsf "$REMOTE" --dirs-only)" && ! grep -qxF "$ID/" <<<"$left"; then UPLOADED=0; return 0; fi
+  echo "trial: FAILED: could not confirm that the trial's files are gone from the remote, and the nightly job doesn't delete them." >&2
+  echo "       Run this until it works, then check with rclone lsf:  rclone purge '$FAR'" >&2
+  UPLOADED=0; return 1
+}
+finish() { local rc=$?; rm -rf "$HOME_T/env" "$HOME_T"/release*.lock; clean_remote || rc=1; exit "$rc"; }
+trap finish EXIT
 export P12_ENV_FILE="$HOME_T/env"
 
 echo "== trial: a made-up member in $DB"
@@ -107,11 +128,15 @@ ok "a made-up member is in $DB"
 echo "== trial 2 and 3. backup as cron runs it, encryption and retention"
 echo old > "$HOME_T/project12-test.dump"
 touch -d '40 days ago' "$HOME_T/project12-test.dump"  # dated before the copy: re-dating it there can leave a second version
+UPLOADED=1
 rclone copy "$HOME_T/project12-test.dump" "$FAR"
-[[ "$(rclone lsf "$FAR" --min-age 39d)" == project12-test.dump ]] || stop "the remote does not keep file dates, so retention can't work there"
+SEEN="$(rclone lsf "$FAR" --min-age 39d)" || stop "can't list the trial's folder on the remote"
+[[ "$SEEN" == project12-test.dump ]] || stop "the remote does not keep file dates, so retention can't work there"
 as_cron "$HERE/backup.sh" "$HOME_T/env" > "$HOME_T/backup.log" 2>&1 || { cat "$HOME_T/backup.log"; stop "the backup"; }
 grep -qx 'backup: done' "$HOME_T/backup.log" || stop "no 'backup: done'"
-[[ -z "$(rclone lsf "$FAR" --include project12-test.dump)" ]] || stop "the 40-day-old file is still on the remote"
+SEEN="$(rclone lsf "$FAR")" || stop "can't list the trial's folder on the remote, so deleting old copies is not proven"
+[[ "$SEEN" == *.dump.gpg* ]] || stop "the new backup is not in the listing of the remote"
+! grep -qxF project12-test.dump <<<"$SEEN" || stop "the 40-day-old file is still on the remote"
 ok "the 40-day-old copy is gone from the remote"
 rclone copy "$FAR" "$HOME_T/from-remote"
 [[ "$(find "$HOME_T/from-remote" -name '*.dump.gpg' | wc -l)" == 1 && "$(find "$HOME_T/from-remote" -type f | wc -l)" == 1 ]] || stop "expected one encrypted backup on the remote"
@@ -132,5 +157,7 @@ you "check that the email 'The backup job failed' arrived at P12_ADMIN_EMAIL"
 echo "== trial 4. restore, where the private key is"
 you "copy $HOME_T/from-remote to that machine and run: deploy/restore_drill.sh <the copy>"
 you "afterwards: rm -r $HOME_T, and sudo -u postgres dropdb $DB"
+clean_remote || exit 1
+ok "the trial's files are gone from the remote"
 (( ! BAD )) && echo "trial: passed" || echo "trial: passed, but see MISSING above for the live installation"
 exit "$BAD"

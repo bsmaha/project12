@@ -84,7 +84,7 @@ This is for an installation where photos are off. One that stores photos also ne
 
 1. As the service account, clone the reviewed revision into a new folder that is not the live one (nor in `/tmp`, where many servers refuse to start programs), make a virtualenv there and install `requirements.txt`. Set `P12_VENV` to it.
 2. `deploy/server_check.sh look <live env file>` only reads, and lists what is missing. Fix that on the live installation: env values, keys, crontab. The backup key's public half must be imported **and marked as trusted** (`gpg --edit-key <key>`, then `trust`), otherwise encryption fails.
-3. Have an administrator create an empty database: `sudo -u postgres createdb -O <P12_DB_USER> <P12_DB_NAME>_trial`. Then `deploy/server_check.sh trial <live env file>` puts a made-up member there, runs the backup with cron's bare environment, checks encryption and retention in a new folder on the remote, and sends the alert.
+3. Have an administrator create an empty database: `sudo -u postgres createdb -O <P12_DB_USER> <P12_DB_NAME>_trial`. Then `deploy/server_check.sh trial <live env file>` puts a made-up member there, runs the backup with cron's bare environment, checks encryption and retention in a new folder on the remote, and sends the alert. It does not start when the real backups leave less than 10 MB below `P12_BACKUP_REMOTE_MAX_MB`. It removes its folder from the remote and fails if it can't confirm that; then run the `rclone purge` command it prints, because the nightly job does not delete trial folders.
 4. Copy the trial's `from-remote` folder to the machine with the private key and run `deploy/restore_drill.sh` on it (check 4).
 
 After the release, read the first nightly backup's log.
