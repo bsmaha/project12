@@ -8,6 +8,8 @@ Five modules, each off until the member turns it on in Profile → Optional feat
 
 Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails. Turning `strength` off also puts future sessions back on the pull-up plan (`planner.stop_full_body`); turning it back on changes nothing until the member chooses full body again. The module can be turned on anywhere, but its exercises also need the server switch `P12_FULL_BODY`, off by default.
 
+`photos` needs the server switch `P12_PHOTOS`, off by default. `services.available()` lists what the server offers: a module that isn't there can't be turned on, and is off for everyone who had it on. Their choice and entries stay stored, and export and deletion under Your data still work. Keep it `0` in production: photos will be stored in each member's own Google Drive, and that isn't built yet.
+
 ## Entries
 `DayEntry` is one planned thing on one local day, for every module. Workouts are not entries: `ScheduledSession` stays their only record, and neither moves the other.
 
