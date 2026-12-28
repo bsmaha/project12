@@ -8,14 +8,19 @@ class Module:
     label: str
     note: str
     entry: str = ""  # what one dated entry is called; empty = this module puts nothing in the day
+    done: str = "Done"  # the button and status for one that happened
+    missed: str = "Missed"  # shown for a past day with nothing recorded
+    home: str = ""  # URL name of the module's own page, if it has one
+    home_label: str = ""
 
 
 MODULES = [
     Module("nutrition", "Nutrition and meal planning", "Plan meals on a day and mark them eaten or skipped.", "Meal"),
     Module("supplements", "Supplement tracking", "Plan what you already take and mark it taken or skipped. It never suggests a dose.",
-           "Supplement"),
+           "Supplement", done="Taken", missed="Not logged",
+           home="supplements:home", home_label="Your supplements"),
     Module("measurements", "Body measurements and health screenings", "Record measurements and results you were given, and see how they change. No targets, scores or advice.",
-           "Measurement"),
+           "Measurement", home="measurements:home", home_label="Your measurements"),
     Module("photos", "Progress photographs", "Plan a photo check-in. Adding photos comes later.", "Photo check-in"),
     Module("strength", "Full-body strength training", "Coming later. Turning it on saves your choice and changes nothing in your pull-up plan."),
 ]

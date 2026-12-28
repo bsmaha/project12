@@ -1,4 +1,4 @@
-{# agenda: {date, rows: [{pk, time, title, kind_label, note, status, status_label, open, can_finish, takes_values}]}, heading. Workouts are never in here. #}
+{# agenda: {date, rows: [{pk, time, title, kind_label, note, status, status_label, done_label, open, can_finish, takes_values}]}, heading. Workouts are never in here. #}
 <section aria-labelledby="p12-agenda" style="display:grid;gap:8px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="p12-agenda" style="margin:0;font-size:1.1875rem">{{ heading }}</h2><a class="p12-agenda__add" href="{% url 'wellness:add' %}?date={{ agenda.date|date:'Y-m-d' }}">Add entry</a></div>
   {% if agenda.rows %}<ol class="p12-agenda">
@@ -7,9 +7,10 @@
       <a class="p12-agenda__what" href="{% url 'wellness:edit' r.pk %}"><strong>{{ r.title }}</strong><small>{{ r.kind_label }}{% if r.note %} · {{ r.note }}{% endif %}</small></a>
       <span class="p12-tag p12-tag--{{ r.status }}">{{ r.status_label }}</span>
       <form method="post" action="{% url 'wellness:record' r.pk %}">{% csrf_token %}
-        {% if r.open %}{% if r.can_finish %}{% if r.takes_values %}<a class="p12-btn" href="{% url 'measurements:add_for_entry' r.pk %}" aria-label="Add values: {{ r.title }}">Add values</a>{% endif %}<button class="p12-btn" name="status" value="done" aria-label="Done: {{ r.title }}">Done</button>{% endif %}<button class="p12-btn" name="status" value="skipped" aria-label="Skip: {{ r.title }}">Skip</button>
+        {% if r.open %}{% if r.can_finish %}{% if r.takes_values %}<a class="p12-btn" href="{% url 'measurements:add_for_entry' r.pk %}" aria-label="Add values: {{ r.title }}">Add values</a>{% endif %}<button class="p12-btn" name="status" value="done" aria-label="{{ r.done_label }}: {{ r.title }}">{{ r.done_label }}</button>{% endif %}<button class="p12-btn" name="status" value="skipped" aria-label="Skip: {{ r.title }}">Skip</button>
         {% else %}<button class="p12-btn p12-btn--text" name="status" value="planned" aria-label="Undo: {{ r.title }}">Undo</button>{% endif %}
       </form>
     </li>{% endfor %}
   </ol>{% else %}<p style="margin:0;color:var(--p12-muted)">Nothing else planned.</p>{% endif %}
+  {% if agenda.links %}<nav aria-label="Optional features" style="display:flex;flex-wrap:wrap;gap:0 20px">{% for l in agenda.links %}<a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</nav>{% endif %}
 </section>

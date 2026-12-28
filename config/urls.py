@@ -8,6 +8,7 @@ from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
 from measurements import views as mv
+from supplements import views as supv
 from training import api, exchange, settings_views as sv, views as tv
 from wellness import views as wv
 
@@ -61,6 +62,15 @@ measurements = ([
     path("repeat/<int:pk>/delete/", mv.cadence_delete, name="cadence_delete"),
     path("<slug:metric>/", mv.series, name="series"),
 ], "measurements")
+supplements = ([
+    path("", supv.home, name="home"),
+    path("add/", supv.edit, name="add"),
+    path("history/", supv.history, name="history"),
+    path("<int:pk>/", supv.edit, name="edit"),
+    path("<int:pk>/refill/", supv.refill, name="refill"),
+    path("<int:pk>/delete/", supv.delete, name="delete"),
+    path("log/<int:pk>/", supv.log, name="log"),
+], "supplements")
 cv = coach_views
 coach = ([
     path("", cv.home, name="home"),
@@ -188,6 +198,7 @@ urlpatterns = [
     path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),
     path("app/day/", include(wellness)),
+    path("app/supplements/", include(supplements)),
     path("app/data/features/delete/", wv.delete_stored, name="features_delete"),
     path("app/data/", include(data)),
     path("app/data/health/", include(health)),
