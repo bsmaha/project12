@@ -59,6 +59,9 @@ def build_export(user, parts):
                           "session_minutes": p.session_minutes, "strength_days": p.strength_day_list,
                           "gentle_start": p.gentle_start, "plan_paused": bool(p.paused_at)}
         out["equipment"] = [{"id": c, "label": EQUIPMENT_LABELS.get(c, c)} for c in p.equipment]
+        if p.indoor_equipment is not None:
+            out["indoor_equipment"] = {"items": [{"id": c, "label": EQUIPMENT_LABELS.get(c, c)} for c in p.indoor_equipment],
+                                       "listed_weights": p.indoor_weights}
         if p.training_focus == "full_body" or p.strength_gear:
             out["full_body"] = {"focus": p.training_focus, "weights": p.strength_gear}
         out["goals"] = {"pullups": p.goal_pullups, "check_in_date": p.target_date.isoformat() if p.target_date else None}
@@ -77,6 +80,8 @@ def build_export(user, parts):
                    "started_at": s.started_at.isoformat() if s.started_at else None,
                    "finished_at": s.finished_at.isoformat() if s.finished_at else None,
                    "difficulty": s.difficulty or None, "exercises": []}
+            if s.place:  # an indoor alternative: what it replaced, and what had no equivalent
+                row["place"], row["planned"] = s.place, s.planned
             if "notes" in parts:
                 row["note"] = s.note or None
                 row["discomfort"] = s.discomfort or None
@@ -131,14 +136,15 @@ def build_csv(user, with_notes):
     w = csv.writer(buf)
     head = ["session_date", "session_status", "exercise", "substituted_from", "set", "target", "actual", "unit", "set_status"]
     with_load = SetResult.objects.filter(attempt__session__user=user).exclude(load="").exists()
-    w.writerow(head + (["load"] if with_load else []) + (["session_note"] if with_notes else []))
+    with_place = ScheduledSession.objects.filter(user=user, started_at__isnull=False).exclude(place="").exists()
+    w.writerow(head + (["load"] if with_load else []) + (["place"] if with_place else []) + (["session_note"] if with_notes else []))
     for s in ScheduledSession.objects.filter(user=user, started_at__isnull=False).order_by("date").prefetch_related(
             "attempts__sets", "attempts__exercise", "attempts__substituted_from"):
         for a in s.attempts.all():
             for r in a.sets.all():
                 row = [s.date.isoformat(), s.status, a.exercise.slug, a.substituted_from.slug if a.substituted_from else "",
                        r.number, r.target, "" if r.actual is None else r.actual, a.unit, r.status]
-                w.writerow(row + ([r.load] if with_load else []) + ([s.note] if with_notes else []))
+                w.writerow(row + ([r.load] if with_load else []) + ([s.place] if with_place else []) + ([s.note] if with_notes else []))
     return buf.getvalue()
 
 

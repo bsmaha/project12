@@ -12,7 +12,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, 
 from wellness import services as wellness
 from wellness.modules import BY_CODE
 
-from . import engine, loads, planner, stages
+from . import engine, indoor, loads, planner, stages
 from .views import MINUTE_CHOICES, _date, _days_label, _int, app_view
 
 TIME_CHOICES = [(f"{h:02d}:{m:02d}", f"{h:02d}:{m:02d}") for h in range(5, 22) for m in (0, 30)]
@@ -43,7 +43,8 @@ def profile(request):
         {"title": "Training", "rows": [
             {"label": "Days and session length", "value": f"{_days_label(p.strength_day_list)} · {p.session_minutes} min",
              "url": reverse("settings_schedule")},
-            {"label": "Equipment", "value": eq, "url": reverse("settings_equipment")}]},
+            {"label": "Equipment", "value": eq, "url": reverse("settings_equipment")},
+            {"label": "Indoor equipment", "value": _indoor_note(p), "url": reverse("settings_indoor")}]},
         {"title": "Reminders", "rows": [{"label": "Email reminder",
                                          "value": f"On · {p.reminder_time.strftime('%H:%M')}"
                                          if p.reminder_enabled or wellness.reminder_modules(user) else "Off",
@@ -61,6 +62,15 @@ def profile(request):
     from coach.hooks import profile_group
     groups.insert(4, profile_group(user))  # between Optional features and Your data
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
+
+
+def _indoor_note(p):
+    if p.indoor_equipment is None:
+        return "Not set up"
+    names = [EQUIPMENT_LABELS[c] for c in p.indoor_equipment if c in EQUIPMENT_LABELS]
+    if p.indoor_weights and indoor.may_use_weights(p):
+        names.append("Listed weights")
+    return ", ".join(names) or "Floor, wall and countertop"
 
 
 def _gear_note(gear):
@@ -149,6 +159,25 @@ def equipment(request):
         return propose(request, {"equipment": selected}, "Equipment changed")
     return render(request, "project12/app/settings/equipment.html", {
         "form": Bound(), "equipment_choices": EQUIPMENT_CHOICES, "selected": p.equipment, "no_high_bar": "high_bar" not in p.equipment})
+
+
+@app_view()
+def indoor_equipment(request):
+    """What the member has indoors, for alternatives to single sessions (#44). Saved at once: the plan doesn't use it."""
+    p = request.user.profile
+    ask_weights = indoor.may_use_weights(p)
+    session = request.GET.get("session", "")
+    if request.method == "POST":
+        codes = [c for c, _ in EQUIPMENT_CHOICES if c in request.POST.getlist("equipment")]
+        back = indoor.save_equipment(request.user, codes, bool(request.POST.get("weights")) if ask_weights else p.indoor_weights)
+        messages.info(request, "Saved. Your plan stays as it is." + (
+            f" {back} indoor session{'s' if back > 1 else ''} had nothing left to do, so the planned version is back." if back else ""))
+        if session.isdigit():
+            return redirect(f"{reverse('schedule:indoor', args=[int(session)])}?place=indoor")
+        return redirect("profile")
+    return render(request, "project12/app/settings/indoor.html", {
+        "form": Bound(), "equipment_choices": EQUIPMENT_CHOICES, "selected": p.indoor_equipment or [],
+        "ask_weights": ask_weights, "weights": p.indoor_weights})
 
 
 FOCUS_OPTIONS = [("pullups", "Pull-ups only", "The original plan."),

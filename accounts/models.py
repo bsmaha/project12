@@ -70,6 +70,9 @@ class Profile(models.Model):
     session_minutes = models.PositiveSmallIntegerField(default=15)
     strength_days = models.CharField(max_length=40, default="mon,wed,fri")
     equipment = models.JSONField(default=list, blank=True)
+    # Indoor alternatives (#44). None = not set up. The plan is always built from `equipment`, never from this list.
+    indoor_equipment = models.JSONField(null=True, default=None, blank=True)
+    indoor_weights = models.BooleanField(default=False)  # the weights and bench in `strength_gear` can be used indoors
     gentle_start = models.BooleanField(default=False)
     # Optional, private, never exported unless the person asks for "notes and limitations".
     safety_answers = models.JSONField(default=dict, blank=True)
@@ -114,6 +117,15 @@ class Profile(models.Model):
     def has(self):
         from training import loads
         return set(self.equipment or []) | (loads.codes(self.strength_gear) if self.full_body else set())
+
+    def has_at(self, place):
+        """What can be used in a session done at `place` (ScheduledSession.place): the plan's equipment, the indoor list,
+        or nothing at all for a bodyweight session."""
+        from training import loads
+        if place == "indoor":
+            return set(self.indoor_equipment or []) | (
+                loads.codes(self.strength_gear) if self.full_body and self.indoor_weights else set())
+        return set() if place else self.has
 
 
 class EmailDelivery(models.Model):

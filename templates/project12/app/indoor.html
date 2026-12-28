@@ -1,0 +1,32 @@
+{% extends "project12/base.html" %}
+{% comment %}session; place: the previewed one; places: [(code, label)]; new: training.indoor.build() or problem: text;
+missing_list: no indoor equipment saved yet.{% endcomment %}
+{% block title %}Indoor alternative · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Back" %}</header>
+  <main class="p12-screen__body">
+    <div><h1 class="p12-h1">Indoor alternative</h1><p class="p12-lede">{{ session.date|date:"l j F" }} · {{ session.title }}. This session only; your plan stays the same.</p></div>
+    <nav class="p12-chip-row" aria-label="Where">{% for code, label in places %}<a href="?place={{ code }}"{% if code == place %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+    {% if place == "indoor" and missing_list %}
+    <p style="margin:0">Tell us what you have indoors, once.</p>
+    <a class="p12-btn p12-btn--primary" href="{% url 'settings_indoor' %}?session={{ session.pk }}">Set up indoor equipment</a>
+    {% elif problem %}
+    <p class="p12-alert" role="status">{{ problem }}</p>
+    {% else %}
+    <p style="margin:0"><strong>About {{ new.minutes }} minutes</strong>{% if new.shorter %} · shorter than the planned {{ new.original.minutes }}{% endif %}</p>
+    {% if new.no_pulling %}<p class="p12-alert" role="status">No pulling exercise is possible here, so this doesn't replace your pull-up training.</p>{% endif %}
+    <ul class="p12-list">{% for r in new.rows %}
+      <li style="display:flex;align-items:center;gap:12px;padding:12px 0"><span style="flex:1;min-width:0;display:grid"><strong>{{ r.name }}</strong><span style="color:var(--p12-muted)">{{ r.text }}</span></span>
+        <span class="p12-tag {% if r.status == 'missing' %}p12-tag--partial{% elif r.status == 'replaced' or r.status == 'added' %}p12-tag--rest{% endif %}" style="white-space:nowrap">{{ r.label }}</span></li>{% endfor %}
+    </ul>
+    <p style="margin:0;color:var(--p12-muted)">It counts as a workout in your history. It doesn't count toward your next stage or as pull-up progress.</p>
+    {% endif %}
+    {% if place == "indoor" and not missing_list %}<a href="{% url 'settings_indoor' %}?session={{ session.pk }}" style="font-weight:700;min-height:48px;display:flex;align-items:center">Change indoor equipment</a>{% endif %}
+  </main>
+  <div class="p12-actionbar">
+    {% if new and session.place != place %}<form method="post" style="display:grid">{% csrf_token %}<input type="hidden" name="seen" value="{{ new.digest }}"><button class="p12-btn p12-btn--primary" name="place" value="{{ place }}">Use for this session</button></form>{% endif %}
+    {% if session.place %}<form method="post" style="display:grid">{% csrf_token %}<button class="p12-btn" name="place" value="">Back to the planned session</button></form>{% endif %}
+  </div>
+</div>
+{% endblock %}

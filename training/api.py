@@ -46,7 +46,7 @@ def api_view(view):
 def session_json(s, detail=False):
     row = {"id": s.pk, "date": s.date.isoformat(), "kind": s.kind, "title": s.title, "status": s.status,
            "plan_version": s.plan_version.number, "week": s.week, "day": s.day_number, "minutes": s.minutes,
-           "short": s.short, "started_at": s.started_at.isoformat() if s.started_at else None,
+           "short": s.short, "place": s.place or None, "started_at": s.started_at.isoformat() if s.started_at else None,
            "finished_at": s.finished_at.isoformat() if s.finished_at else None}
     if detail:
         row["exercises"] = [{

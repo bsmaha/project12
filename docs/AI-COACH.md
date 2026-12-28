@@ -61,6 +61,8 @@ closes the coach's open proposals.
 - **Apply re-checks everything** under the member's profile lock, then applies all of it or none of it. A proposal that
   no longer fits is marked stale, and that is committed. A second click changes nothing.
 - **An optional feature has its own two operations**, described below. They never touch the workout plan.
+- **Indoor alternatives are marked.** Each session says where it was done (`place`), and the rules say an indoor or
+  bodyweight session is never evidence of pull-up ability. An AI can't switch a session, and doesn't see the indoor list.
 - **Notes are data.** The context says so, and the validator does not depend on the model obeying it.
 
 ## Optional features (#27)

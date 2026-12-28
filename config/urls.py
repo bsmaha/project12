@@ -32,6 +32,7 @@ workouts = ([
 
 schedule = ([
     path("session/<int:pk>/cant-train/", tv.cant_train, name="cant_train"),
+    path("session/<int:pk>/indoor/", tv.indoor_view, name="indoor"),
     path("resume/", tv.resume_plan, name="resume"),
 ], "schedule")
 
@@ -222,6 +223,7 @@ urlpatterns = [
     path("app/profile/", sv.profile, name="profile"),
     path("app/profile/goal/", sv.goal, name="settings_goal"),
     path("app/profile/equipment/", sv.equipment, name="settings_equipment"),
+    path("app/profile/equipment/indoor/", sv.indoor_equipment, name="settings_indoor"),
     path("app/profile/full-body/", sv.full_body, name="settings_full_body"),
     path("app/profile/schedule/", sv.schedule_settings, name="settings_schedule"),
     path("app/profile/reminders/", sv.reminders, name="settings_reminders"),

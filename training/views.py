@@ -20,7 +20,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOI
 from coach import hooks as coach_hooks
 from wellness import services as wellness
 
-from . import adjust, catalog, engine, planner, stages, workouts
+from . import adjust, catalog, engine, indoor, planner, stages, workouts
 from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
@@ -239,7 +239,8 @@ def today(request):
            "title": s.title, "minutes": s.minutes, "exercise_count": len(rows), "done_count": sum(r["done"] for r in rows),
            "started_at": s.started_at.astimezone(profile.tz) if s.started_at else None,
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
-           "status": s.status}
+           "status": s.status, "place": indoor.summary(s),
+           "can_switch": s.kind == "strength" and s.status == "planned" and s.started_at is None}
     return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin, "agenda": agenda,
                                                         "ai_links": coach_hooks.today_links(request.user)})
 
@@ -450,7 +451,7 @@ def swap(request, pk):
         return redirect("workouts:recap", attempt.session_id)
     from . import safety
     alts = [link for link in attempt.exercise.approved_alternatives() if not safety.swap_error(attempt, link.alternative)
-            if link.alternative.usable_with(profile.has) and not (profile.gentle_start and link.alternative.overhead)]
+            if link.alternative.usable_with(profile.has_at(attempt.session.place)) and not (profile.gentle_start and link.alternative.overhead)]
     if request.method == "POST":
         chosen = next((link.alternative for link in alts if str(link.alternative.pk) == request.POST.get("alternative")), None)
         if chosen is None:
@@ -514,7 +515,7 @@ def recap(request, pk):
                     "exercise_count": len(attempts), "duration_display": duration or "Not started", "week": session.week,
                     "day": session.day_number, "difficulty": session.difficulty, "discomfort": session.discomfort,
                     "note": session.note, "finished": session.finished_at is not None, "status": session.status,
-                    "plan_paused": paused, "can_finish": session.finished_at is None and session.started_at is not None},
+                    "place": indoor.summary(session), "plan_paused": paused, "can_finish": session.finished_at is None and session.started_at is not None},
         "attempts": attempts, "save_state": "saved", "show_support": show_support,
         "difficulty_choices": ScheduledSession.DIFFICULTY, "discomfort_choices": ScheduledSession.DISCOMFORT,
         "next_attempt": {"pk": nxt.pk, "exercise": {"name": nxt.exercise.name}} if nxt else None,
@@ -588,7 +589,40 @@ def cant_train(request, pk):
         ctx["preview_days"] = planner.preview(session, action)
     if not editable and reason not in ("pain", "unwell"):
         ctx["locked"] = True
+    ctx["can_switch"] = editable and session.kind == "strength" and not request.user.profile.paused_at
     return render(request, "project12/app/cant_train.html", ctx)
+
+
+@app_view()
+def indoor_view(request, pk):
+    """Preview and use an indoor or bodyweight-only alternative for one session, or go back to the planned one (#44)."""
+    session = get_object_or_404(ScheduledSession.objects.select_related("plan_version"), pk=pk, user=request.user)
+    profile = request.user.profile
+    back = "today" if session.date <= profile.today() else "plan"
+    if request.method == "POST":
+        place = request.POST.get("place", "")
+        try:
+            indoor.switch(request.user, pk, place, request.POST.get("seen", ""))
+        except workouts.Refused as e:
+            messages.info(request, str(e))
+            again = ScheduledSession.objects.filter(pk=pk, user=request.user).exists() and place in indoor.PLACES
+            return redirect(f"{reverse('schedule:indoor', args=[pk])}?place={place}" if again else "today")
+        messages.info(request, "Switched for this session only. Your plan hasn't changed." if place else "Back to the planned session.")
+        return redirect(back)
+    why = indoor.refusal(session, profile)
+    if why:
+        messages.info(request, why)
+        return redirect(back)
+    place = request.GET.get("place", "")
+    if place not in indoor.PLACES:
+        place = session.place or ("bodyweight" if profile.indoor_equipment is None else "indoor")
+    ctx = {"session": session, "back": reverse(back), "place": place, "missing_list": profile.indoor_equipment is None,
+           "places": [("indoor", "My indoor equipment"), ("bodyweight", "Bodyweight only")]}
+    try:
+        ctx["new"] = indoor.build(session, profile, place)
+    except workouts.Refused as e:
+        ctx["problem"] = str(e)
+    return render(request, "project12/app/indoor.html", ctx)
 
 
 @require_POST
@@ -616,8 +650,9 @@ def calendar_days(user, start, end):
         if s is not None:
             status = calendar_status(s, today_d)
             url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
-                reverse("today") if d == today_d else f"#d{s.pk}")
-            days.append({"date": d, "kind_label": s.get_kind_display(), "status": status,
+                reverse("today") if d == today_d else
+                reverse("schedule:indoor", args=[s.pk]) if s.kind == "strength" and not profile.paused_at else f"#d{s.pk}")
+            days.append({"date": d, "kind_label": s.get_kind_display() + (f" · {s.get_place_display()}" if s.place else ""), "status": status,
                          "status_label": calendar_label(status, s, today_d), "is_today": d == today_d, "url": url, "session": s})
         elif d in moved:
             days.append({"date": d, "kind_label": moved[d].get_kind_display(), "status": "postponed", "status_label": "Postponed",
@@ -709,7 +744,8 @@ def history(request):
         logged = sets.exclude(status="pending").count()
         meta = f"{s.get_kind_display()} · {logged} of {sets.count()} sets logged" if s.started_at else (s.status_reason or "Not started").capitalize()
         groups.setdefault(s.date.strftime("%B %Y"), []).append({
-            "pk": s.pk, "dow": s.date.strftime("%a"), "day": s.date.day, "title": s.title, "meta": meta,
+            "pk": s.pk, "dow": s.date.strftime("%a"), "day": s.date.day, "title": s.title,
+            "meta": f"{s.get_place_display()} · {meta}" if s.place else meta,
             "status": status, "status_label": calendar_label(status, s, today_d)})
     older = None
     if len(rows) == 40:
@@ -767,6 +803,8 @@ def progress(request):
                         ("This week", this_week.filter(status__in=["completed", "partial"]).count(), f"of {this_week.count()} planned"),
                         ("Sets logged", sets_logged.count(), "all time")]
         best = []
+        # pulling done in an indoor alternative is not a pull-up result (#44)
+        sets_logged = sets_logged.exclude(attempt__exercise__pattern=engine.PULL, attempt__session__in=finished.exclude(place=""))
         for ex in Exercise.objects.filter(unit="reps", pk__in=sets_logged.values("attempt__exercise")).exclude(slug__in=catalog.LOADED):
             ex_sets = sets_logged.filter(attempt__exercise=ex).order_by("logged_at")
             firsts = ex_sets[:1]

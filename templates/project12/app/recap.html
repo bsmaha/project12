@@ -9,6 +9,7 @@
       <h1 class="p12-h1">{% if session.is_complete %}All done.{% else %}Good work. {{ session.done_count }} of {{ session.exercise_count }} done.{% endif %}</h1>
       {% if session.plan_paused %}<p class="p12-alert" role="status">Your plan is paused. Finish this recap now; resume the plan from Today when you're ready.</p>{% endif %}
       <p class="p12-lede">{{ session.duration_display }} · Week {{ session.week }}, Day {{ session.day }} · tap a row to fix a number</p>
+      {% if session.place %}<p style="margin:8px 0 0"><span class="p12-tag p12-tag--rest">{{ session.place.label }}</span>{% if session.place.missing %} <span style="color:var(--p12-muted)">No equivalent for: {{ session.place.missing|join:", " }}</span>{% endif %}</p>{% endif %}
     </div>
     <table style="width:100%;border-collapse:collapse">
       <thead><tr style="text-align:left;font-size:.875rem;color:var(--p12-muted)"><th>Exercise</th><th style="text-align:right">Done / planned</th></tr></thead>
