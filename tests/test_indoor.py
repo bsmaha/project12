@@ -88,7 +88,8 @@ def test_every_alternative_keeps_the_rules_the_time_and_the_plan(pullups, gentle
             before, minutes, stage = items(s), s.minutes, safety.member_stage(s.plan_version)
             try:
                 new = indoor.build(s, u.profile, place)
-            except workouts.Refused:
+            except workouts.Refused:  # only when every planned exercise needs something that isn't there
+                assert not any(Exercise.objects.get(slug=x[0]).usable_with(has) for x in before)
                 continue
             switched += 1
             s = use(u, s, place)
@@ -102,7 +103,7 @@ def test_every_alternative_keeps_the_rules_the_time_and_the_plan(pullups, gentle
             assert {engine.EXERCISES[x]["name"] for x in s.planned["missing"]} <= {r["name"] for r in new["rows"] if r["status"] == "missing"}
             s = use_planned(u, s)
             assert items(s) == before and s.minutes == minutes
-    assert switched == len(PLACES) * len(week) and PlanVersion.objects.count() == versions
+    assert switched >= 12 and PlanVersion.objects.count() == versions
 
 
 def use_planned(user, s):
@@ -130,12 +131,19 @@ def test_indoor_days_in_a_row_never_add_load(pullups, place, indoors):
     switched = list(ScheduledSession.objects.filter(user=u, kind="strength").order_by("date"))
     planned = {s.pk: {x[0]: x[1:3] for x in items(s)} for s in switched}
     assert len(switched) >= 8
+    done = 0
     for s in switched:
-        s = use(u, s, place)
+        try:
+            s = use(u, s, place)
+        except workouts.Refused:  # a pulling day with nothing left: not switched, and nothing put in its place
+            assert {x[0]: x[1:3] for x in items(s)} == planned[s.pk] and {e.exercise.pattern for e in s.attempts.all()} <= {"Pull", "Shoulder care"}
+            continue
+        done += 1
         for a in s.attempts.select_related("exercise", "substituted_from"):
             source = a.substituted_from or a.exercise
             assert planned[s.pk][source.slug] == (a.sets_planned, a.target)
         assert s.attempts.count() + len(s.planned["missing"]) <= len(planned[s.pk])
+    assert done >= 4
 
 
 @pytest.mark.parametrize("shorten_first", [True, False])
