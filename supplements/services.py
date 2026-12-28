@@ -73,18 +73,24 @@ def extend(user):
         pass
 
 
-def _clear_ahead(s, today):
-    """Remove what is planned and not recorded, from today, or from tomorrow when something is already recorded or deleted today:
-    replacing the rest of a started day could plan the same thing twice. Returns the first day that is open again."""
-    recorded = DayEntry.objects.filter(dose__supplement=s, date=today).exclude(status="planned").exists()
-    first = today + ONE_DAY if recorded or s.deleted_on == today else today
+def _clear(s, first=None):
+    """Remove what is planned and not recorded, from `first` on, or all of it. Recorded entries are never touched."""
     # Lock before deleting, so an entry being recorded right now is either seen as recorded or waits for this.
-    ahead = DayEntry.objects.select_for_update().filter(user_id=s.user_id, module=MODULE, status="planned", date__gte=first,
-                                                        origin__startswith=f"supplement:{s.pk}:")
-    DayEntry.objects.filter(pk__in=[e.pk for e in ahead]).delete()
+    unrecorded = DayEntry.objects.select_for_update().filter(user_id=s.user_id, module=MODULE, status="planned",
+                                                             origin__startswith=f"supplement:{s.pk}:")
+    if first:
+        unrecorded = unrecorded.filter(date__gte=first)
+    DayEntry.objects.filter(pk__in=[e.pk for e in unrecorded]).delete()
+
+
+def _plan_from(s, first, today):
     s.planned_through = first - ONE_DAY
     s.save(update_fields=["planned_through"])
-    return first
+    _fill(s, today + dt.timedelta(days=HORIZON_DAYS))
+
+
+def _recorded_slots(s, day):
+    return set(Dose.objects.filter(supplement=s, entry__date=day).exclude(entry__status="planned").values_list("slot", flat=True))
 
 
 def _apply(s, data):
@@ -126,17 +132,19 @@ def change(user, pk, data):
     if not replan:
         return None
     today = user.profile.today()
-    first = _clear_ahead(s, today)
-    _fill(s, today + dt.timedelta(days=HORIZON_DAYS))
+    # Replacing the rest of a day that has something recorded or deleted could plan the same thing twice.
+    first = today + ONE_DAY if s.deleted_on == today or _recorded_slots(s, today) else today
+    _clear(s, first)
+    _plan_from(s, first, today)
     return first
 
 
 @transaction.atomic
 def remove(user, pk):
-    """Delete the product and what is still planned. Its log stays, with the details it was planned with."""
+    """Delete the product and every entry with nothing recorded. What was recorded stays, with the details it was planned with."""
     wellness.require_on(user, MODULE)
     s = Supplement.objects.select_for_update().get(pk=pk, user=user)
-    _clear_ahead(s, user.profile.today())
+    _clear(s)
     s.delete()
 
 
@@ -153,9 +161,12 @@ def switched(user, on):
     """The module was turned on or off. Days while it is off are not planned, so they never show up as not logged."""
     today = user.profile.today()
     for s in Supplement.objects.select_for_update().filter(user=user).order_by("pk"):
-        _clear_ahead(s, today)
+        _clear(s, today)
         if on:
-            _fill(s, today + dt.timedelta(days=HORIZON_DAYS))
+            # Off and on again brings back the rest of today, unless something was deleted today or was recorded under
+            # an earlier schedule: then today could be planned twice.
+            whole = s.deleted_on != today and _recorded_slots(s, today) <= set(s.slots)
+            _plan_from(s, today if whole else today + ONE_DAY, today)
 
 
 # ---- recording --------------------------------------------------------------------------------------------------------
@@ -192,8 +203,8 @@ def log(user, pk, was, status, done_at=None, taken=None, note=""):
 
 
 def entry_deleted(entry):
-    """Called just before one entry is deleted. A deleted entry of today must not come back when the schedule changes."""
-    if entry.date == entry.user.profile.today():
+    """Called just before one entry is deleted. A deleted entry of today must not come back when the schedule changes. One added by hand has no dose and no schedule."""
+    if hasattr(entry, "dose") and entry.date == entry.user.profile.today():
         Supplement.objects.filter(pk=entry.dose.supplement_id).update(deleted_on=entry.date)
 
 

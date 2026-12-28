@@ -38,7 +38,8 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 - `Dose` belongs to one `DayEntry` and copies the amount, strength and instructions it was planned with. Later edits, or deleting the supplement, never change it. `taken` is the recorded amount; empty on a taken entry means not known.
 - Entries are planned 35 days ahead and extended when a page or the reminder run needs them. `planned_through` only moves forward, so a deleted entry stays deleted. Deleting one of today's entries also makes a later schedule change start tomorrow (`deleted_on`).
 - A schedule change replaces unrecorded entries from today, or from tomorrow when something is already recorded today, so a started day is never planned twice.
-- Turning the module off removes unrecorded entries from today on. Turning it on plans again from that day, so days off don't show as not logged.
+- Turning the module off removes every unrecorded entry from today on, also on a day with something recorded. Turning it on plans again from that day, so days off don't show as not logged.
+- Deleting a supplement removes all its unrecorded entries, past ones included. What was recorded stays.
 - Stock is an estimate: the member's own count, less amounts recorded since. The pace needs a week of records.
 - `services.refills(user)` lists what the member marked for refill, for a shopping list to offer.
 - Reminders are the shared daily email. There are no per-dose reminders.

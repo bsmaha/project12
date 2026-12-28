@@ -178,6 +178,72 @@ def test_deleting_a_supplement_keeps_its_log(member, client_for):
     assert "Sample D" in page and "2 capsules · 25 mcg per capsule" in page
 
 
+@pytest.fixture
+def half_taken(member, client_for):
+    """Three times a day since yesterday: yesterday one skipped, today one taken; the rest not recorded."""
+    c, today = client_for(member), member.profile.today()
+    with at(member, today - DAY, 7):
+        s = add(c, member, labels=["dinner", "bedtime"], stock="60")
+    skipped = DayEntry.objects.filter(date=today - DAY).first()
+    taken = DayEntry.objects.filter(date=today).first()
+    wellness.record(member, skipped.pk, "skipped")
+    wellness.record(member, taken.pk, "done")
+    wellness.set_reminders(member, ["supplements"])
+    return s, skipped, taken
+
+
+def test_deleting_a_half_taken_day_removes_the_rest_everywhere(member, client_for, half_taken):
+    c, today = client_for(member), member.profile.today()
+    s, skipped, taken = half_taken
+    assert wellness.planned_for_reminder(member, today) == 2 and services.stock_left(s)["left"] == "58 capsules"
+    c.post(reverse("supplements:delete", args=[s.pk]))
+    assert set(DayEntry.objects.values_list("pk", "status")) == {(skipped.pk, "skipped"), (taken.pk, "done")}
+    assert [r["pk"] for r in wellness.agenda(member, today)["rows"]] == [taken.pk]
+    page = body(c.get(reverse("supplements:history")))
+    assert page.count("<strong>Sample D</strong>") == 2 and "Not logged" not in page and "Planned" not in page
+    home = body(c.get(reverse("supplements:home")))
+    assert "left" not in home.split("Before you rely")[0] and "Sample D" not in home
+    assert Dose.objects.get(entry=taken).taken == 2
+    with at(member, today, 23, 0):
+        assert wellness.planned_for_reminder(member, today) == 0
+    with at(member, today + DAY, 9):
+        call_command("send_reminders")
+    assert not [m for m in mail.outbox if "entr" in m.body]
+
+
+def test_turning_off_a_half_taken_day_removes_the_rest_and_on_restores_it(member, half_taken):
+    s, _skipped, taken = half_taken
+    today = member.profile.today()
+    wellness.set_enabled(member, [])
+    assert list(DayEntry.objects.filter(date__gte=today).values_list("pk", flat=True)) == [taken.pk]
+    wellness.set_enabled(member, ["supplements"])
+    assert sorted(DayEntry.objects.filter(date=today).values_list("status", flat=True)) == ["done", "planned", "planned"]
+    assert services.stock_left(s)["left"] == "58 capsules"
+
+
+def test_on_again_after_a_new_schedule_does_not_plan_a_started_day_twice(member, client_for, half_taken):
+    s, _skipped, taken = half_taken
+    today = member.profile.today()
+    change(client_for(member), s, time_1="21:00", labels=[])
+    wellness.set_enabled(member, [])
+    wellness.set_enabled(member, ["supplements"])
+    assert list(DayEntry.objects.filter(date=today).values_list("pk", flat=True)) == [taken.pk]
+    assert DayEntry.objects.get(date=today + DAY).time == dt.time(21)
+
+
+@pytest.mark.parametrize("status", ["planned", "done", "skipped"])
+def test_an_entry_added_by_hand_can_be_recorded_and_deleted_today(member, client_for, status):
+    c, today = client_for(member), member.profile.today()
+    c.post(reverse("wellness:add"), {"module": "supplements", "title": "By hand", "date": today.isoformat()})
+    e = DayEntry.objects.get()
+    assert not hasattr(e, "dose")
+    if status != "planned":
+        c.post(reverse("wellness:record", args=[e.pk]), {"status": status})
+    assert "By hand" in body(c.get(reverse("today"))) and c.get(reverse("wellness:edit", args=[e.pk])).status_code == 200
+    assert c.post(reverse("wellness:delete", args=[e.pk])).status_code == 302
+    assert not DayEntry.objects.exists()
+
+
 # ---- recording ---------------------------------------------------------------------------------------------------------------
 
 def test_one_tap_records_the_planned_amount_once_and_undo_clears_it(member, client_for):

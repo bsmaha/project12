@@ -34,7 +34,7 @@
       <label class="p12-field">Notes (optional)<input type="text" name="notes" maxlength="300" value="{{ form.notes.value|default_if_none:'' }}"></label>
       <button class="p12-btn p12-btn--primary">Save</button>
     </form>
-    {% if supplement %}<form method="post" action="{% url 'supplements:delete' supplement.pk %}" style="display:grid;gap:8px">{% csrf_token %}<p style="margin:0;color:var(--p12-muted)">Stopped taking it? Set a last day to keep it here, or delete it. Either way, what you recorded stays.</p><button class="p12-btn p12-btn--stop">Delete this supplement</button></form>{% endif %}
+    {% if supplement %}<form method="post" action="{% url 'supplements:delete' supplement.pk %}" style="display:grid;gap:8px">{% csrf_token %}<p style="margin:0;color:var(--p12-muted)">Stopped taking it? Set a last day to keep it and its whole log. Deleting it also removes every entry you didn't record; what you recorded stays.</p><button class="p12-btn p12-btn--stop">Delete this supplement</button></form>{% endif %}
     {% include "project12/app/supplements/_safety.html" %}
   </main>
 </div>
