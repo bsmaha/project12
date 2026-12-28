@@ -257,6 +257,13 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-banner { background: var(--p12-ink); color: #fff; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
 .p12-banner[hidden] { display: none; }
 .p12-alert { border: 2px solid var(--p12-stop); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+.p12-note { border: 2px solid var(--p12-blue); border-radius: 14px; padding: 16px; background: var(--p12-blue-tint); }
+/* Messages after an action (base.html): red only when something didn't work. As wide as the page under them. */
+.p12-messages { max-width: 1000px; margin: 0 auto; padding: 12px 20px 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.p12-messages p { margin: 0; }
+body:has(.p12-screen) .p12-messages { max-width: 480px; padding-inline: 16px; }
+body:has(.p12-screen--wide) .p12-messages { max-width: 1120px; }
+body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; }
 .p12-alert strong { color: var(--p12-stop); font-size: 1.25rem; }
 .p12-drop { position: relative; border: 2px dashed #8A8F96; border-radius: 14px; min-height: 150px; display: grid; place-items: center; text-align: center; padding: 16px; cursor: pointer; }
 .p12-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
