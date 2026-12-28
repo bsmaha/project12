@@ -30,6 +30,8 @@ import pathlib, shutil, sys, time
 cmd, args = sys.argv[1], sys.argv[2:]
 if cmd == "copy":
     shutil.copy2(args[0], args[1])
+elif cmd == "size":
+    print('{{"count":0,"bytes":%d}}' % sum(p.stat().st_size for p in pathlib.Path(args[-1]).iterdir()))
 else:
     age = float(args[args.index("--min-age") + 1].rstrip("m")) * 60
     keep = [args[i + 1] for i, a in enumerate(args) if a == "--include"]
@@ -180,7 +182,7 @@ def test_an_unknown_key_writes_nothing(server, member):
 
 def test_a_failed_copy_is_reported_and_only_encrypted_files_remain(server, member):
     add(member)
-    server.program("rclone", '#!/bin/sh\n[ "$1" != copy ]\n')
+    server.program("rclone", '#!/bin/sh\n[ "$1" != size ] || echo \'{"bytes":0}\'\n[ "$1" != copy ]\n')
     assert "off-machine copy of" in server.backup(ok=False)
     assert server.kinds(server.out) == PAIR and "photos 1" in server.drill()
 
@@ -320,6 +322,26 @@ def test_copies_made_before_updates_go_after_28_days_but_not_during_a_rollback(s
     assert old.exists() and recent.exists()
     server.backup(P12_BACKUP_KEEP_DAYS=keep)
     assert not old.exists() and recent.exists()
+
+
+def test_the_off_machine_folder_never_grows_past_its_limit(server, member):
+    big = server.remote / "something-else.bin"
+    with big.open("wb") as f:
+        f.truncate(3 * 1048576 - 1000)  # the backup itself is larger than the rest of the 3 MB
+    text = server.backup(ok=False, P12_BACKUP_REMOTE_MAX_MB="3")
+    assert "would pass P12_BACKUP_REMOTE_MAX_MB (3)" in text and "backup: done" not in text
+    assert server.kinds(server.remote) == [] and server.kinds(server.out) == ["dump.gpg"]  # still saved on the server
+    server.backup(P12_BACKUP_REMOTE_MAX_MB="4")
+    assert server.kinds(server.remote) == ["dump.gpg"]
+
+
+def test_no_upload_when_the_stored_size_is_unknown(server, member):
+    real = shutil.which("rclone", path=server.env["PATH"])
+    if real == str(server.bin / "rclone"):
+        real = shutil.copy(real, server.bin / "rclone-real")
+    server.program("rclone", f'#!/bin/sh\n[ "$1" = size ] && exit 1\nexec {real} "$@"\n')
+    assert "could not read how much is stored" in server.backup(ok=False)
+    assert server.kinds(server.remote) == []
 
 
 def test_programs_in_usr_local_bin_are_found_with_the_path_cron_gives():

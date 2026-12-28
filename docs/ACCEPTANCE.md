@@ -41,7 +41,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). Nothing here ha
 
 ## Owner checklist
 **Before deployment**
-- [ ] Every step of [Before the first release with photos](../deploy/DEPLOY.md#before-the-first-release-with-photos) is seen to work on the server, including an encrypted backup restored in isolation.
+- [ ] Every step of [Before the first release with encrypted backups](../deploy/DEPLOY.md#before-the-first-release-with-encrypted-backups) is seen to work on the server, including an encrypted backup restored in isolation.
 - [ ] `P12_FULL_BODY` stays `0` until a qualified professional has reviewed the exercises.
 - [ ] `deploy/rehearse.sh <the deployed commit> <the new commit>` passes.
 - [ ] After the first nightly backup, no `predeploy-*.dump` older than 28 days is left in the backup folder ([#40](https://github.com/bsmaha/project12/issues/40)).

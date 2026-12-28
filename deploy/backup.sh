@@ -25,6 +25,9 @@ OUT="${P12_BACKUP_DIR:-$P12_HOME/project12-backups}"
 PHOTOS="${P12_PHOTOS_DIR:-$P12_HOME/project12-photos}"
 RECIPIENT="${P12_BACKUP_GPG_RECIPIENT:-}"
 REMOTE="${P12_BACKUP_RCLONE_REMOTE:-}"
+# Never more than this off-machine, everything in that folder counted, so that a free storage plan stays free.
+MAX_REMOTE_MB="${P12_BACKUP_REMOTE_MAX_MB:-5000}"
+[[ "$MAX_REMOTE_MB" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "backup: P12_BACKUP_REMOTE_MAX_MB=$MAX_REMOTE_MB is not a number; using 5000" >&2; MAX_REMOTE_MB=5000; }
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 WORK="$OUT/.backup-work"            # unfinished files; fixed names, so a run that was killed is cleaned up by the next
 SNAP="$PHOTOS/.backup-snapshot"     # hard links to the photos of this backup
@@ -141,6 +144,10 @@ if [[ -z "$REMOTE" ]]; then
   echo "backup: WARNING no off-machine copy (P12_BACKUP_RCLONE_REMOTE unset)"
 elif [[ -z "$RECIPIENT" ]]; then
   problem "no off-machine copy: it has to be encrypted; set P12_BACKUP_GPG_RECIPIENT"
+elif ! USED="$(rclone size --json "$REMOTE" | grep -oE '"bytes": ?[0-9]+' | grep -oE '[0-9]+')"; then
+  problem "no off-machine copy: could not read how much is stored there"
+elif (( (USED + $(cd "$OUT" && cat -- $ARCHIVE "$DUMP" | wc -c)) / 1048576 >= MAX_REMOTE_MB )); then
+  problem "no off-machine copy: $(( USED / 1048576 )) MB are stored there, and this backup would pass P12_BACKUP_REMOTE_MAX_MB ($MAX_REMOTE_MB)"
 else
   for f in $ARCHIVE "$DUMP"; do
     rclone copy "$OUT/$f" "$REMOTE" --no-traverse || { problem "off-machine copy of $f"; break; }

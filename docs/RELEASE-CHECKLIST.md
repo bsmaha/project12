@@ -9,7 +9,7 @@ For maintainers of any Project12 installation:
 - Set feature settings deliberately for that installation: `P12_ACTIVE_STAGES`, `P12_FULL_BODY` (keep `0` until its professional review and owner approval), `P12_SIGNUP_OPEN`, optional AI/MCP settings, contact delivery, analytics and any voluntary donation features. Follow the corresponding public configuration guides.
 - Exercise the app on mobile browsers and, if distributing the Android companion, build/verify a non-debug release with a durable signing key and test on a real phone.
 - Confirm that a reviewed revision is deployed, HTTPS and health checks work, and scheduled backups are encrypted, copied off-machine and restorable.
-- Required for progress photos: every step of [Before the first release with photos](../deploy/DEPLOY.md#before-the-first-release-with-photos), including off-machine encryption and retention, disk budget and an isolated restore.
+- Required: every step of [Before the first release with encrypted backups](../deploy/DEPLOY.md#before-the-first-release-with-encrypted-backups), including off-machine encryption and retention, an isolated restore and the alert.
 - For the first release with the optional features, go through [ACCEPTANCE.md](ACCEPTANCE.md).
 - Verify optional integrations using the intended accounts and consent choices; never expose credentials or user data.
 - Confirm license provenance and required notices, and preserve the license and notices for redistributed components.
