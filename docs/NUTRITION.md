@@ -17,8 +17,9 @@ A meal is a `wellness.DayEntry` (day, time, title, note, status) plus a `Meal` r
 | Change | What it touches |
 |---|---|
 | Only this day | That entry. Later changes to the repeat leave it alone |
-| This and later days | The repeat, and its later entries that are still planned and weren't changed on their own. Another day or rhythm ends the repeat and starts a new one |
+| This and later days | Only from today on; the services refuse a past day. The repeat, and its later entries that are still planned and weren't changed on their own. Another day or rhythm ends the repeat and starts a new one |
 | Edit a recipe | Planned meals follow it. Past and recorded meals keep a copy of the old one (`kept_recipe`) |
+| Undo a record | Clears what was actually eaten (replacement, nutrition figures); the plan stays |
 | Delete a recipe | Every meal and repeat that uses it keeps a copy |
 
 ## Shopping list

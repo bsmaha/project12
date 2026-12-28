@@ -322,6 +322,25 @@ def test_stop_repeating_and_delete_later_days(daily, today):
     assert dates(daily) == [today - 3 * DAY, today - 2 * DAY, today - DAY, today + 2 * DAY]
 
 
+def test_services_refuse_series_changes_that_reach_the_past(daily, today):
+    def state():
+        return [list(m.objects.order_by("pk").values()) for m in (DayEntry, Meal, MealRepeat)]
+    before = state()
+    missed, ahead = on(today - DAY), on(today + 2 * DAY)
+    for write in (lambda: change(daily, missed, every=1, later=True, title="Curry"), lambda: change(daily, missed, every=7, later=True),
+                  lambda: change(daily, missed, every=0, later=True), lambda: change(daily, missed, every=1, later=True, date=today + DAY),
+                  lambda: change(daily, ahead, every=1, later=True, date=today - DAY), lambda: services.delete_meal(daily, missed.pk, later=True),
+                  lambda: services.delete_meal(daily, on(today - 2 * DAY).pk, later=True)):
+        with pytest.raises(wellness.Refused):
+            write()
+        assert state() == before
+    past = list(DayEntry.objects.filter(date__lt=today).order_by("pk").values())
+    change(daily, on(today), every=1, later=True, title="Curry")
+    change(daily, on(today + DAY), every=7, later=True, date=today)
+    services.delete_meal(daily, on(today + 7 * DAY).pk, later=True)
+    assert list(DayEntry.objects.filter(date__lt=today).order_by("pk").values()) == past
+
+
 def test_scope_and_stale_forms_through_the_pages(daily, today, client_for):
     c = client_for(daily)
     e = on(today + DAY)
@@ -391,6 +410,31 @@ def test_nutrition_figures_are_optional_and_only_what_was_typed(member, today, c
     m = on(today).meal
     assert (m.protein_g, m.energy_kcal, on(today).note, on(today).title) == (Decimal("18.5"), None, "half", "Lentil soup")
     assert c.post(url, {**data, "energy_kcal": "-5"}).status_code == 200
+
+
+@pytest.mark.parametrize("again", ["done", "skipped"])
+def test_undo_on_today_forgets_what_was_actually_eaten_but_not_the_plan(member, today, client_for, again):
+    c = client_for(member)
+    e = add(member, today, recipe=recipe(member), amount=Decimal("1.5"), unit="servings", cook_for=4, adaptation="Mild", note="Planned note")
+    shared = reverse("wellness:record", args=[e.pk])
+    c.post(shared, {"status": "done"})
+    at = on(today).done_at.astimezone(member.profile.tz)
+    figures = {"energy_kcal": "520", "protein_g": "18.5", "carbs_g": "60", "fat_g": "9"}
+    c.post(reverse("nutrition:edit", args=[e.pk]), {"status": "done", "done_date": at.date().isoformat(), "done_time": f"{at:%H:%M}",
+                                                    "note": "Planned note", "instead": "Toast", **figures})
+
+    def exported():
+        data = json.loads(c.get(reverse("data:export") + "?format=json&include=wellness").content)["wellness"]["nutrition"]
+        [row] = data["meals"]
+        return row
+    actual = ["instead", *figures]
+    assert [exported()[f] for f in actual] == ["Toast", 520, "18.5", "60.0", "9.0"]
+    for status in ("planned", again):
+        c.post(shared, {"status": status})
+        row = exported()
+        assert row["status"] == status and [row[f] for f in actual] == ["", None, None, None, None]
+        assert (row["amount"], row["unit"], row["cook_for"], row["adaptation"]) == ("1.50", "servings", 4, "Mild")
+        assert services.recipe_of(on(today), today)["title"] == "Lentil soup" and on(today).note == "Planned note"
 
 
 # ---- recipes and history --------------------------------------------------------------------------------------------------------------

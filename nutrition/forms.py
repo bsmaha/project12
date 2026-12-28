@@ -5,7 +5,7 @@ from django import forms
 from wellness.forms import RANGE_DAYS, RecordedForm
 
 from . import ingredients, services
-from .models import EVERY, Recipe
+from .models import EVERY, FIGURES, Recipe
 
 LABELS = ["Breakfast", "Lunch", "Dinner", "Snack"]
 UNITS = ["servings", "g", "ml", "cups", "pieces", "slices"]
@@ -95,8 +95,6 @@ class MealForm(forms.Form):
 class EatenForm(RecordedForm):
     """Correct a recorded meal: when, what was eaten instead, a note, and nutrition figures if the member wants to keep any."""
 
-    FIGURES = ["energy_kcal", "protein_g", "carbs_g", "fat_g"]
-
     instead = forms.CharField(label="Ate something else (optional)", max_length=80, required=False)
     energy_kcal = forms.IntegerField(label="Energy, kcal", min_value=0, max_value=20000, required=False)
     protein_g = forms.DecimalField(label="Protein, g", min_value=0, max_digits=6, decimal_places=1, required=False)
@@ -107,21 +105,21 @@ class EatenForm(RecordedForm):
         meal = services.meal_of(entry)
         at = entry.done_at.astimezone(profile.tz) if entry.done_at else None
         initial = {"note": entry.note, "done_date": at and at.date(), "done_time": at and at.time(),
-                   **{f: getattr(meal, f) for f in ["instead", *self.FIGURES]}}
+                   **{f: getattr(meal, f) for f in ["instead", *FIGURES]}}
         super().__init__(profile, entry, *args, initial=initial, **kwargs)
         self.fields["note"].label = "Note (optional)"
         if entry.status != "done":
-            for f in ["instead", *self.FIGURES]:
+            for f in ["instead", *FIGURES]:
                 del self.fields[f]
         else:
             self.fields["done_date"].widget, self.fields["done_date"].label = _input("date", "%Y-%m-%d"), "Eaten on"
             self.fields["done_time"].widget, self.fields["done_time"].label = _input("time", "%H:%M"), "At"
 
     def figures(self):
-        return [self[f] for f in self.FIGURES if f in self.fields]
+        return [self[f] for f in FIGURES if f in self.fields]
 
     def actual(self):
-        return {f: self.cleaned_data[f] for f in ["instead", *self.FIGURES] if f in self.fields}
+        return {f: self.cleaned_data[f] for f in ["instead", *FIGURES] if f in self.fields}
 
 
 class RecipeForm(forms.ModelForm):

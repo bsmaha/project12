@@ -162,7 +162,10 @@ def edit(request, pk):
         later = request.POST.get("scope") == "later" and entry.date >= user.profile.today()
         form = MealForm(user, request.POST or None, initial=MealForm.initial_for(entry), entry=entry, later=later)
         if request.method == "POST" and form.is_valid():
-            services.edit_meal(user, pk, _plan(form), form.cleaned_data["every"], later)
+            try:
+                services.edit_meal(user, pk, _plan(form), form.cleaned_data["every"], later)
+            except wellness.Refused as err:  # midnight passed since the check above
+                messages.info(request, str(err))
             return redirect(back)
         return _meal_form(request, form, back, entry)
 
@@ -190,7 +193,11 @@ def record(request, pk):
 def delete(request, pk):
     entry = _entry(request, pk)
     later = request.POST.get("scope") == "later" and entry.date >= request.user.profile.today()
-    services.delete_meal(request.user, pk, later)
+    try:
+        services.delete_meal(request.user, pk, later)
+    except wellness.Refused as err:
+        messages.info(request, str(err))
+        return redirect("nutrition:meal", pk)
     messages.info(request, "Deleted this and the later days. Days you recorded or changed on their own stay." if later else "Deleted.")
     return redirect(_week_url(request, entry.date))
 

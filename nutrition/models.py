@@ -60,6 +60,9 @@ class MealRepeat(MealFields):
         constraints = [models.CheckConstraint(condition=Q(every__gt=0), name="meal_repeat_every_positive")]
 
 
+FIGURES = ["energy_kcal", "protein_g", "carbs_g", "fat_g"]
+
+
 class Meal(MealFields):
     """What a nutrition DayEntry has beyond a title and a time. Entries added with the short form have none until edited."""
 

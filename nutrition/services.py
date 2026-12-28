@@ -15,7 +15,7 @@ from wellness import services as wellness
 from wellness.models import DayEntry
 
 from . import ingredients
-from .models import FoodPreferences, ItemCategory, Meal, MealFields, MealRepeat, Recipe, ShoppingItem, ShoppingList
+from .models import FIGURES, FoodPreferences, ItemCategory, Meal, MealFields, MealRepeat, Recipe, ShoppingItem, ShoppingList
 
 AHEAD_DAYS = 42  # past the five weeks the Plan calendar shows
 MAX_AHEAD_DAYS = 366
@@ -150,9 +150,14 @@ def _start_repeat(user, entry, meal, every, to=None, skip=()):
     _extend(repeat, today, max(today + dt.timedelta(days=AHEAD_DAYS), to or today), skip)
 
 
-def _later(repeat, day):
-    """The days a repeat may still change: planned, from `day` on, and not edited on their own."""
-    return DayEntry.objects.filter(meal__repeat=repeat, meal__changed=False, status="planned", date__gte=day)
+def _later(repeat, day, today):
+    """The days a repeat may still change: planned, from `day` on but never before today, and not edited on their own."""
+    return DayEntry.objects.filter(meal__repeat=repeat, meal__changed=False, status="planned", date__gte=max(day, today))
+
+
+def _refuse_past(today, *days):
+    if min(days) < today:
+        raise wellness.Refused("Days that have passed can only be changed one at a time.")
 
 
 def _split(data):
@@ -178,7 +183,7 @@ def add_meal(user, data, every=0, form_key=None):
 @transaction.atomic
 def edit_meal(user, pk, data, every=0, later=False):
     """Change a planned meal: only this day, or (later) this day and the ones after it. Returns None when it is no longer
-    planned. A repeat that moves to other days or another rhythm is ended the day before and a new one starts, so its past
+    planned, and refuses `later` from or to a day that has passed. A repeat that moves to other days or another rhythm is ended the day before and a new one starts, so its past
     stays as it was; days recorded or edited on their own stay too."""
     lock(user)
     _own_recipe(user, data.get("recipe"))
@@ -187,6 +192,8 @@ def edit_meal(user, pk, data, every=0, later=False):
         return None
     meal, was, today = meal_of(entry), entry.date, user.profile.today()
     repeat, old_recipe, old_title = meal.repeat, meal.recipe, entry.title
+    if repeat and later:
+        _refuse_past(today, was, data["date"])
     plan, extra = _split(data)
     for k, v in {**plan, "date": data["date"]}.items():
         setattr(entry, k, v)
@@ -204,7 +211,7 @@ def edit_meal(user, pk, data, every=0, later=False):
         if every:
             _start_repeat(user, entry, meal, every)
         return entry
-    others = _later(repeat, min(was, entry.date)).exclude(pk=entry.pk)
+    others = _later(repeat, min(was, entry.date), today).exclude(pk=entry.pk)
     if every == repeat.every and entry.date == was:
         fields = {**extra, "kept_recipe": meal.kept_recipe}
         MealRepeat.objects.filter(pk=repeat.pk).update(**plan, **fields)
@@ -237,7 +244,9 @@ def delete_meal(user, pk, later=False):
     entry = DayEntry.objects.get(pk=pk, user=user, module="nutrition")
     repeat = meal_of(entry).repeat
     if later and repeat:
-        _later(repeat, entry.date).exclude(pk=entry.pk).delete()
+        today = user.profile.today()
+        _refuse_past(today, entry.date)
+        _later(repeat, entry.date, today).exclude(pk=entry.pk).delete()
         _end(repeat, entry.date)
     entry.delete()
 
@@ -273,9 +282,10 @@ def correct_meal(user, pk, note, done_at=None, actual=None):
 
 
 def undone(entry):
-    """A record was taken back: forget what was eaten instead, and follow the recipe again if the day isn't over."""
+    """A record was taken back: forget what was actually eaten, and follow the recipe again if the day isn't over. What was
+    planned (portion, recipe, note) stays."""
     rows = Meal.objects.filter(entry=entry)
-    rows.update(instead="")
+    rows.update(instead="", **dict.fromkeys(FIGURES))
     if entry.date >= entry.user.profile.today():
         rows.filter(recipe__isnull=False).update(kept_recipe=None)
 
@@ -490,7 +500,7 @@ def export(user):
     return {
         "recipes": [{"id": r.pk, **r.copy()} for r in Recipe.objects.filter(user=user)],
         "meals": [{"date": e.date.isoformat(), "title": e.title, "status": e.status, "recipe": e.meal.recipe_id, "repeat": e.meal.repeat_id,
-                   **fields(e.meal, [*portion, "instead", "energy_kcal", "protein_g", "carbs_g", "fat_g"])}
+                   **fields(e.meal, [*portion, "instead", *FIGURES])}
                   for e in meals(user).filter(meal__isnull=False)],
         "repeats": [{"id": r.pk, "recipe": r.recipe_id, **fields(r, ["title", "time", "note", "start", "every", "until", *portion])}
                     for r in MealRepeat.objects.filter(user=user)],
