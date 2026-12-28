@@ -173,6 +173,25 @@ def test_another_resource_is_refused_at_consent(on, planned_user):
 
 
 @pytest.mark.django_db
+def test_consent_page_lets_the_browser_go_back_to_the_app_and_nowhere_else(on, planned_user):
+    """Browsers apply form-action to the redirect after Allow, so without the app's origin the button does nothing."""
+    app = _app()
+    c = Client()
+    c.force_login(planned_user)
+    _v, challenge = _pkce()
+
+    def form_action(r):
+        return next(d for d in r["Content-Security-Policy"].split("; ") if d.startswith("form-action")).split()[1:]
+    page = c.get(_authorize_url(app, challenge, ALL))
+    usual = form_action(c.get(reverse("ai:home")))
+    assert "https://assistant.example" not in usual
+    assert form_action(page) == [*usual, "https://assistant.example"]
+    assert "you go back to <strong>assistant.example</strong>" in page.content.decode()
+    elsewhere = c.get(_authorize_url(app, challenge, ALL).replace("assistant.example", "elsewhere.example"))
+    assert elsewhere.status_code == 400 and form_action(elsewhere) == usual
+
+
+@pytest.mark.django_db
 def test_missing_bad_and_cookie_credentials_fail_closed(on, planned_user, client_for):
     r = rpc(None, "tools/list")
     assert r.status_code == 401 and "resource_metadata=" in r["WWW-Authenticate"] and "error" not in r["WWW-Authenticate"]

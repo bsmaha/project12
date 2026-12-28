@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from functools import wraps
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from django.conf import settings
 from django.http import Http404
@@ -103,6 +103,10 @@ class ConsentView(dot.AuthorizationView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        if ctx.get("application"):  # validated: this redirect URI is registered for this app
+            back = urlsplit(ctx["redirect_uri"])
+            ctx["returns_to"] = back.hostname
+            self.request.p12_form_origin = f"{back.scheme}://{back.netloc}"
         asked = ctx.get("scopes") or []
         hidden = tools.not_offered(self.request.user) if self.request.user.is_authenticated else set()
         ctx["permissions"] = [{"scope": s, "text": tools.SCOPES[s], "optional": s in tools.OPTIONAL_SCOPES, "ticked": s not in tools.FEATURE_SCOPES}
