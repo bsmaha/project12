@@ -109,5 +109,6 @@ class PlanVersionAdmin(admin.ModelAdmin):
 
 @admin.register(ImportAudit)
 class ImportAuditAdmin(admin.ModelAdmin):
-    list_display = ("user", "filename", "status", "base_version", "created_at", "applied_at")
-    readonly_fields = [f.name for f in ImportAudit._meta.fields]
+    list_display = ("user", "kind", "filename", "status", "base_version", "created_at", "applied_at")
+    exclude = ["payload"]  # what a member wrote, which can include health details, is not for staff to read
+    readonly_fields = [f.name for f in ImportAudit._meta.fields if f.name != "payload"]

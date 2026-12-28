@@ -488,21 +488,38 @@ def delete_all(user):
     return n
 
 
-def export(user):
-    def text(v):
-        return v if v is None or isinstance(v, int | dict | bool) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+def restore_repeat(user, fields, taken=()):
+    """Import: a repeat from a file, writing its days from today on. `taken` are days that already have this meal."""
+    lock(user)
+    today = user.profile.today()
+    repeat = MealRepeat.objects.create(user=user, written_to=today - dt.timedelta(days=1), **fields)
+    _extend(repeat, today, today + dt.timedelta(days=AHEAD_DAYS), taken)
+    return repeat
 
-    def fields(row, names):
-        return {n: text(getattr(row, n)) for n in names}
-    portion = ["label", "amount", "unit", "cook_for", "adaptation", "kept_recipe"]
+
+PORTION = ["label", "amount", "unit", "cook_for", "adaptation", "kept_recipe"]
+
+
+def _export_text(v):
+    return v if v is None or isinstance(v, int | dict | bool) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+
+
+def _export_fields(row, names):
+    return {n: _export_text(getattr(row, n)) for n in names}
+
+
+def meal_row(meal):
+    """What a meal adds to its entry in the export. `recipe` and `repeat` are ids in the same file."""
+    return {"recipe": meal.recipe_id, "repeat": meal.repeat_id, **_export_fields(meal, [*PORTION, "instead", *FIGURES])}
+
+
+def export(user):
+    fields = _export_fields
     prefs = preferences(user)
     shopping = ShoppingList.objects.filter(user=user).first()
     return {
         "recipes": [{"id": r.pk, **r.copy()} for r in Recipe.objects.filter(user=user)],
-        "meals": [{"date": e.date.isoformat(), "title": e.title, "status": e.status, "recipe": e.meal.recipe_id, "repeat": e.meal.repeat_id,
-                   **fields(e.meal, [*portion, "instead", *FIGURES])}
-                  for e in meals(user).filter(meal__isnull=False)],
-        "repeats": [{"id": r.pk, "recipe": r.recipe_id, **fields(r, ["title", "time", "note", "start", "every", "until", *portion])}
+        "repeats": [{"id": r.pk, "recipe": r.recipe_id, **fields(r, ["title", "time", "note", "start", "every", "until", *PORTION])}
                     for r in MealRepeat.objects.filter(user=user)],
         "food_preferences": fields(prefs, ["avoid", "likes"]) if prefs else None,
         "shopping_list": {**fields(shopping, ["start", "end"]),

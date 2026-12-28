@@ -3,18 +3,19 @@ import functools
 
 from django.contrib import messages
 from django.db import transaction
-from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from training.models import ImportAudit
 from training.stages import full_body_released
 from training.views import app_view, calendar_days
 
-from . import services
+from . import exchange, services
 from .forms import EntryForm, RecordedForm
 from .models import DayEntry
-from .modules import MODULES
+from .modules import BY_CODE, MODULES
 
 OFF = "That feature is off. Turn it on in Profile, under Optional features."
 
@@ -164,3 +165,46 @@ def delete_stored(request):
         n = sum(services.delete_entries(request.user, c) for c in codes)
         messages.info(request, f"Deleted {n} saved {'item' if n == 1 else 'items'}.")
     return redirect("data:home")
+
+
+# ---- import (#27): the preview and the member's approval. The upload is on the same form as a plan revision ----------------
+
+@app_view()
+def import_preview(request, token):
+    audit = get_object_or_404(ImportAudit, token=token, user=request.user, kind="wellness")
+    if audit.status != "previewed":
+        return redirect("data:home")
+    result = exchange.check(request.user, audit.payload)  # again: something may have changed since the upload
+    return render(request, "project12/app/wellness/import_preview.html", {
+        "audit": audit, "result": result, "rationale": audit.payload.get("rationale", ""), "settings_code": exchange.SETTINGS,
+        "can_apply": not result.errors and any(s.rows and not s.off for s in result.sections)})
+
+
+@require_POST
+@app_view()
+def import_apply(request, token):
+    get_object_or_404(ImportAudit, token=token, user=request.user, kind="wellness")
+    chosen = set(request.POST.getlist("sections"))
+    if not chosen:
+        messages.info(request, "Nothing was imported. Tick at least one part.")
+        return redirect("data:optional_preview", token)
+    try:
+        audit, settings = exchange.apply(request.user, token, chosen, request.POST.get("digest"))
+    except exchange.Changed:
+        messages.info(request, "Something changed since this preview, so nothing was imported. This is what it would do now.")
+        return redirect("data:optional_preview", token)
+    if audit.summary:
+        messages.info(request, f"Imported: {summary_text(audit.summary)}.")
+    if settings:
+        from training.settings_views import propose
+        return propose(request, settings, "Imported equipment and goals")
+    return redirect("data:home")
+
+
+def summary_text(summary):
+    """"Nutrition and meal planning: 12 added, 2 removed; ..." for the message and the list of recent imports."""
+    return "; ".join(f"{BY_CODE[code].label}: " + ", ".join(f"{n} {kind}" for kind, n in counts.items()) for code, counts in summary.items())
+
+
+def import_schema(request):
+    return JsonResponse(exchange.schema(), json_dumps_params={"indent": 2})

@@ -272,10 +272,13 @@ class PullupTest(models.Model):
 
 class ImportAudit(models.Model):
     STATUSES = [("previewed", "Previewed"), ("applied", "Applied"), ("rejected", "Rejected")]
+    KINDS = [("plan", "Plan revision"), ("wellness", "Optional features")]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="imports")
+    kind = models.CharField(max_length=10, choices=KINDS, default="plan")
     token = models.CharField(max_length=64, unique=True)
     filename = models.CharField(max_length=120)
-    payload = models.JSONField(default=dict)
+    payload = models.JSONField(default=dict)  # emptied when a "wellness" import is applied: see wellness/exchange.py
+    summary = models.JSONField(default=dict)  # "wellness": how many rows each section added, changed or removed
     base_version = models.PositiveIntegerField(null=True)
     status = models.CharField(max_length=10, choices=STATUSES, default="previewed")
     created_version = models.ForeignKey(PlanVersion, on_delete=models.SET_NULL, null=True, blank=True)

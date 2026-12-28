@@ -260,6 +260,21 @@ def remove_custom(user, pk):
     return True
 
 
+@transaction.atomic
+def restore_readings(user, rows):
+    """Import: readings from a file that the caller already checked and compared with the ones that are there."""
+    wellness.require_on(user, MODULE)
+    measures = {}
+    for r in rows:
+        c = r["custom"]
+        if c is not None:
+            key = (c.name.casefold(), c.unit, c.screening)
+            if key not in measures:
+                measures[key] = add_custom(user, c.name, c.unit, c.screening)
+            r["custom"] = measures[key]
+    Reading.objects.bulk_create([Reading(user=user, **r) for r in rows])
+
+
 # ---- repeat reminders -----------------------------------------------------------------------------------------------
 
 def _occurrence(c, n):

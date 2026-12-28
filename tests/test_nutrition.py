@@ -424,9 +424,8 @@ def test_undo_on_today_forgets_what_was_actually_eaten_but_not_the_plan(member, 
                                                     "note": "Planned note", "instead": "Toast", **figures})
 
     def exported():
-        data = json.loads(c.get(reverse("data:export") + "?format=json&include=wellness").content)["wellness"]["nutrition"]
-        [row] = data["meals"]
-        return row
+        [e] = json.loads(c.get(reverse("data:export") + "?format=json&include=nutrition").content)["wellness"]["entries"]
+        return {**e, **e["meal"]}
     actual = ["instead", *figures]
     assert [exported()[f] for f in actual] == ["Toast", 520, "18.5", "60.0", "9.0"]
     for status in ("planned", again):
@@ -629,8 +628,9 @@ def test_export_and_delete_while_off(member, today, client_for):
     services.make_list(member, today, today)
     wellness.set_enabled(member, [])
     c = client_for(member)
-    data = json.loads(c.get(reverse("data:export") + "?format=json&include=wellness").content)["wellness"]["nutrition"]
-    assert data["recipes"][0]["title"] == "Lentil soup" and data["meals"][0]["amount"] == "1.50"
+    everything = json.loads(c.get(reverse("data:export") + "?format=json&include=wellness").content)["wellness"]
+    data = everything["nutrition"]
+    assert data["recipes"][0]["title"] == "Lentil soup" and everything["entries"][0]["meal"]["amount"] == "1.50"
     assert data["food_preferences"]["avoid"] == "celery" and len(data["shopping_list"]["items"]) == 3 and data["repeats"][0]["time"] == "18:00:00"
     DayEntry.objects.all().delete()
     assert "Nutrition and meal planning" in body(c.get(reverse("data:home")))  # recipes alone still count

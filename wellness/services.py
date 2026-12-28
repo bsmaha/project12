@@ -236,6 +236,8 @@ def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
+    from .exchange import forget_previews
+    forget_previews(user=user)  # an import waiting for an answer can hold the same data
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)
@@ -244,14 +246,16 @@ def delete_entries(user, code):
     return n + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 
-def export_rows(user):
-    chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user)}
+def export_rows(user, modules=CODES):
+    """The given modules' data, on or off. wellness.exchange reads the same shape back."""
+    chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user, module__in=modules)}
+    own = {"nutrition": nutrition.export, supplements.MODULE: supplements.export_rows, measurements.MODULE: measurements.export_rows}
     return {"modules": [{"module": c, "enabled": c in chosen and chosen[c].enabled, "reminders": c in chosen and chosen[c].reminders}
-                        for c in CODES],
+                        for c in CODES if c in modules],
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
                          "title": e.title, "note": e.note or None, "status": e.status,
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual",
-                         **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {})}
-                        for e in DayEntry.objects.filter(user=user).select_related("dose")],
-            "nutrition": nutrition.export(user), "supplements": supplements.export_rows(user),
-            "measurements": measurements.export_rows(user)}
+                         **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {}),
+                         **({"meal": nutrition.meal_row(e.meal)} if hasattr(e, "meal") else {})}
+                        for e in DayEntry.objects.filter(user=user, module__in=modules).select_related("dose", "meal")],
+            **{c: rows(user) for c, rows in own.items() if c in modules}}

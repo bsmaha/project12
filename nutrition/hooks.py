@@ -57,3 +57,7 @@ def delete_all(user):
 
 def export(user):
     return services.export(user)
+
+
+def meal_row(meal):
+    return services.meal_row(meal)

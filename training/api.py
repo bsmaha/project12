@@ -174,7 +174,7 @@ def log_set(request, pk):
 @require_GET
 @api_view
 def export(request):
-    parts = {p for p in request.GET.getlist("include") if p in {c for c, *_ in exchange.EXPORT_PARTS}} or {"profile", "plan", "sessions"}
+    parts = {p for p in request.GET.getlist("include") if p in exchange.EXPORT_CODES} or {"profile", "plan", "sessions"}
     return JsonResponse(exchange.build_export(request.user, parts))
 
 
@@ -199,7 +199,7 @@ def imports(request):
 @require_GET
 @api_view
 def import_detail(request, token):
-    audit = ImportAudit.objects.filter(token=token, user=request.user).first()
+    audit = ImportAudit.objects.filter(token=token, user=request.user, kind="plan").first()
     if audit is None:
         return error("not_found", "No such import.", 404)
     errors, warnings, cleaned = exchange.validate(request.user, audit.payload) if audit.status == "previewed" else ([], [], None)
@@ -212,7 +212,7 @@ def import_detail(request, token):
 @require_POST
 @api_view
 def import_apply(request, token):
-    if not ImportAudit.objects.filter(token=token, user=request.user).exists():
+    if not ImportAudit.objects.filter(token=token, user=request.user, kind="plan").exists():
         return error("not_found", "No such import.", 404)
     version, errors = exchange.apply_audit(request.user, token)
     if errors:

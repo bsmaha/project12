@@ -140,6 +140,30 @@ def change(user, pk, data):
 
 
 @transaction.atomic
+def restore(user, data, stock_at=None, refill=False, today_too=True):
+    """Import: add a supplement from a file and plan it from today, or from tomorrow when today already has it recorded."""
+    wellness.require_on(user, MODULE)
+    today = user.profile.today()
+    s = Supplement(user=user, refill=refill, planned_through=today if not today_too else today - ONE_DAY)
+    _apply(s, data)
+    if s.stock is not None and stock_at:
+        s.stock_at = min(stock_at, s.stock_at)
+    s.save()
+    _fill(s, today + dt.timedelta(days=HORIZON_DAYS))
+    return s
+
+
+@transaction.atomic
+def retime(user, pk, slots):
+    """Move a supplement to other times of the day: as many as it has now, so what is taken in a day stays the same.
+    The one change to an existing supplement that an import or an AI draft can make, once the member approves it."""
+    s = Supplement.objects.get(pk=pk, user=user)
+    if len(slots) != len(s.slots) or len(set(slots)) != len(slots):
+        raise ValueError("another number of times a day")
+    return change(user, pk, {**{k: getattr(s, k) for k in SCHEDULE_FIELDS}, "slots": slots, "stock": KEEP})
+
+
+@transaction.atomic
 def remove(user, pk):
     """Delete the product and every entry with nothing recorded. What was recorded stays, with the details it was planned with."""
     wellness.require_on(user, MODULE)
@@ -273,7 +297,7 @@ def delete_all(user):
 
 
 def export_rows(user):
-    return [{"name": s.name, "form": s.form, "strength": units.number(s.strength) or None, "strength_unit": s.strength_unit or None,
+    return [{"id": s.pk, "name": s.name, "form": s.form, "strength": units.number(s.strength) or None, "strength_unit": s.strength_unit or None,
              "quantity": units.number(s.quantity), "instructions": s.instructions or None, "notes": s.notes or None,
              "repeat": s.repeat, "weekdays": s.weekdays, "every_days": s.every, "start_date": s.start_date.isoformat(),
              "end_date": s.end_date.isoformat() if s.end_date else None, "times": s.slots,
@@ -282,6 +306,6 @@ def export_rows(user):
 
 
 def dose_row(dose):
-    return {"timing": dose.slot, "form": dose.form, "strength": units.number(dose.strength) or None, "strength_unit": dose.strength_unit or None,
+    return {"product": dose.supplement_id, "timing": dose.slot, "form": dose.form, "strength": units.number(dose.strength) or None, "strength_unit": dose.strength_unit or None,
             "planned_quantity": units.number(dose.quantity), "taken_quantity": units.number(dose.taken) or None,
             "instructions": dose.instructions or None}

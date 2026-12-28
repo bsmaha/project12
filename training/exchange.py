@@ -21,6 +21,8 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import EQUIPMENT_LABELS
 
+from wellness.modules import CODES
+
 from . import catalog, planner, safety
 from . import stages as S
 from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession, SetResult
@@ -34,9 +36,14 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Health Connect", "Records imported by the Android companion, with their source and unit", False),
-    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements, reminders, measurements and screening results you added", False),
+    ("nutrition", "Nutrition", "Meals planned and eaten, repeats, recipes, food preferences and the shopping list", False),
+    ("supplements", "Supplements", "What you track, its schedule, and what you recorded", False),
+    ("measurements", "Measurements and screenings", "Body measurements, results you typed in, and their reminders", False),
+    ("photos", "Photo check-ins", "Their dates, titles and notes. Never the photos", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
+MODULE_PARTS = ["nutrition", "supplements", "measurements", "photos"]
+EXPORT_CODES = {c for c, *_ in EXPORT_PARTS} | {"wellness"}  # "wellness" is every optional feature at once
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
 
@@ -89,9 +96,10 @@ def build_export(user, parts):
     if "health" in parts:
         from health.services import export_rows
         out["health"] = {"samples": export_rows(user)}
-    if "wellness" in parts:
+    modules = CODES if "wellness" in parts else [c for c in MODULE_PARTS if c in parts]
+    if modules:
         from wellness.services import export_rows as wellness_rows
-        out["wellness"] = wellness_rows(user)
+        out["wellness"] = wellness_rows(user, modules)
     if "coach" in parts:
         from coach.models import CoachAnswer, CoachProposal, ConsentRecord
         out["coach"] = {
@@ -136,7 +144,7 @@ def build_csv(user, with_notes):
 
 @app_view()
 def export(request):
-    parts = {p for p in request.GET.getlist("include") if p in {c for c, *_ in EXPORT_PARTS}}
+    parts = {p for p in request.GET.getlist("include") if p in EXPORT_CODES}
     stamp = timezone.now().strftime("%Y%m%d")
     if request.GET.get("format") == "csv":
         resp = HttpResponse(build_csv(request.user, "notes" in parts), content_type="text/csv; charset=utf-8")
@@ -303,14 +311,23 @@ def data_home(request, upload_errors=None):
     imports = list(ImportAudit.objects.filter(user=request.user).exclude(status="previewed").select_related("created_version")[:5])
     recent = []
     for imp in imports:
-        imp.version = imp.created_version.number if imp.created_version else (imp.base_version or 0) + 1
         imp.date = imp.applied_at or imp.created_at
+        if imp.kind == "wellness":
+            from wellness.views import summary_text
+            imp.what = summary_text(imp.summary) or "Equipment and goals"
+            recent.append(imp)
+            continue
+        imp.version = imp.created_version.number if imp.created_version else (imp.base_version or 0) + 1
         imp.rollback_url = reverse("data:rollback", args=[imp.base_version]) if imp.status == "applied" and imp.base_version else ""
         recent.append(imp)
     from photos.services import export_parts as photo_parts
-    from wellness.services import stored
-    return render(request, "project12/app/data.html", {"optional_stored": stored(request.user), "photo_parts": photo_parts(request.user),
-        "export_parts": EXPORT_PARTS, "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
+    from wellness.services import enabled, stored
+    saved = stored(request.user)
+    hidden = set(MODULE_PARTS) - set(enabled(request.user)) - {c for c, _label, _n in saved}  # nothing to export and nothing to explain
+    return render(request, "project12/app/data.html", {"optional_stored": saved, "photo_parts": photo_parts(request.user),
+        "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "can_import_optional": hidden != set(MODULE_PARTS),
+        "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
+        "wellness_max_mb": settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES // 1024 // 1024,
         "schema_url": reverse("data:schema"), "recent_imports": recent, "upload_errors": upload_errors or []},
         status=400 if upload_errors else 200)
 
@@ -321,13 +338,19 @@ def import_upload(request):
     f = request.FILES.get("file")
     if f is None:
         return data_home(request, upload_errors=["Choose a .json file."])
-    if f.size > settings.PROJECT12_IMPORT_MAX_BYTES:
-        return data_home(request, upload_errors=[f"That file is larger than {settings.PROJECT12_IMPORT_MAX_BYTES // 1024} KB."])
+    from wellness import exchange as wellness_exchange
+    if f.size > settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES:
+        return data_home(request, upload_errors=[f"That file is larger than {settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES // 1024 // 1024} MB."])
     try:
-        data = json.loads(f.read().decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        return data_home(request, upload_errors=["That file isn't valid JSON."])
+        data = wellness_exchange.read_json(f.read())
+    except wellness_exchange.Unreadable as e:
+        return data_home(request, upload_errors=[str(e)])
     name = re.sub(r"[^\w.\- ]", "_", (f.name or "plan.json"))[:120]
+    if wellness_exchange.is_ours(data):
+        audit, errors = wellness_exchange.upload(request.user, data, name)
+        return data_home(request, upload_errors=errors) if errors else redirect("data:optional_preview", audit.token)
+    if f.size > settings.PROJECT12_IMPORT_MAX_BYTES:
+        return data_home(request, upload_errors=[f"A plan revision can't be larger than {settings.PROJECT12_IMPORT_MAX_BYTES // 1024} KB."])
     audit, errors, warnings = create_audit(request.user, data, name)
     request.session[f"import:{audit.token}"] = {"errors": errors, "warnings": warnings}
     return redirect("data:import_preview", audit.token)
@@ -335,7 +358,7 @@ def import_upload(request):
 
 @app_view()
 def import_preview(request, token):
-    audit = get_object_or_404(ImportAudit, token=token, user=request.user)
+    audit = get_object_or_404(ImportAudit, token=token, user=request.user, kind="plan")
     if audit.status == "applied":
         return redirect("data:home")
     checks = []
@@ -374,7 +397,7 @@ def apply_audit(user, token):
     with transaction.atomic():
         # the member's row is the lock every plan change takes (settings, coach, rollback), so revisions are serial
         user.profile = Profile.objects.select_for_update().get(user=user)
-        audit = ImportAudit.objects.select_for_update().get(token=token, user=user)
+        audit = ImportAudit.objects.select_for_update().get(token=token, user=user, kind="plan")
         if audit.status != "previewed":
             return audit.created_version, []
         errors, _warnings, cleaned = validate(user, audit.payload)  # re-checked under the lock, with fresh settings
@@ -403,7 +426,7 @@ def apply_audit(user, token):
 @require_POST
 @app_view()
 def import_apply(request, token):
-    get_object_or_404(ImportAudit, token=token, user=request.user)
+    get_object_or_404(ImportAudit, token=token, user=request.user, kind="plan")
     version, errors = apply_audit(request.user, token)
     if errors:
         request.session[f"import:{token}"] = {"errors": errors}
