@@ -1,10 +1,12 @@
 """Safety answers can be changed after onboarding. Synthetic data only."""
+import datetime as dt
+
 import pytest
 from django.urls import reverse
 
 from conftest import make_user
-from training import engine, planner, year
-from training.models import PlanVersion, SessionExercise
+from training import engine, planner, workouts, year
+from training.models import PlanVersion, ScheduledSession, SessionExercise
 from training.views import SAFETY_QUESTIONS
 
 pytestmark = pytest.mark.django_db
@@ -111,3 +113,73 @@ def test_onboarding_asks_the_same(catalog, client_for, answer, gentle):
     assert "Yes, fully recovered" in page
     c.post(reverse("onboarding"), {"step": 6, **FINE, "safety_injury": answer})
     assert c.session["onboarding"]["gentle_start"] is gentle
+
+
+def test_an_old_preview_never_overrides_newer_answers(catalog, client_for):
+    u = member()
+    old, other = client_for(u), client_for(u)  # two devices
+    old.post(reverse(URL), {**FINE, "safety_injury": "recovered"})
+    other.post(reverse(URL), {**FINE, "safety_overhead": "yes"})  # still ruled out: saved at once, no new plan version
+    n = PlanVersion.objects.filter(user=u).count()
+    r = old.post(reverse("settings_review_decide"), {"decision": "apply"}, follow=True)
+    u.profile.refresh_from_db()
+    assert "Your safety answers changed since this preview" in r.content.decode()
+    assert u.profile.gentle_start and u.profile.safety_answers["overhead"] == "yes"
+    assert PlanVersion.objects.filter(user=u).count() == n and not overhead(u)
+
+
+def report_pain(c):
+    c.post(reverse(URL), {**FINE, "safety_overhead": "yes"})
+    decide(c)
+
+
+def hanging_today(u):
+    """Today's workout, with an overhead exercise that has at least two sets."""
+    a = SessionExercise.objects.filter(session__user=u, exercise__overhead=True, sets_planned__gte=2).order_by("session__date").first()
+    ScheduledSession.objects.filter(user=u, date__lt=a.session.date).delete()
+    ScheduledSession.objects.filter(pk=a.session_id).update(date=u.profile.today())
+    return a
+
+
+def test_reporting_a_problem_closes_overhead_sets_in_a_started_workout(catalog, client_for):
+    u = member({}, current_pullups=4)
+    c, a = client_for(u), hanging_today(u)
+    workouts.start(u, a.session_id)
+    one, two = a.sets.order_by("number")[:2]
+    workouts.log_set(u, one.pk, actual=2)
+    report_pain(c)
+    left = SessionExercise.objects.filter(session=a.session_id, exercise__overhead=True, sets__status="pending")
+    assert not left.exists()
+    one.refresh_from_db()
+    assert one.actual == 2 and one.status != "skipped"
+    with pytest.raises(workouts.Conflict):
+        workouts.log_set(u, two.pk, actual=2)
+    workouts.undo_last(u, a.pk)
+    assert not left.exists()
+    assert c.get(reverse("today")).status_code == 200
+
+
+def test_a_logged_overhead_exercise_does_not_reopen_after_reporting_a_problem(catalog, client_for):
+    u = member({}, current_pullups=4)
+    c, a = client_for(u), hanging_today(u)
+    workouts.start(u, a.session_id)
+    for s in a.sets.all():
+        workouts.log_set(u, s.pk, actual=2)
+    report_pain(c)
+    workouts.undo_last(u, a.pk)
+    assert not a.sets.filter(status="pending").exists()
+
+
+def test_reporting_a_problem_skips_a_missed_overhead_session(catalog, client_for):
+    u = member({}, current_pullups=4)
+    c, a, today = client_for(u), hanging_today(u), u.profile.today()
+    ScheduledSession.objects.filter(user=u, date=today - dt.timedelta(days=1)).delete()
+    ScheduledSession.objects.filter(pk=a.session_id).update(date=today - dt.timedelta(days=1))
+    report_pain(c)
+    ScheduledSession.objects.filter(user=u, date=today).update(status="skipped")
+    missed = ScheduledSession.objects.get(pk=a.session_id)
+    assert missed.status == "skipped" and missed.status_reason == "plan changed"
+    offered, _ = workouts.todays_session(u, today)
+    assert offered is None or offered.pk != missed.pk
+    with pytest.raises(workouts.Refused):
+        workouts.start(u, missed.pk)

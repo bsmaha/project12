@@ -32,7 +32,8 @@ version, so a past plan can always be explained.
 restriction. An old, fully recovered injury doesn't. The member can answer again at any time in Profile → Safety answers
 (`views.rules_out_overhead` is the one rule for both forms). A change to the restriction goes through the plan preview like any
 other setting: setting it moves the plan to Stage 1, and lifting it, which needs all three answers, keeps the current stage, so
-later stages still open by results. Answers saved before "fully recovered" existed keep the restriction until the member changes
+later stages still open by results. Setting it also closes the open overhead sets of a workout already
+started (logged sets stay) and skips a missed session that has overhead work. A preview made before the latest answers is refused. Answers saved before "fully recovered" existed keep the restriction until the member changes
 them. No clinician has reviewed these questions.
 
 No max test is needed to start.

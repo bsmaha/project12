@@ -99,7 +99,7 @@ def propose(request, changes, reason, force=False, note=""):
     if not changes and not force:
         return redirect("profile")
     request.session[PENDING] = {"changes": changes, "reason": reason, "base": planner.latest_version(request.user).number,
-                                "gear": p.strength_gear or {}, "note": note}
+                                "gear": p.strength_gear or {}, "answers": p.safety_answers or {}, "note": note}
     return redirect("settings_review")
 
 
@@ -135,7 +135,8 @@ def review_decide(request):
         return redirect("profile")
     user = request.user
     try:
-        version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
+        version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"],
+                                         pending.get("gear"), pending.get("answers"))
     except planner.Refused as e:
         messages.error(request, str(e))
         return redirect("profile")
@@ -235,7 +236,8 @@ def safety_answers(request):
             return redirect("profile")
         else:
             return propose(request, {"safety_answers": answers, "gentle_start": ruled_out}, "Safety answers changed", note=(
-                "Hanging and overhead pulling are left out from now on, and so are the stages that need them." if ruled_out else
+                "Hanging and overhead pulling are left out from now on, also from a workout you already started, "
+                "and so are the stages that need them. Sets you logged stay." if ruled_out else
                 "Hanging and overhead pulling are possible again. You keep your current stage, and later stages open when your results are ready."))
     return render(request, "project12/app/settings/safety.html", {
         "questions": [(code, text, choices, answers.get(code)) for code, text, choices in SAFETY_QUESTIONS],

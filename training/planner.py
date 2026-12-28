@@ -185,6 +185,7 @@ def extend(user, until=None, start=None):
 
 def ensure_horizon(user):
     withdraw_full_body(user)
+    withdraw_overhead(user)
     profile = user.profile
     if profile.paused_at or not profile.onboarded_at:
         return
@@ -282,8 +283,14 @@ class Refused(Exception):
     """A settings change that no longer applies. The message is safe to show; nothing was changed."""
 
 
+def apply_settings(user, changes, base, reason, gear=None, answers=None):
+    version = _apply_settings(user, changes, base, reason, gear, answers)
+    withdraw_overhead(user)  # after the commit: it locks a session first, like the workout, and the profile never
+    return version
+
+
 @transaction.atomic
-def apply_settings(user, changes, base, reason, gear=None):
+def _apply_settings(user, changes, base, reason, gear, answers):
     """Save previewed settings and rebuild the plan. Everything is re-checked under the member's lock, which turning a
     module off and deleting its weights also take, so an old preview can't bring either back."""
     from wellness.services import ModuleOff, require_on
@@ -298,6 +305,8 @@ def apply_settings(user, changes, base, reason, gear=None):
         raise Refused("Your plan changed since this preview. Nothing was changed; try again.")
     if strength and (profile.strength_gear or {}) != (gear or {}):
         raise Refused("Your listed weights changed since this preview. Nothing was changed; try again.")
+    if changes.keys() & {"safety_answers", "gentle_start"} and (profile.safety_answers or {}) != (answers or {}):
+        raise Refused("Your safety answers changed since this preview. Nothing was changed; try again.")
     for k, v in changes.items():
         setattr(profile, k, dt.date.fromisoformat(v) if k == "target_date" and v else v)
     profile.save()
@@ -305,16 +314,43 @@ def apply_settings(user, changes, base, reason, gear=None):
     if (strength and changes.keys() <= {"training_focus", "strength_gear"} and not profile.full_body
             and not is_full_body(latest_version(user))):
         return None  # saved for later: nothing in the plan depends on it
+    if changes.get("gentle_start"):
+        _skip_missed(user, exercise__overhead=True)
     return revise_from_settings(user, reason)
 
 
-def _back_to_pull_ups(user, reason):
-    """Future sessions follow the pull-up plan. A missed full-body day could still be offered late on Today, so it stays
-    in history as skipped instead."""
+def _skip_missed(user, **exercises):
+    """A missed day could still be offered late on Today. One with these exercises stays in history as skipped instead."""
     ScheduledSession.objects.filter(
         user=user, date__lt=user.profile.today(), status="planned", started_at__isnull=True,
-        pk__in=SessionExercise.objects.filter(session__user=user, exercise__slug__in=catalog.FULL_BODY).values("session"),
+        pk__in=SessionExercise.objects.filter(session__user=user, **exercises).values("session"),
     ).update(status="skipped", status_reason="plan changed")
+
+
+def _close_open_sets(user, **exercises):
+    """The sets of these exercises still open in a started workout close as skipped. Logged sets stay."""
+    pending = SetResult.objects.filter(status="pending", **{f"attempt__exercise__{k}": v for k, v in exercises.items()})
+    started = ScheduledSession.objects.filter(user=user, started_at__isnull=False, finished_at__isnull=True,
+                                              pk__in=pending.values("attempt__session"))
+    if started.exists():
+        with transaction.atomic():  # session before sets, the order the workout itself locks in
+            held = [s.pk for s in started.order_by("pk").select_for_update()]
+            open_sets = pending.filter(attempt__session__in=held)
+            attempts = list(open_sets.values_list("attempt_id", flat=True))
+            open_sets.update(status="skipped", logged_at=timezone.now())
+            SessionExercise.objects.filter(pk__in=attempts).update(resting_until=None, stop_reason="withdrawn")
+
+
+def withdraw_overhead(user):
+    """Runs when the safety answers change, on Today and before every training write: while they rule out hanging
+    and overhead work, none of it stays open in a started workout."""
+    if type(user.profile).objects.filter(user=user, gentle_start=True).exists():
+        _close_open_sets(user, overhead=True)
+
+
+def _back_to_pull_ups(user, reason):
+    """Future sessions follow the pull-up plan."""
+    _skip_missed(user, exercise__slug__in=catalog.FULL_BODY)
     revise_from_settings(user, reason)
 
 
@@ -325,16 +361,7 @@ def withdraw_full_body(user):
     from .stages import full_body_released
     if full_body_released():
         return
-    started = ScheduledSession.objects.filter(
-        user=user, started_at__isnull=False, finished_at__isnull=True,
-        pk__in=SetResult.objects.filter(status="pending", attempt__exercise__slug__in=catalog.FULL_BODY).values("attempt__session"))
-    if started.exists():
-        with transaction.atomic():  # session before sets, the order the workout itself locks in
-            held = [s.pk for s in started.order_by("pk").select_for_update()]
-            open_sets = SetResult.objects.filter(attempt__session__in=held, status="pending", attempt__exercise__slug__in=catalog.FULL_BODY)
-            attempts = list(open_sets.values_list("attempt_id", flat=True))
-            open_sets.update(status="skipped", logged_at=timezone.now())
-            SessionExercise.objects.filter(pk__in=attempts).update(resting_until=None, stop_reason="withdrawn")
+    _close_open_sets(user, slug__in=catalog.FULL_BODY)
     if user.profile.training_focus == "full_body" and is_full_body(latest_version(user)):
         with transaction.atomic():
             user.profile = type(user.profile).objects.select_for_update().get(user=user)
