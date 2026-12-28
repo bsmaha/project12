@@ -7,7 +7,9 @@ once the member approves it, after the same check again. The limits are here in 
 - a meal can be added on one of the next days, never taken away, changed or given nutrition figures;
 - a supplement the member already has can move to other times of the day, as many as before. No operation adds one, removes one
   or changes an amount;
-- measurements and screening results can only be read. Photos are not here at all."""
+- measurements and screening results can only be read;
+- progress photos can only be looked at, one at a time, and only by a connected app (`connector.tools`). They are never in the
+  summaries here, so the coach never gets them."""
 import datetime as dt
 import re
 from dataclasses import dataclass
@@ -47,8 +49,13 @@ SCOPES = [
     Scope("measurements:read", "measurements", "Body measurements", "The last 5 values of each, such as weight or waist, up to a year back. No notes."),
     Scope("screenings:read", "measurements", "Screening results",
           "The last 3 values of each, such as blood pressure or cholesterol. AI is told never to interpret them. No notes."),
+    Scope("photos:read", "photos", "Progress photos",
+          "AI apps you connect can look at your photos, one at a time. Each photo they look at is sent to the company behind that app, such as "
+          "Anthropic for Claude. We fetch it from your Google Drive for that and don't keep it. They can't change or delete photos, and the "
+          "coach in Project12 never gets them. No notes."),
 ]
 BY_SCOPE = {s.code: s for s in SCOPES}
+PHOTOS = "photos:read"
 
 
 def usable(codes, on):

@@ -148,6 +148,10 @@ def _call_tool(caller, params):
             raise _Reject(200, INVALID_PARAMS, f"Unknown tool: {name}") from e
         return {"content": [{"type": "text", "text": e.message}],
                 "structuredContent": {"error": e.code, "message": e.message}, "isError": True}
+    image = result.pop("image", None)
+    if image is not None:  # no structuredContent: some clients then leave the picture out
+        return {"content": [{"type": "image", "data": base64.b64encode(image).decode(), "mimeType": "image/jpeg"},
+                            {"type": "text", "text": json.dumps(result, default=str)}], "isError": False}
     return {"content": [{"type": "text", "text": json.dumps(result, default=str)}], "structuredContent": result,
             "isError": False}
 

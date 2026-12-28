@@ -2,7 +2,7 @@
 Progress photos ([#31](https://github.com/bsmaha/project12/issues/31), [WELLNESS.md](WELLNESS.md#progress-photos)) are saved only in a folder in each member's own Google Drive. A member without a connected Drive can't add photos. Code: `photos/drive.py` and `static/project12/js/photos.js`.
 
 ## How it works
-- **Photos never reach our server.** The browser draws a fresh JPEG of at most 1600 px, so location and camera details stay behind, and sends it straight to Google. It reads photos back the same way. The pages need JavaScript.
+- **Photos are never kept on our server,** and pass through it in one case only: an AI app the member allowed to look asks for one ([MCP.md](MCP.md#progress-photos)). Otherwise the browser handles them: it draws a fresh JPEG of at most 1600 px, so location and camera details stay behind, and sends it straight to Google. It reads photos back the same way. The pages need JavaScript.
 - **Access is limited to files this app made** (scope `drive.file`). The app can't list or open anything else in the member's Drive.
 - **What we store:** Google's id for the account, its email address (shown to the member), the ids of the photo folder and of any it replaced, each photo's file id, view and size, and Google's two access tokens. The tokens are encrypted with `P12_COACH_SECRET` and bound to the member.
 - **What the browser gets:** a token that works for about an hour, for that member's files only. Only the photo pages may contact Google (`core/middleware.py`).

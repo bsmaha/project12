@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 
-NOTICE_VERSION = "2"  # bump when the consent page's wording or scope changes: members are asked again
+NOTICE_VERSION = "3"  # bump when the consent page's wording or scope changes: members are asked again
 
 
 def flag():

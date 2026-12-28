@@ -1,13 +1,16 @@
 """Progress photo check-ins on top of the shared day entries (docs/WELLNESS.md). Every query starts from the member,
 and every write first takes `days.require_on`: it refuses while the module is off and keeps it on until the write commits.
 
-The pictures are in the member's own Google Drive (drive.py) and never on this server. Nothing here scores or measures
-one, and nothing outside this app knows about them: not the AI coach, not MCP apps, not emails, not the JSON export."""
+The pictures are in the member's own Google Drive (drive.py) and never kept on this server. Nothing here scores or measures
+one. Outside this app only `connector.tools` uses them, to show a photo to an AI app the member allowed to look (`small_copy`):
+not the AI coach, not emails, not the JSON export."""
 import datetime as dt
+import io
 import uuid
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from PIL import Image, ImageOps
 
 from wellness import services as days
 from wellness.models import DayEntry
@@ -202,6 +205,47 @@ def drive_access(user, fresh=False, folder=False):
     except drive.Rejected:
         access = drive.token(conn, fresh=True)
         return access, conn, drive.folder(conn, access)
+
+
+# ---- for an AI app the member lets look ----------------------------------------------------------------------------------
+
+COPY_SIZE, COPY_BYTES = 1024, 66_000  # as base64 under 90,000 characters: what AI apps take in one answer
+
+
+def small_copy(user, photo_pk):
+    """A small JPEG of one of the member's own photos, fetched from their Drive and never stored. The caller has checked that they
+    share photos. Not inside a transaction (drive.token)."""
+    p = photos(user).filter(pk=photo_pk).first()
+    if p is None:
+        raise NotThere("There is no such photo.")
+    access, conn, _folder = drive_access(user)
+    try:
+        data = drive.download(access, p.drive_id)
+    except drive.Rejected:
+        data = drive.download(drive.token(conn, fresh=True), p.drive_id)
+    if data is None:
+        raise NotThere("Google couldn't find this photo's file.")
+    return _shrink(data)
+
+
+def _shrink(data):
+    """Drawn again, so nothing but the picture itself is in the copy."""
+    try:
+        with Image.open(io.BytesIO(data), formats=["JPEG"]) as im:
+            if max(im.size) > 6000:
+                raise NotThere("This photo's file is too large.")
+            im = ImageOps.exif_transpose(im).convert("RGB")
+        im.info.clear()  # comments and the like, which saving would copy
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise NotThere("This photo's file isn't a picture we can read.") from None
+    for size in (COPY_SIZE, 768, 512):
+        im.thumbnail((size, size))
+        for quality in (85, 75, 65):
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=quality, optimize=True)
+            if out.tell() <= COPY_BYTES:
+                return out.getvalue()
+    raise NotThere("This photo can't be made small enough.")
 
 
 def stored(user):

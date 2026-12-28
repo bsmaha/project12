@@ -28,7 +28,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). The evidence be
 | Data | Kept | Leaves the server only when |
 |---|---|---|
 | Meals, supplements, measurements, screening results | Database, until the member deletes them | The member downloads an export, or turns on that feature's AI switch and then asks the coach or uses a connected app |
-| Progress photos | Only in the member's own Google Drive. Here: file ids, the Google address and encrypted tokens, until deleted | Between the member's browser and Google. Never to AI |
+| Progress photos | Only in the member's own Google Drive. Here: file ids, the Google address and encrypted tokens, until deleted | Between the member's browser and Google. To a connected AI app only with its own permission and switch, through our server, which keeps nothing |
 | An uploaded import file | Database, at most about a day | Never |
 | AI drafts | Database, with the feature's data | They come from the AI; nothing is sent |
 | All of it | Encrypted nightly backups | The operator set up off-machine copies |

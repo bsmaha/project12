@@ -78,8 +78,10 @@ only shown while its feature is on.
 | `supplements:draft` | Suggest other times of the day for something already tracked, as many as before |
 | `measurements:read` | The last 5 values of each body measurement, up to a year back |
 | `screenings:read` | The last 3 values of each screening result |
+| `photos:read` | Look at progress photos, one at a time. Connected apps only |
 
-- **Never shared:** progress photos, and notes on meals, supplements and measurements.
+- **Never shared:** notes on meals, supplements, measurements and photos. Progress photos (`photos:read`) only go to connected
+  apps, never to the coach: [MCP.md](MCP.md#progress-photos).
 - **A draft needs its read switch too.** Without it the draft switch does nothing.
 - **What a draft can't do is refused in code** (`ai.check`), whatever the AI writes: a food on the member's avoid list,
   calorie numbers, fasting or skipped meals, a supplement presented as a meal, a new product, an amount, or how often

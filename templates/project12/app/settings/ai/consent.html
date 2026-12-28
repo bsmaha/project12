@@ -46,7 +46,7 @@ Form: POST ai:consent with training/notes/health = "on" and features = scope cod
   </section>{% endfor %}
   {% if feature_groups %}<p class="p12-ai-meta">Drafts need the switch above them on too. Turning a feature off in your profile also turns off its switches here.</p>{% endif %}
 
-  <section class="p12-panel"><h2>Never sent</h2><p>Your name, email, account ID, password, your API key, {% if feature_groups %}progress photos, notes on meals, supplements and measurements, {% endif %}and anyone else's data.</p></section>
+  <section class="p12-panel"><h2>Never sent</h2><p>Your name, email, account ID, password, your API key, {% if feature_groups %}notes on meals, supplements, measurements and photos, {% endif %}and anyone else's data.</p></section>
   <section class="p12-panel"><h2>At OpenAI and other AI apps</h2>
     <p>Each request sends your question, if you asked one, together with the summary you chose above. The provider processes it under its own terms and may keep it for a limited time. Deleting a review in Project12, or disconnecting an app, doesn't delete it there.</p>
     <a href="{{ provider_privacy_url }}" rel="noopener" style="min-height:48px;display:flex;align-items:center;font-weight:700">OpenAI's data controls</a>

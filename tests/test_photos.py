@@ -140,7 +140,7 @@ def test_only_something_that_can_be_a_drive_photo_is_recorded(member, client_for
 
 # ---- the server never has a photo ------------------------------------------------------------------------------------------
 
-def test_nothing_on_the_server_can_take_or_give_a_photo(member, client_for, google):
+def test_the_server_takes_no_photo_and_nothing_here_writes_one(member, client_for, google):
     from django.core.files.uploadedfile import SimpleUploadedFile
     e = check_in(member)
     r = client_for(member).post(reverse("photos:add", args=[e.pk]), {"view": "Front", "photo": SimpleUploadedFile("x.jpg", b"synthetic")})
@@ -150,7 +150,7 @@ def test_nothing_on_the_server_can_take_or_give_a_photo(member, client_for, goog
     root = Path(services.__file__).parent
     for f in root.rglob("*.py"):
         text = f.read_text()
-        assert "request.FILES" not in text and "alt=media" not in text and "PIL" not in text, f
+        assert "request.FILES" not in text and "FileField" not in text and "ImageField" not in text and "default_storage" not in text and "open(" not in text.replace("Image.open(io.BytesIO", ""), f
 
 
 def test_an_oversized_upload_is_dropped_while_it_arrives(member, client_for, settings):
@@ -763,7 +763,7 @@ def test_photos_are_in_no_export_ai_context_or_email(member, client_for, google)
     text = json.dumps(build_export(member, {c for c, *_ in EXPORT_PARTS}))
     assert str(p.pk) not in text and "Synthetic pose" not in text
     root = Path(context.__file__).parents[1]
-    for f in [*root.joinpath("coach").rglob("*.py"), *root.joinpath("connector").rglob("*.py"), root / "wellness" / "ai.py"]:
+    for f in [*root.joinpath("coach").rglob("*.py"), root / "wellness" / "ai.py"]:
         text = f.read_text()
         assert "from photos" not in text and "import photos" not in text and "ProgressPhoto" not in text, f
     everything = json.dumps(context.build(member, include_notes=True, include_health=True, features=[s.code for s in ai.SCOPES])[0])
