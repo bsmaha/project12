@@ -201,6 +201,13 @@ OAUTH2_PROVIDER = {
         "training:read": "Read your plan, stage checks and recent training (no notes, no email or name)",
         "plan:draft": "Draft plan changes for you to review and apply in Project12",
         "health:read": "Read sleep and resting heart rate copied from your phone",
+        # Optional features (#27): wellness/ai.py. Each also needs the member's own switch, and is only offered while on.
+        "nutrition:read": "Read your meals, recipes and food preferences",
+        "nutrition:draft": "Draft meals for you to review and add in Project12",
+        "supplements:read": "Read the supplements you track and how often you took them",
+        "supplements:draft": "Draft other times for supplements you already track, for you to review",
+        "measurements:read": "Read your last body measurements",
+        "screenings:read": "Read your last screening results",
     },
     "DEFAULT_SCOPES": ["training:read"],
     "OAUTH2_VALIDATOR_CLASS": "connector.oauth.Project12Validator",

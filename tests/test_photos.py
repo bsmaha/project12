@@ -434,13 +434,17 @@ def test_photos_are_in_no_export_ai_context_or_email(member, client_for):
     from accounts.models import EmailDelivery
     from coach import context
     from django.core import mail
+    from wellness import ai
     from training.exchange import EXPORT_PARTS, build_export
     p = photo(member, "Synthetic pose")
     text = json.dumps(build_export(member, {c for c, *_ in EXPORT_PARTS}))
     assert str(p.pk) not in text and "Synthetic pose" not in text
-    for module in ("coach", "connector"):
-        for f in Path(context.__file__).parents[1].joinpath(module).rglob("*.py"):
-            assert "photos" not in f.read_text() and "wellness" not in f.read_text(), f
+    root = Path(context.__file__).parents[1]
+    for f in [*root.joinpath("coach").rglob("*.py"), *root.joinpath("connector").rglob("*.py"), root / "wellness" / "ai.py"]:
+        text = f.read_text()
+        assert "from photos" not in text and "import photos" not in text and "ProgressPhoto" not in text, f
+    everything = json.dumps(context.build(member, include_notes=True, include_health=True, features=[s.code for s in ai.SCOPES])[0])
+    assert "Synthetic pose" not in everything and "photo" not in everything.lower()
     days.set_reminders(member, ["photos"])
     check_in(member, title="Synthetic title")
     noon = dt.datetime.combine(member.profile.today(), dt.time(12), tzinfo=member.profile.tz)

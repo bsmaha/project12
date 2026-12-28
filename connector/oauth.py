@@ -5,7 +5,8 @@ replay detection, hashed tokens, RFC 8414 / RFC 9728 metadata, `iss`). This modu
 - **Off unless switched on.** Every endpoint here, and `/mcp`, is a 404 unless AI is on (`P12_COACH_ENABLED`) and the
   connector is on (`P12_MCP_ENABLED`).
 - **Consent is the member, signed in, every time.** The page says what each permission shares. Training read is the
-  base; drafting plan changes and sleep/heart rate are separate opt-ins the member can untick.
+  base; drafting plan changes and sleep/heart rate are separate opt-ins the member can untick. Optional features (#27)
+  are listed only while they are on, start unticked, and still need the member's switch under What AI can see.
 - **One audience, always bound** (RFC 8707). Grants and tokens carry exactly this site's `/mcp`; another resource is
   refused and an omitted one is bound to `/mcp`. `/mcp` accepts no other token.
 - **No open registration.** Clients are added with `manage.py mcp_client`, or register dynamically only with redirect
@@ -94,7 +95,7 @@ class ConsentView(dot.AuthorizationView):
 
     def form_valid(self, form):
         if form.cleaned_data.get("allow"):
-            requested = set((form.cleaned_data.get("scope") or "").split())
+            requested = set((form.cleaned_data.get("scope") or "").split()) - tools.not_offered(self.request.user)
             ticked = set(self.request.POST.getlist("grant"))
             granted = (requested - tools.OPTIONAL_SCOPES) | (requested & tools.OPTIONAL_SCOPES & ticked)
             form.cleaned_data["scope"] = " ".join(sorted(granted | {"training:read"}))
@@ -103,8 +104,10 @@ class ConsentView(dot.AuthorizationView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         asked = ctx.get("scopes") or []
-        ctx["permissions"] = [{"scope": s, "text": tools.SCOPES[s], "optional": s in tools.OPTIONAL_SCOPES}
-                              for s in sorted(asked, key=lambda s: (s in tools.OPTIONAL_SCOPES, s)) if s in tools.SCOPES]
+        hidden = tools.not_offered(self.request.user) if self.request.user.is_authenticated else set()
+        ctx["permissions"] = [{"scope": s, "text": tools.SCOPES[s], "optional": s in tools.OPTIONAL_SCOPES, "ticked": s not in tools.FEATURE_SCOPES}
+                              for s in sorted(asked, key=lambda s: (s in tools.OPTIONAL_SCOPES, s in tools.FEATURE_SCOPES, s))
+                              if s in tools.SCOPES and s not in hidden]
         return ctx
 
 

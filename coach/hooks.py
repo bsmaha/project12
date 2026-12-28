@@ -3,7 +3,7 @@ feature flag is off or the member hasn't set the coach up, so those pages stay e
 from django.conf import settings
 from django.urls import reverse
 
-NOTICE_VERSION = "1"  # bump when the consent page's wording or scope changes: members are asked again
+NOTICE_VERSION = "2"  # bump when the consent page's wording or scope changes: members are asked again
 
 
 def flag():
@@ -18,6 +18,34 @@ def _settings(user):
 def consent_current(cs):
     return bool(cs and cs.consent_training_at and cs.consent_provider == cs.provider
                 and cs.consent_version == NOTICE_VERSION)
+
+
+def feature_scopes(user, cs=None):
+    """What the member shares of their optional features, now: agreed to under the current notice, and the feature is on."""
+    from wellness import ai, services
+    cs = cs or _settings(user)
+    return ai.usable(cs.features, services.enabled(user)) if consent_current(cs) and cs.features else []
+
+
+def feature_off(user, module):
+    """An optional feature was turned off: AI loses its switches for good, so turning it on again shares nothing."""
+    from wellness import ai
+    from . import proposals
+    from .models import CoachAnswer, CoachSettings
+    cs = CoachSettings.objects.select_for_update().filter(user=user).first()  # before the proposals, as in coach.views
+    proposals.expire_pending(user, module=module)
+    left = [c for c in cs.features if ai.BY_SCOPE[c].module != module] if cs else []
+    if cs and left != cs.features:
+        cs.features = left
+        cs.save(update_fields=["features"])
+        record_consent(cs)
+        CoachAnswer.objects.filter(user=user, saved_at__isnull=True).delete()
+
+
+def record_consent(cs):
+    from .models import ConsentRecord
+    ConsentRecord.objects.create(user=cs.user, training=bool(cs.consent_training_at), notes=bool(cs.consent_notes_at),
+                                 health=bool(cs.consent_health_at), features=cs.features, notice_version=NOTICE_VERSION, provider=cs.provider)
 
 
 def coach_ready(user):

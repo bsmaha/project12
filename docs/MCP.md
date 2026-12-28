@@ -46,8 +46,10 @@ The consent page is shown every time, to a signed-in, verified, onboarded member
 | `training:read` | profile, today, summary, plan rules and stage | needed to connect |
 | `plan:draft` | `draft_plan_adjustment` | optional switch, on by default |
 | `health:read` | `get_recovery_summary` | optional switch. It **also** needs "Health Connect data" on under *What AI can see*, so turning that off stops sharing at once even for a connected app |
+| `nutrition:read`, `supplements:read`, `measurements:read`, `screenings:read` | the summary of that optional feature (#27) | optional switches, **off** by default and only listed while the feature is on. Each **also** needs its switch under *What AI can see* |
+| `nutrition:draft`, `supplements:draft` | `draft_meals`, `draft_supplement_times` | the same, and the read switch of that feature |
 
-Session notes are never shared with connected apps.
+Session notes and progress photos are never shared with connected apps.
 
 **Profile → AI connections → ChatGPT and other AI apps** lists the connected apps, what each may do, when each was
 last used, and its open drafts, with a Disconnect button for each app.
@@ -67,6 +69,8 @@ What revokes access, at once:
 | `get_plan_constraints` | training:read | plan version, stage with entry checks (met / missing / blocked / not yet), open suggestions with `ai_may_accept`, upcoming sessions, the rules, and the draft schema and limits. |
 | `get_recovery_summary` | health:read + sharing on | `days` 1–28: daily summaries of only the categories the member ticked for AI under Your data → Health Connect (sleep, resting HR, HRV, weight, steps, daily heart rate, other workouts), one source per measure, `null` for nothing recorded, units, and a no-causation, no-diet-advice note. No record ids or raw readings. |
 | `draft_plan_adjustment` | plan:draft | Up to 5 operations, each one of: shorten, postpone, swap to an approved alternative, or accept an open suggestion marked `ai_may_accept` (reduce, easier variant, restart, previous stage, fewer days, maintenance). Each draft needs a new `idempotency_key`; the same key returns the same draft. Returns a review link with what was accepted and what was refused. **Never applies anything.** |
+| `get_nutrition_summary`, `get_supplement_summary`, `get_measurement_summary`, `get_screening_summary` | the matching `:read` scope + sharing on | The same summaries the coach gets ([AI-COACH.md](AI-COACH.md#optional-features-27)), without notes or photos. `not_shared` while the feature or its switch is off. |
+| `draft_meals`, `draft_supplement_times` | the matching `:draft` scope + sharing on | Up to 7 meals to add, or new times for supplements the member already tracks. The same key and review rules as a plan draft. **Never applies anything.** |
 
 Every tool returns bounded JSON in `structuredContent`, with the same JSON as text. Errors come back as
 `isError: true` with a code:
@@ -138,7 +142,7 @@ desktop client with a loopback callback can be registered with `--public --redir
 - the rate limit and argument-free audit;
 - protocol versions, headers, Origin, notifications and 405.
 
-`tests/test_coach_engine.py` covers the shared rules with the in-site coach.
+`tests/test_feature_ai.py` covers the optional features for both routes. `tests/test_coach_engine.py` covers the shared rules with the in-site coach.
 
 ## Known limitations
 

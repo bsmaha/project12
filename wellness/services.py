@@ -46,12 +46,15 @@ def reminder_modules(user):
 def set_enabled(user, codes):
     """Turn on exactly `codes`. Turning a module off keeps its entries and clears its reminder choice, so turning it
     back on never restarts emails by itself."""
+    from coach.hooks import feature_off
     on = set(enabled(user))
     for code in CODES:
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
             if code == supplements.MODULE:
                 supplements.switched(user, code in codes)
+            if code not in codes:
+                feature_off(user, code)
     if "strength" in on and "strength" not in codes:
         from training import planner
         planner.stop_full_body(user)
@@ -238,6 +241,8 @@ def delete_entries(user, code):
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
     from .exchange import forget_previews
     forget_previews(user=user)  # an import waiting for an answer can hold the same data
+    from coach.models import CoachProposal
+    CoachProposal.objects.filter(user=user, module=code).delete()  # and so can an AI's draft
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)

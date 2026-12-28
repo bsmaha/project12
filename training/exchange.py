@@ -107,7 +107,7 @@ def build_export(user, parts):
                          "question": r.question, "result": r.result, "limited_data": r.limited_data,
                          "provider": r.provider, "model": r.model, "data_used": r.used}
                         for r in CoachAnswer.objects.filter(user=user, saved_at__isnull=False)],
-            "consents": [{"at": c.at.isoformat(), "training": c.training, "notes": c.notes, "health": c.health,
+            "consents": [{"at": c.at.isoformat(), "training": c.training, "notes": c.notes, "health": c.health, "features": c.features,
                           "notice_version": c.notice_version, "provider": c.provider}
                          for c in ConsentRecord.objects.filter(user=user)],
             "proposals": [{"created_at": x.created_at.isoformat(), "source": x.source, "status": x.status,

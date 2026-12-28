@@ -8,12 +8,15 @@ from django.utils import timezone
 
 from training import adjust, planner
 from training.models import ScheduledSession
+from wellness.modules import BY_CODE
 
 from .models import CoachAnswer, CoachProposal
 
 ANSWER_TTL = dt.timedelta(hours=2)
 EXAMPLES = ["How am I progressing toward my pull-up goal?", "What did I manage this week?",
             "How do sleep and workout performance compare?", "Can I make next week's plan easier?"]
+FEATURE_EXAMPLES = {"nutrition:draft": "Suggest three simple dinners for the coming days.",
+                    "supplements:draft": "Do the times I take my supplements fit their instructions?"}
 SAFETY_NOTE = ("You mentioned pain or feeling unwell. Stop that exercise and check with a doctor or physiotherapist "
                "before continuing.")
 DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -27,6 +30,20 @@ CHECKS = {
     "shorten": "A shorter session uses the approved one-set variant",
     "accept_suggestion": "Uses Project12's own suggestion, worked out from your logged sessions",
 }
+
+
+FEATURE_CHECKS = {
+    "nutrition": ["Only adds these meals. Nothing you planned or recorded changes",
+                  "None of the foods you said you avoid is named. Project12 can't know what a product contains, so check it yourself",
+                  "No calorie targets, fasting or skipped meals"],
+    "supplements": ["Only the times of day change, as many as now. Products and amounts stay as you entered them",
+                    "What you recorded stays. The new times start today, or tomorrow if something is already recorded today",
+                    "Project12 doesn't check supplements. Follow the label, or ask a pharmacist or doctor"],
+}
+
+
+def examples(features):
+    return EXAMPLES + [text for code, text in FEATURE_EXAMPLES.items() if code in features]
 
 
 def reachable_answers(user):
@@ -64,12 +81,14 @@ def used_context(used):
 
 
 def proposal_summary(p):
-    return {"pk": p.pk, "title": proposal_title(p), "summary": "; ".join(o["label"] for o in p.operations[:2]),
+    return {"pk": p.pk, "title": proposal_title(p), "module": p.module, "summary": "; ".join(o["summary" if p.module else "label"] for o in p.operations[:2]),
             "source_label": SOURCE_LABELS.get(p.source, "AI"), "created_at": p.created_at}
 
 
 def proposal_title(p):
     ops = p.operations
+    if p.module:
+        return ops[0]["summary"] if len(ops) == 1 else f"{len(ops)} meals" if p.module == "nutrition" else f"Other times for {len(ops)} supplements"
     if len(ops) == 1:
         return ops[0]["label"].split(": ", 1)[-1][:1].upper() + ops[0]["label"].split(": ", 1)[-1][1:]
     return f"{len(ops)} changes to your plan"
@@ -134,7 +153,21 @@ def _rows(p):
         len({*changed_pk, *moved})
 
 
+def _refused(p):
+    return [{"what": _what(r.get("op")), "why": r["reason"]} for r in p.refused]
+
+
+def _feature_context(p):
+    module = BY_CODE[p.module]
+    return {"pk": p.pk, "title": proposal_title(p), "source": p.source, "source_label": SOURCE_LABELS.get(p.source, "AI"),
+            "created_at": p.created_at, "rationale": p.rationale, "status": STATUS.get(p.status, "stale"), "refused": _refused(p),
+            "checks": FEATURE_CHECKS[p.module], "feature": {"label": module.label, "url": reverse(module.home), "home_label": module.home_label},
+            "changes": [{"what": o["what"], "before": o["before"], "after": o["after"]} for o in p.operations]}
+
+
 def proposal_context(p):
+    if p.module:
+        return _feature_context(p)
     version = planner.latest_version(p.user)
     start, rows, n = _rows(p)
     kinds = {o["op"] for o in p.operations}
@@ -147,13 +180,14 @@ def proposal_context(p):
             "plan_version": p.plan_version, "current_version": version.number if version else None,
             "affects_label": f"affects {n} session{'s' if n != 1 else ''}" if n else "affects future sessions",
             "rationale": p.rationale, "week_label": f"Week of {start.strftime('%-d %b')}", "rows": rows,
-            "checks": checks, "refused": [{"what": _what(r.get("op")), "why": r["reason"]} for r in p.refused],
+            "checks": checks, "refused": _refused(p),
             "status": STATUS.get(p.status, "stale")}
 
 
 def _what(op):
     return {"shorten": "Shorten a session", "postpone": "Move a session", "swap": "Swap an exercise",
-            "accept_suggestion": "Accept a suggestion"}.get(op, "A change Project12 doesn't support")
+            "accept_suggestion": "Accept a suggestion", "add_meal": "Add a meal",
+            "retime_supplement": "Change when you take a supplement"}.get(op, "A change Project12 doesn't support")
 
 
 def open_proposals(user):
@@ -180,7 +214,8 @@ def mcp_apps(user):
     from connector import tools
     out = []
     for a in tools.connected_apps(user):
-        parts = ["training"] + (["drafts"] if a["can_draft"] else []) + (["sleep and heart rate"] if a["can_health"] else [])
+        parts = ["training"] + (["drafts"] if a["can_draft"] else []) + (["sleep and heart rate"] if a["can_health"] else []) + \
+            [f["label"].lower() for f in a["features"]]
         out.append({**a, "scopes_label": "Reads " + ", ".join(parts[:1]) + (" · " + ", ".join(parts[1:]) if parts[1:] else "")})
     return out
 

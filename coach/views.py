@@ -16,9 +16,12 @@ from django.views.decorators.http import require_POST
 
 from core.ratelimit import rate_limited
 from training.views import app_view
+from wellness import ai
+from wellness.modules import BY_CODE
+from wellness.services import enabled
 
 from . import context, hooks, presenters, proposals, provider, vault
-from .models import CoachAnswer, CoachProposal, CoachSettings, ConsentRecord
+from .models import CoachAnswer, CoachProposal, CoachSettings
 
 MAX_QUESTION = 500
 REVIEW_MIN_SESSIONS = 2
@@ -39,6 +42,11 @@ def flagged(view):
 
 def _cs(user):
     return CoachSettings.objects.get_or_create(user=user)[0]
+
+
+def _shared(user, cs):
+    """What the member lets AI see, as context.build takes it. One place, so the page shows exactly what is sent."""
+    return {"include_notes": bool(cs.consent_notes_at), "include_health": bool(cs.consent_health_at), "features": hooks.feature_scopes(user, cs)}
 
 
 def coach_state(cs):
@@ -85,9 +93,10 @@ def home(request):
     logged = context.logged_sessions(user)
     ctx = {"state": state, "sessions_needed": REVIEW_MIN_SESSIONS, "sessions_logged": logged}
     if state is None:
-        _, used = context.build(user, include_notes=bool(cs.consent_notes_at), include_health=bool(cs.consent_health_at))
+        shared = _shared(user, cs)
+        _, used = context.build(user, **shared)
         ctx.update({
-            "week": _week(user), "review_ready": logged >= REVIEW_MIN_SESSIONS, "examples": presenters.EXAMPLES,
+            "week": _week(user), "review_ready": logged >= REVIEW_MIN_SESSIONS, "examples": presenters.examples(shared["features"]),
             "used": used,
             "saved": [{"pk": a.pk, "title": (a.result or {}).get("title") or "Coach answer",
                        "kind_label": a.get_kind_display(), "saved_at": a.saved_at, "provider_label": "OpenAI"}
@@ -121,23 +130,28 @@ def _run(request, kind, question):
             secret = vault.unseal(user.pk, cs.key_blob)
         except vault.VaultError:
             return render(request, "project12/app/coach/state.html", {"state": "key_rejected", "nothing_sent": True})
-        ctx, used = context.build(user, include_notes=bool(cs.consent_notes_at), include_health=bool(cs.consent_health_at))
+        shared = _shared(user, cs)
+        ctx, used = context.build(user, **shared)
+        drafts = [c.split(":")[0] for c in shared["features"] if c.endswith(":draft")]
         model = cs.model or settings.COACH_MODEL
         a = CoachAnswer(user=user, kind=kind, question=question if kind == "question" else "", model=model,
                         context_version=context.CONTEXT_VERSION, limited_data=logged < REVIEW_MIN_SESSIONS,
                         used={**used, "date_from": used["date_from"].isoformat(), "date_to": used["date_to"].isoformat()})
         try:
-            answer = provider.ask(secret, model, ctx, question)
+            answer = provider.ask(secret, model, ctx, question, drafts)
         except provider.CoachError as e:
             a.failure = FAILURE_STATE.get(e.category, "provider_down")
             a.save()
             return redirect("coach:answer", a.pk)
         a.result = {k: answer[k] for k in ("title", "evidence", "went_well", "cant_tell", "suggestions", "safety")}
         a.tokens = answer.get("tokens")
-        if answer["proposal"] is not None:
+        key, draft = f"byok-{timezone.now():%Y%m%d%H%M%S%f}-{user.pk}", answer["feature_draft"]
+        if answer["proposal"] is not None or draft:
             try:
-                a.proposal = proposals.create(user, "byok", f"byok-{timezone.now():%Y%m%d%H%M%S%f}-{user.pk}",
-                                              answer["proposal"])
+                if answer["proposal"] is not None:
+                    a.proposal = proposals.create(user, "byok", key, answer["proposal"])
+                elif draft.get("module") in drafts:
+                    a.proposal = proposals.create_feature(user, "byok", key, draft["module"], draft)
             except proposals.Invalid:
                 a.proposal = None  # an invalid draft is never linked
         a.save()
@@ -226,6 +240,8 @@ def saved_delete(request, pk):
 @flagged
 def proposal(request, pk):
     p = get_object_or_404(CoachProposal, user=request.user, pk=pk)
+    if p.module and p.module not in enabled(request.user):
+        raise Http404  # what belongs to a feature that is off is hidden, also here
     return render(request, "project12/app/coach/proposal.html", {"proposal": presenters.proposal_context(p)})
 
 
@@ -254,7 +270,8 @@ def ai_home(request):
                   "last_success_at": cs.last_success_at},
         "apps": presenters.mcp_apps(user), "mcp_available": presenters.connector_url() is not None,
         "sharing": {"training": hooks.consent_current(cs), "notes": bool(cs.consent_notes_at),
-                    "health": bool(cs.consent_health_at)}})
+                    "health": bool(cs.consent_health_at)},
+        "features": [{"label": s.label, "on": s.code in hooks.feature_scopes(user, cs)} for s in ai.SCOPES if s.module in enabled(user)]})
 
 
 @require_POST
@@ -268,9 +285,9 @@ def ai_off(request):
         cs.key_blob, cs.key_hint, cs.key_saved_at = None, "", None
         cs.consent_training_at = cs.consent_notes_at = cs.consent_health_at = None
         cs.consent_provider = cs.consent_version = ""
+        cs.features = []
         cs.save()
-        ConsentRecord.objects.create(user=user, training=False, notes=False, health=False,
-                                     notice_version=hooks.NOTICE_VERSION, provider=cs.provider)
+        hooks.record_consent(cs)
         _forget_temporary(user)
         proposals.expire_pending(user)
         from connector import tools as connector_tools
@@ -379,6 +396,15 @@ def ai_key_limit(request):
     return redirect("ai:key")
 
 
+def _feature_groups(user, cs):
+    """One panel per optional feature that is on, with its switches as they stand. Empty when the member uses none."""
+    groups = {}
+    for s in ai.SCOPES:
+        if s.module in enabled(user):
+            groups.setdefault(s.module, {"label": BY_CODE[s.module].label, "scopes": []})["scopes"].append({"scope": s, "on": s.code in cs.features})
+    return list(groups.values())
+
+
 @flagged
 def ai_consent(request):
     user = request.user
@@ -392,24 +418,30 @@ def ai_consent(request):
         notes = training and request.POST.get("notes") == "on"
         health = training and health_available and request.POST.get("health") == "on"
         now = timezone.now()
-        narrowed = (bool(cs.consent_notes_at) and not notes) or (bool(cs.consent_health_at) and not health) or \
-                   (bool(cs.consent_training_at) and not training)
-        cs.consent_training_at = (cs.consent_training_at or now) if training else None
-        cs.consent_notes_at = (cs.consent_notes_at or now) if notes else None
-        cs.consent_health_at = (cs.consent_health_at or now) if health else None
-        cs.consent_provider = cs.provider if training else ""
-        cs.consent_version = hooks.NOTICE_VERSION if training else ""
         with transaction.atomic():
+            cs = CoachSettings.objects.select_for_update().get(pk=cs.pk)  # serial with a feature being turned off
+            features = ai.usable(request.POST.getlist("features"), enabled(user)) if training else []
+            lost = set(cs.features) - set(features)
+            narrowed = (bool(cs.consent_notes_at) and not notes) or (bool(cs.consent_health_at) and not health) or \
+                       (bool(cs.consent_training_at) and not training) or bool(lost)
+            cs.consent_training_at = (cs.consent_training_at or now) if training else None
+            cs.consent_notes_at = (cs.consent_notes_at or now) if notes else None
+            cs.consent_health_at = (cs.consent_health_at or now) if health else None
+            cs.features = features
+            cs.consent_provider = cs.provider if training else ""
+            cs.consent_version = hooks.NOTICE_VERSION if training else ""
             cs.save()
-            ConsentRecord.objects.create(user=user, training=training, notes=notes, health=health,
-                                         notice_version=hooks.NOTICE_VERSION, provider=cs.provider)
+            hooks.record_consent(cs)
+            for code in lost:
+                if code.endswith(":draft"):
+                    proposals.expire_pending(user, module=ai.BY_SCOPE[code].module)
             if narrowed:
                 _forget_temporary(user)
         return redirect(nxt if training else "ai:home")
     return render(request, "project12/app/settings/ai/consent.html", {
         "sharing": {"training": hooks.consent_current(cs), "notes": bool(cs.consent_notes_at),
                     "health": bool(cs.consent_health_at)},
-        "health_available": health_available, "first_time": not hooks.consent_current(cs), "next": nxt,
+        "feature_groups": _feature_groups(user, cs), "health_available": health_available, "first_time": not hooks.consent_current(cs), "next": nxt,
         "provider_privacy_url": PROVIDER_PRIVACY_URL})
 
 

@@ -17,6 +17,9 @@ class CoachSettings(models.Model):
     consent_training_at = models.DateTimeField(null=True, blank=True)
     consent_notes_at = models.DateTimeField(null=True, blank=True)
     consent_health_at = models.DateTimeField(null=True, blank=True)
+    # Optional features shared with AI, e.g. ["nutrition:read", "nutrition:draft"]: the codes in wellness/ai.py. Read them
+    # through hooks.feature_scopes, which leaves out features that are off.
+    features = models.JSONField(default=list, blank=True)
     consent_provider = models.CharField(max_length=20, blank=True)  # consent is for this provider only
     last_success_at = models.DateTimeField(null=True, blank=True)
     consent_version = models.CharField(max_length=10, blank=True)  # the notice version agreed to
@@ -35,6 +38,7 @@ class ConsentRecord(models.Model):
     training = models.BooleanField()
     notes = models.BooleanField()
     health = models.BooleanField()
+    features = models.JSONField(default=list, blank=True)
     notice_version = models.CharField(max_length=10)
     provider = models.CharField(max_length=20)
 
@@ -71,7 +75,8 @@ class CoachProposal(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_proposals")
     source = models.CharField(max_length=8, choices=SOURCES)
     idempotency_key = models.CharField(max_length=64)
-    plan_version = models.PositiveIntegerField()
+    module = models.CharField(max_length=20, blank=True)  # the optional feature it is about; empty = the workout plan
+    plan_version = models.PositiveIntegerField()  # 0 for an optional feature
     rationale = models.TextField(max_length=1000)
     operations = models.JSONField()  # only operations that passed validation
     refused = models.JSONField(default=list)  # [{"op", "reason"}] shown to the member, never applied
