@@ -5,4 +5,4 @@ Versioned JSON plan revision envelope: schema_version, base_plan_version, effect
 
 Imports are checked with the same rules as the training engine (`training/safety.py`, see docs/TRAINING-ENGINE.md → *One rule set for every path*). That covers 2–3 strength days, each exercise's own limits, the member's session length, gentle start and the stage gate. The same check runs again at apply time and on rollback, under the member's settings then.
 
-Full-body training (#29) adds an optional `load` to an item, such as `"8 kg dumbbell"`. It must be one of the member's listed weights and no heavier than the current plan's weight for that exercise. Exports show `load` on exercises and sets only where a weight was used, and CSV gains a `load` column only then.
+Full-body training (#29), refused in imports unless the server has it released (`P12_FULL_BODY`), adds an optional `load` to an item, such as `"8 kg dumbbell"`. It must be one of the member's listed weights and no heavier than the current plan's weight for that exercise. Exports show `load` on exercises and sets only where a weight was used, and CSV gains a `load` column only then.

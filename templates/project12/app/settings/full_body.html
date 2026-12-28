@@ -4,6 +4,7 @@
 {% block fields %}
 <h1 class="p12-h1">Full-body training</h1>
 <p class="p12-lede">Adds legs, pressing and core to your pull-up plan, on the same days and in the same session length. You see the new plan before anything changes.</p>
+{% if not released %}<p role="note" style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)"><strong>Not available yet.</strong> These exercises are waiting for review by a qualified exercise professional. You can save your choice and weights now. Your plan stays on pull-ups until then.</p>{% endif %}
 <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Focus</legend>
   {% for code, label, note in focus_choices %}<label class="p12-option"><input type="radio" name="focus" value="{{ code }}" {% if code == form.focus.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ label }}</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
 </fieldset>

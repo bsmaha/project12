@@ -10,7 +10,7 @@ A path may be stricter, never looser. Rules: docs/TRAINING-ENGINE.md.
   required items at their minimum sets (the engine never cuts those). Which items are key or required comes from the
   stage definitions, never from an uploaded file. A mobility day holds only mobility exercises and fits
   MOBILITY_BUDGET_S, so strength work can't land on a recovery day.
-- Full-body exercises (#29) only while the member's focus includes them. A weight is one the member listed; a file or an
+- Full-body exercises (#29) only on a server that has them released (P12_FULL_BODY, off by default), and only while the member's focus includes them. A weight is one the member listed; a file or an
   old plan can't make it heavier than the current plan's, since heavier weights come from logged sessions.
 - Swaps: an alternative takes the same unit, and the dose being carried over fits its own limits.
 """
@@ -109,8 +109,9 @@ def check_template(template, profile, stage, current=None):
                                   "stages are only prescribed after they have been reviewed and unlocked.")
                     continue
                 if e["slug"] in catalog.FULL_BODY and not inp.get("full_body"):
-                    errors.append(f"{e['name']} is part of full-body training, which your plan doesn't include. Choose it in "
-                                  "Profile first.")
+                    errors.append(f"{e['name']} is part of full-body training, which " +
+                                  ("your plan doesn't include. Choose it in Profile first." if S.full_body_released()
+                                   else "isn't available yet."))
                     continue
                 if it.get("load"):
                     why = _load_error(it, e, inp, current)
@@ -166,6 +167,8 @@ def swap_error(attempt, alternative):
     The target carries over unchanged, so it has to fit the alternative's own reviewed limits."""
     if attempt.unit != alternative.unit:
         return "That alternative is measured differently, so the target can't carry over."
+    if alternative.slug in catalog.FULL_BODY and not S.full_body_released():
+        return "That exercise isn't available yet."
     pending = attempt.sets.filter(status="pending").count() if attempt.pk else attempt.sets_planned
     stage = member_stage(attempt.session.plan_version)
     return dose_error(alternative.slug, pending or attempt.sets_planned, attempt.target, stage)

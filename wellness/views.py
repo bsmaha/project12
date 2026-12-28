@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from training.stages import full_body_released
 from training.views import app_view, calendar_days
 
 from . import services
@@ -61,7 +62,8 @@ def features(request):
                                    "turn it back on to see them, or delete them under Your data." +
                           (" Your plan is back to pull-ups from today." if replanned else ""))
         elif "strength" in set(services.enabled(user)) - before:
-            messages.info(request, "Saved. Your plan hasn't changed: choose it under Training, Full-body training.")
+            messages.info(request, "Saved. Your plan hasn't changed: choose it under Training, Full-body training." if full_body_released()
+                          else "Saved. Full-body training isn't available yet, so your plan stays on pull-ups.")
         else:
             messages.info(request, "Saved.")
         return redirect("profile")

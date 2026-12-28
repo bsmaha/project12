@@ -22,6 +22,7 @@ from django.views.decorators.http import require_POST
 from accounts.models import EQUIPMENT_LABELS
 
 from . import catalog, planner, safety
+from . import stages as S
 from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession, SetResult
 from .views import app_view
 
@@ -51,7 +52,7 @@ def build_export(user, parts):
                           "session_minutes": p.session_minutes, "strength_days": p.strength_day_list,
                           "gentle_start": p.gentle_start, "plan_paused": bool(p.paused_at)}
         out["equipment"] = [{"id": c, "label": EQUIPMENT_LABELS.get(c, c)} for c in p.equipment]
-        if p.full_body or p.strength_gear:
+        if p.training_focus == "full_body" or p.strength_gear:
             out["full_body"] = {"focus": p.training_focus, "weights": p.strength_gear}
         out["goals"] = {"pullups": p.goal_pullups, "check_in_date": p.target_date.isoformat() if p.target_date else None}
         out["pullup_tests"] = [{"date": t.date.isoformat(), "count": t.count} for t in PullupTest.objects.filter(user=user)]
@@ -486,7 +487,7 @@ def schema(request):
                   "Key and required items are set by the stage, not by the file; main/required in a file are ignored.",
                   "Plain text only. HTML or script content is rejected. Maximum file size 64 KB."],
         "exercise_ids": {e.slug: _schema_entry(e) for e in Exercise.objects.filter(published=True)},
-        "full_body_exercise_ids": {e.slug: {**_schema_entry(e), "takes_load": e.slug in catalog.LOADED}
+        "full_body_exercise_ids": {e.slug: {**_schema_entry(e), "available": S.full_body_released(), "takes_load": e.slug in catalog.LOADED}
                                    for e in Exercise.objects.filter(slug__in=catalog.FULL_BODY)},
         "example": example,
     }

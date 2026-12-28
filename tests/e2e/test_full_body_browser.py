@@ -12,6 +12,11 @@ pytestmark = pytest.mark.django_db(transaction=True)
 NARROW = {"viewport": {"width": 320, "height": 640}}
 
 
+@pytest.fixture(autouse=True)
+def released(settings):
+    settings.P12_FULL_BODY = True  # off by default: the last test
+
+
 def fits(page):
     return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
@@ -98,4 +103,23 @@ def test_turning_it_off_puts_the_pull_up_plan_back(new_page):
     due(ScheduledSession.objects.filter(user=u, kind="strength").order_by("date").first())
     page.goto("/app/")
     assert "Goblet squat" not in page.inner_text("main") and "ow-bar row" in page.inner_text("main")
+    assert not page.errors
+
+
+def test_before_the_release_the_choice_is_saved_and_an_earlier_plan_goes_back(new_page, settings):
+    u = member()
+    services.set_enabled(u, ["strength"])
+    u.profile.training_focus, u.profile.strength_gear = "full_body", {"unit": "kg", "singles": [8]}
+    u.profile.save()
+    planner.revise_from_settings(u)
+    settings.P12_FULL_BODY = False
+    page = new_page(u, **NARROW)
+    page.goto("/app/plan/")
+    assert "Goblet squat" not in page.inner_text("main") and fits(page)
+    page.goto("/app/profile/")
+    assert "Chosen, not available yet" in page.inner_text("main") and fits(page)
+    page.click("strong:has-text('Full-body training')")
+    page.wait_for_selector("text=Not available yet.")
+    assert fits(page)
+    page.screenshot(path="/tmp/s/off.png", full_page=True)
     assert not page.errors

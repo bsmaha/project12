@@ -49,7 +49,7 @@ def _item_suggestions(user, versions, meta, today):
     template = versions[0].template
     pain = meta["inputs"].get("full_body") and engine.pain_recent(user, today)
     for slug, sets, target, main in engine.prescriptions(template):
-        if slug not in engine.EXERCISES:
+        if slug not in engine.EXERCISES or (slug in catalog.FULL_BODY and not S.full_body_released()):
             continue
         unit = engine.EXERCISES[slug].get("unit", "reps")
         load = engine.load_of(template, slug)
@@ -217,6 +217,7 @@ SOURCES = {"stage_up": "stage", "stage_down": "stage", "maintain": "stage", "fre
 @transaction.atomic
 def decide(user, key, accept):
     """Accept or dismiss one current suggestion. Re-checks it under a lock; a stale or answered one changes nothing."""
+    planner.withdraw_full_body(user)
     profile = Profile.objects.select_for_update().get(user=user)
     current = {s["key"]: s for s in suggestions(user)}
     s = current.get(key)

@@ -42,6 +42,8 @@ def app_view(onboarded=True):
                 return redirect(f"{reverse('accept_terms')}?next={quote(request.get_full_path())}")
             if onboarded and not user.profile.onboarded_at:
                 return redirect("onboarding")
+            if onboarded:
+                planner.withdraw_full_body(user)
             return view(request, *args, **kwargs)
         return wrapper
     return deco
@@ -456,7 +458,8 @@ def swap(request, pk):
         reason = request.POST.get("reason", "")
         try:
             new = workouts.swap(request.user, attempt.pk, chosen, reason if reason in dict(SWAP_REASONS) else "")
-        except workouts.Refused:
+        except workouts.Refused as e:
+            messages.info(request, str(e))
             return redirect("workouts:attempt", attempt.pk)
         return redirect("workouts:attempt", new.pk)
     ctx = {"attempt": {"pk": attempt.pk, "exercise": {"name": attempt.exercise.name}},

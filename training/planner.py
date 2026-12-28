@@ -174,6 +174,7 @@ def extend(user, until=None, start=None):
 
 
 def ensure_horizon(user):
+    withdraw_full_body(user)
     profile = user.profile
     if profile.paused_at or not profile.onboarded_at:
         return
@@ -208,7 +209,7 @@ def regenerate(user, version, from_date):
 
 def is_full_body(version):
     from . import engine
-    return bool((engine.meta_of(version.template).get("inputs") or {}).get("full_body"))
+    return version is not None and bool((engine.meta_of(version.template).get("inputs") or {}).get("full_body"))
 
 
 def _carry(user, prev, profile):
@@ -286,24 +287,57 @@ def apply_settings(user, changes, base, reason, gear=None):
         setattr(profile, k, dt.date.fromisoformat(v) if k == "target_date" and v else v)
     profile.save()
     user.profile = profile
+    if (strength and changes.keys() <= {"training_focus", "strength_gear"} and not profile.full_body
+            and not is_full_body(latest_version(user))):
+        return None  # saved for later: nothing in the plan depends on it
     return revise_from_settings(user, reason)
+
+
+def _back_to_pull_ups(user, reason):
+    """Future sessions follow the pull-up plan. A missed full-body day could still be offered late on Today, so it stays
+    in history as skipped instead."""
+    ScheduledSession.objects.filter(
+        user=user, date__lt=user.profile.today(), status="planned", started_at__isnull=True,
+        pk__in=SessionExercise.objects.filter(session__user=user, exercise__slug__in=catalog.FULL_BODY).values("session"),
+    ).update(status="skipped", status_reason="plan changed")
+    revise_from_settings(user, reason)
+
+
+def withdraw_full_body(user):
+    """Runs before every page and training write. On a server without the full-body release, a plan made while it had one
+    goes back to pull-ups, and the full-body sets still open in a started workout close as skipped. Logged sets,
+    finished sessions, the member's choice and their weights stay."""
+    from .stages import full_body_released
+    if full_body_released():
+        return
+    started = ScheduledSession.objects.filter(
+        user=user, started_at__isnull=False, finished_at__isnull=True,
+        pk__in=SetResult.objects.filter(status="pending", attempt__exercise__slug__in=catalog.FULL_BODY).values("attempt__session"))
+    if started.exists():
+        with transaction.atomic():  # session before sets, the order the workout itself locks in
+            held = [s.pk for s in started.order_by("pk").select_for_update()]
+            open_sets = SetResult.objects.filter(attempt__session__in=held, status="pending", attempt__exercise__slug__in=catalog.FULL_BODY)
+            attempts = list(open_sets.values_list("attempt_id", flat=True))
+            open_sets.update(status="skipped", logged_at=timezone.now())
+            SessionExercise.objects.filter(pk__in=attempts).update(resting_until=None, stop_reason="withdrawn")
+    if user.profile.training_focus == "full_body" and is_full_body(latest_version(user)):
+        with transaction.atomic():
+            user.profile = type(user.profile).objects.select_for_update().get(user=user)
+            if is_full_body(latest_version(user)):
+                _back_to_pull_ups(user, "Full-body training isn't available yet, so the plan is back to pull-ups")
 
 
 @transaction.atomic
 def stop_full_body(user):
     """The strength module was turned off: future sessions go back to the pull-up plan. Listed weights are kept."""
     profile = type(user.profile).objects.select_for_update().get(user=user)
-    if not profile.full_body:
+    if profile.training_focus != "full_body":
         return
     profile.training_focus = "pullups"
     profile.save(update_fields=["training_focus"])
     user.profile = profile
-    # a missed full-body day could still be offered late on Today: it stays in history as skipped instead
-    ScheduledSession.objects.filter(
-        user=user, date__lt=profile.today(), status="planned", started_at__isnull=True,
-        pk__in=SessionExercise.objects.filter(session__user=user, exercise__slug__in=catalog.FULL_BODY).values("session"),
-    ).update(status="skipped", status_reason="plan changed")
-    revise_from_settings(user, "Full-body training turned off")
+    if is_full_body(latest_version(user)):
+        _back_to_pull_ups(user, "Full-body training turned off")
 
 
 @transaction.atomic

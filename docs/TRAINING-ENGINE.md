@@ -203,6 +203,7 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Stages 2–5 templates, limits, exits | **draft** | enabled for the closed owner beta (`P12_ACTIVE_STAGES=1,2,3,4,5`); not reviewed for public release |
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
+| Full-body exercises and their progression numbers (section 12) | **draft** | no: off unless `P12_FULL_BODY=1`, which is for test servers only |
 | Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
 | Decision rules (sections 3–6) | engineering draft, fully tested | all five stages available in the closed owner beta |
 
@@ -335,9 +336,24 @@ Simulations test the algorithm on synthetic data. **They are not predictions abo
 
 ## 12. Optional full-body training (#29)
 
-**Draft content awaiting review by a qualified exercise professional**, like Stages 2–5. There is no server switch for it:
-a member gets it only by turning on the `strength` module **and** choosing "Pull-ups and full body" in Profile →
-Full-body training, through the usual Now / After preview. Without that choice every plan is built exactly as before.
+**Draft content awaiting review by a qualified exercise professional.** It needs all three of:
+
+1. the server release switch `P12_FULL_BODY=1` (environment, **off by default**, `stages.full_body_released()`);
+2. the member's `strength` module turned on;
+3. "Pull-ups and full body" chosen in Profile → Full-body training, through the usual Now / After preview.
+
+Without all three, every plan is built exactly as before.
+
+**While the switch is off**, members can still save their choice and weights, and the page says it isn't available yet.
+No full-body exercise can be planned, imported, rolled back to, swapped to, progressed or started. If the switch is turned
+off after plans were made, `planner.withdraw_full_body` runs before every app page, API or MCP call, training write and workout reminder:
+future sessions go back to pull-ups, missed full-body days close as skipped, and full-body sets still open in a started
+workout close as skipped. Logged sets, finished sessions, the saved choice and the weights stay. Turning the switch on
+later changes no plan by itself: the member reviews and applies it again.
+
+**Testing only.** Set `P12_FULL_BODY=1` on a local or closed test server, run `load_catalog`, and restart. The tests turn it
+on themselves. **Production stays at `0`** until a qualified exercise professional has reviewed the exercises and numbers,
+the sign-off is recorded in `docs/reviews/full-body.md` (who, date, changes, rules version), and the owner has approved it.
 
 **Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in
 `stages.FULL_BODY`. An exercise the stage already prescribes keeps the stage's numbers. Stage gates, exits, days, session
@@ -371,7 +387,7 @@ During a workout the member can switch to a lighter listed weight, never above t
 it was done with, and mixed or different weights are not evidence. Imports and rollbacks cannot raise a weight.
 
 Turning the module off also marks missed full-body days as skipped, so none is offered late. A workout already started
-can still be finished and recorded. `planner.apply_settings` re-checks the module, the plan version and the listed
+can still be finished and recorded (unlike the server switch above, which closes its open sets). `planner.apply_settings` re-checks the module, the plan version and the listed
 weights under the member's lock.
 
 Changing focus keeps progress on shared exercises. Exercises that return within 28 days keep theirs too; later they start over.

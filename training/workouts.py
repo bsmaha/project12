@@ -93,6 +93,7 @@ def _check_trainable(session):
 def close_stale(user):
     """Unfinished sessions started on an earlier local day are closed as partial: unfinished sets never carry over.
     Runs before every training write (and on Today) in its own transaction, locking each row it closes."""
+    planner.withdraw_full_body(user)
     profile = Profile.objects.get(user=user)
     today = profile.today()
     with transaction.atomic():
@@ -119,7 +120,10 @@ def _lock_session(user, session_pk):
 
 def start(user, session_pk):
     close_stale(user)
-    return _start(user, session_pk)
+    try:
+        return _start(user, session_pk)
+    except ScheduledSession.DoesNotExist:
+        raise Refused("Your plan changed. Today shows what to train now.") from None
 
 
 @transaction.atomic
@@ -260,7 +264,7 @@ def undo_last(user, attempt_pk):
     a = _locked_attempt(user, attempt_pk)
     _check_open(a.session)
     last = a.sets.exclude(status="pending").order_by("-logged_at", "-number").first()
-    if last is None:
+    if last is None or a.stop_reason == "withdrawn":  # those sets were closed by the server and must not reopen
         return a
     if last.is_extra:
         last.delete()
@@ -312,6 +316,8 @@ def _choose_weight(user, attempt_pk, label):
     """The weight for the sets still to do. Sets already logged keep the weight they were done with."""
     a = _locked_attempt(user, attempt_pk)
     _check_trainable(a.session)
+    if a.stop_reason == "withdrawn":
+        raise Refused("That exercise isn't available yet.")
     if a.exercise.slug not in catalog.LOADED or label not in weight_options(a, Profile.objects.get(user=user)):
         raise Refused("Choose one of the weights shown.")
     a.load_chosen = label
@@ -326,7 +332,10 @@ def carry_weight(attempt, alternative, profile):
 
 def swap(user, attempt_pk, alternative, reason=""):
     close_stale(user)
-    return _swap(user, attempt_pk, alternative, reason)
+    try:
+        return _swap(user, attempt_pk, alternative, reason)
+    except SessionExercise.DoesNotExist:
+        raise Refused("Your plan changed. Today shows what to train now.") from None
 
 
 @transaction.atomic
@@ -340,11 +349,14 @@ def _swap(user, attempt_pk, alternative, reason=""):
     why = safety.swap_error(a, alternative)
     if why:
         raise Refused(why)
+    profile = Profile.objects.get(user=user)
+    if not alternative.usable_with(profile.has) or (profile.gentle_start and alternative.overhead):
+        raise Refused("That alternative needs equipment you haven't listed, or your safety answers rule it out.")
     original = a.substituted_from or a.exercise
     pending = list(a.sets.filter(status="pending").order_by("number"))
     if not pending:
         raise Refused("Every set of this exercise is already logged.")
-    load, chosen = carry_weight(a, alternative, Profile.objects.get(user=user))
+    load, chosen = carry_weight(a, alternative, profile)
     if len(pending) == a.sets.count():
         a.load, a.load_chosen = load, chosen
         a.substituted_from = original

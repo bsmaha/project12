@@ -16,11 +16,17 @@ from conftest import due, make_user
 from .test_engine import Member, simulated_user
 from training import adjust, catalog as cat, engine, exchange, loads, planner, safety, workouts
 from training import stages as S
-from training.models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
+from training.models import Exercise, ExerciseAlternative, PlanVersion, ScheduledSession, SessionExercise, SetResult
 from wellness import services
 
 ALL = "1,2,3,4,5"
 GEAR = {"unit": "kg", "pairs": [5, 8], "singles": [10], "kettlebells": [12], "bench": False}
+
+
+@pytest.fixture(autouse=True)
+def released(settings):
+    """These tests are about the feature itself, so the server switch is on. It is off by default: see the last section."""
+    settings.P12_FULL_BODY = True
 
 
 def inp(full=True, gear=None, **kw):
@@ -568,3 +574,209 @@ def test_applying_a_preview_while_the_module_is_turned_off_never_leaves_full_bod
     fresh = type(u).objects.get(pk=u.pk)
     assert services.enabled(fresh) == [] and not fresh.profile.full_body
     assert not set(slugs(planner.latest_version(fresh).template)) & cat.FULL_BODY
+
+
+# ---- the server switch (P12_FULL_BODY) --------------------------------------------------------------------------------------
+
+def full_body_left(u):
+    """Full-body exercises someone could still train: unstarted sessions, plus open sets of a started one."""
+    a = SessionExercise.objects.filter(session__user=u, exercise__slug__in=cat.FULL_BODY)
+    return a.filter(session__status="planned", session__started_at__isnull=True).count() + a.filter(
+        session__finished_at__isnull=True, session__started_at__isnull=False, sets__status="pending").count()
+
+
+def test_the_switch_is_off_unless_the_server_sets_it():
+    import os
+    import subprocess
+    import sys
+    env = {k: v for k, v in os.environ.items() if k != "P12_FULL_BODY"}
+    for value, expected in ((None, "False"), ("0", "False"), ("1", "True")):
+        out = subprocess.run([sys.executable, "-c", "from config import settings; print(settings.P12_FULL_BODY)"], check=True, text=True,
+                             capture_output=True, env={**env, "P12_TESTING": "1", **({"P12_FULL_BODY": value} if value else {})})
+        assert out.stdout.strip() == expected
+    example = pathlib.Path(cat.__file__).parents[1] / "deploy" / "project12.env.example"
+    assert "\nP12_FULL_BODY=0\n" in example.read_text()
+
+
+def test_the_engine_ignores_full_body_inputs_while_unreleased(settings):
+    settings.P12_FULL_BODY = False
+    settings.P12_ACTIVE_STAGES = ALL
+    for b, days in itertools.product((None, 0, 1, 4, 8), (["mon", "thu"], ["mon", "wed", "fri"])):
+        i = inp(gear={**GEAR, "bench": True}, baseline=b, days=days)
+        assert not set(slugs(engine.build(i))) & cat.FULL_BODY
+        assert not any(engine.usable(s, i) for s in cat.FULL_BODY)
+
+
+@pytest.mark.django_db
+def test_unreleased_choices_are_saved_and_the_plan_stays(planned_user, client_for, settings):
+    settings.P12_FULL_BODY = False
+    u, c, url = planned_user, client_for(planned_user), reverse("settings_full_body")
+    before = planner.latest_version(u)
+    c.post(reverse("settings_features"), {"modules": ["strength"]})
+    assert "Not available yet" in c.get(url).content.decode()
+    form = {"focus": "full_body", "unit": "kg", "pairs": "5 8"}
+    c.post(url, form)
+    page = c.post(reverse("settings_review_decide"), {"decision": "apply"}, follow=True).content.decode()
+    assert "Your plan stays as it is" in page and "Chosen, not available yet" in page
+    u.profile.refresh_from_db()
+    assert u.profile.training_focus == "full_body" and u.profile.strength_gear["pairs"] == [5, 8] and not u.profile.full_body
+    assert planner.latest_version(u).pk == before.pk and full_body_left(u) == 0
+    planner.apply_settings(u, {"session_minutes": 20}, before.number, "x")  # another setting changes: still pull-ups
+    assert not set(slugs(planner.latest_version(u).template)) & cat.FULL_BODY
+    settings.P12_FULL_BODY = True
+    n = planner.latest_version(u).number
+    c.get(reverse("today"))
+    assert planner.latest_version(u).number == n and full_body_left(u) == 0  # the release alone changes no plan
+    assert "Review your plan" in c.post(url, form, follow=True).content.decode()  # the same choice again, now previewed
+    c.post(reverse("settings_review_decide"), {"decision": "apply"})
+    assert "goblet-squat" in slugs(planner.latest_version(u).template)
+
+
+@pytest.mark.parametrize("via", ["today", "plan", "api", "connector", "horizon", "reminder"])
+@pytest.mark.django_db
+def test_an_earlier_plan_goes_back_to_pull_ups_whichever_way_it_is_read(lifter, clock, client_for, settings, via):
+    u = lifter
+    done = train(u, clock)
+    kept = list(SetResult.objects.filter(attempt__session=done).order_by("pk").values())
+    missed = ScheduledSession.objects.filter(user=u, status="planned", date__gte=clock.day, kind="strength").order_by("date").first()
+    clock.day = missed.date + dt.timedelta(days=1)
+    assert full_body_left(u)
+    settings.P12_FULL_BODY = False
+    u = type(u).objects.get(pk=u.pk)
+    if via == "connector":
+        from connector import tools
+        settings.PROJECT12_COACH_ENABLED = settings.P12_MCP_ENABLED = True
+        tools.call(tools.Caller(u, frozenset({"training:read"})), "get_today_plan", {})
+    elif via == "horizon":
+        planner.ensure_horizon(u)
+    elif via == "reminder":
+        type(u.profile).objects.filter(user=u).update(reminder_enabled=True, reminder_time=dt.time(7))
+        call_command("send_reminders")
+    else:
+        assert client_for(u).get({"today": reverse("today"), "plan": reverse("plan"), "api": reverse("api:today")}[via]).status_code == 200
+    assert full_body_left(u) == 0
+    missed.refresh_from_db()
+    assert (missed.status, missed.status_reason) == ("skipped", "plan changed")
+    v = planner.latest_version(u)
+    assert not planner.is_full_body(v) and ScheduledSession.objects.filter(user=u, status="planned", date__gte=clock.day).exists()
+    assert list(SetResult.objects.filter(attempt__session=done).order_by("pk").values()) == kept
+    done.refresh_from_db()
+    assert done.status == "completed"
+    fresh = type(u).objects.get(pk=u.pk)
+    assert fresh.profile.training_focus == "full_body" and fresh.profile.strength_gear == GEAR
+    planner.withdraw_full_body(fresh)
+    assert planner.latest_version(u).number == v.number  # once only
+
+
+@pytest.mark.django_db
+def test_direct_requests_cannot_start_or_continue_a_withdrawn_exercise(lifter, clock, client_for, settings):
+    u, c = lifter, client_for(lifter)
+    a = SessionExercise.objects.get(session__user=u, session__date=clock.day, exercise__slug="goblet-squat")
+    settings.P12_FULL_BODY = False
+    fresh = type(u).objects.get(pk=u.pk)
+    with pytest.raises(workouts.Refused):
+        workouts.start(fresh, a.session_id)
+    settings.P12_FULL_BODY = True
+    choose(u)
+    a = SessionExercise.objects.get(session__user=u, session__date=clock.day, exercise__slug="goblet-squat")
+    settings.P12_FULL_BODY = False
+    assert c.post(reverse("workouts:start", args=[a.session_id])).status_code == 404
+    assert c.post(reverse("workouts:weight", args=[a.pk]), {"weight": "8 kg dumbbell"}).status_code == 404
+    assert full_body_left(u) == 0 and not ScheduledSession.objects.filter(user=u, started_at__isnull=False).exists()
+
+
+@pytest.mark.django_db
+def test_a_workout_in_progress_keeps_logged_sets_and_closes_the_rest(lifter, clock, client_for, settings):
+    u, c = lifter, client_for(lifter)
+    a = SessionExercise.objects.get(session__user=u, session__date=clock.day, exercise__slug="goblet-squat")
+    workouts.start(u, a.session_id)
+    workouts.choose_weight(u, a.pk, "8 kg dumbbell")
+    one, two = a.sets.all()
+    workouts.log_set(u, one.pk, actual=8)
+    settings.P12_FULL_BODY = False
+    with pytest.raises(workouts.Conflict):
+        workouts.log_set(u, two.pk, actual=8)
+    with pytest.raises(workouts.Refused):
+        workouts.choose_weight(u, a.pk, "5 kg dumbbell")
+    assert list(a.sets.values_list("status", "actual", "load")) == [("completed", 8, "8 kg dumbbell"), ("skipped", None, "")]
+    workouts.undo_last(u, a.pk)
+    assert full_body_left(u) == 0 and a.sets.filter(status="completed").count() == 1
+    for url in (reverse("workouts:attempt", args=[a.pk]), reverse("workouts:recap", args=[a.session_id])):
+        assert c.get(url, follow=True).status_code == 200
+    other = SessionExercise.objects.filter(session=a.session).exclude(exercise__slug__in=cat.FULL_BODY).first()
+    workouts.log_set(u, other.sets.first().pk, actual=5)  # the pull-up part goes on
+    workouts.finish(u, a.session_id, "easy")
+    a.session.refresh_from_db()
+    assert a.session.status == "partial" and offer(u) is None
+
+
+@pytest.mark.django_db
+def test_progress_import_rollback_and_swaps_are_refused(lifter, clock, client_for, settings):
+    u, c = lifter, client_for(lifter)
+    train(u, clock)
+    s, data, full = offer(u), revision(u), planner.latest_version(u)
+    audit = exchange.create_audit(u, data, "x.json")[0]
+    settings.P12_FULL_BODY = False
+    assert offer(u) is None  # even before the plan itself was taken back
+    n = PlanVersion.objects.filter(user=u).count()
+    with pytest.raises(adjust.Stale):
+        adjust.decide(u, s["key"], accept=True)
+    planner.withdraw_full_body(u)
+    assert PlanVersion.objects.filter(user=u).count() == n + 1  # only the return to pull-ups
+    assert not exchange.apply_audit(u, audit.token)[0]
+    data["base_plan_version"] = planner.latest_version(u).number
+    errors = exchange.validate(u, data)[0]
+    assert errors and any("isn't available yet" in e for e in errors)
+    assert c.post(reverse("data:rollback", args=[full.number])).status_code == 400
+    squat = SessionExercise.objects.filter(session__user=u, session__status="planned", exercise__slug="squat").first()
+    due(squat.session)
+    workouts.start(u, squat.session_id)
+    for link in squat.exercise.approved_alternatives():
+        if link.alternative.slug in cat.FULL_BODY:
+            assert "isn't available" in safety.swap_error(squat, link.alternative)
+            with pytest.raises(workouts.Refused):
+                workouts.swap(u, squat.pk, link.alternative)
+            assert c.post(reverse("workouts:swap", args=[squat.pk]), {"alternative": link.alternative.pk}).status_code == 400
+    assert not set(slugs(planner.latest_version(u).template)) & cat.FULL_BODY and full_body_left(u) == 0
+
+
+# ---- a bench press needs a bench ---------------------------------------------------------------------------------------------
+
+@pytest.mark.django_db
+def test_a_pair_without_a_bench_never_becomes_a_bench_press(lifter, clock, client_for):
+    """Every way an exercise reaches a member: build, schedule, resolve, import, rollback, swap (service, page) and AI draft."""
+    from coach import proposals
+    u, c, bench = lifter, client_for(lifter), Exercise.objects.get(slug="dumbbell-bench-press")
+    assert not bench.usable_with(u.profile.has) and not engine.usable(bench.slug, engine.inputs(u.profile))
+    assert bench.slug not in slugs(planner.latest_version(u).template)
+    library = {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
+    assert planner.resolve_exercise(bench.slug, u.profile, library) not in (None, bench)  # its floor version instead
+    choose(u, {**GEAR, "bench": True})
+    with_bench = planner.latest_version(u)
+    assert bench.slug in slugs(with_bench.template) and planner.resolve_exercise(bench.slug, u.profile, library) == bench
+    choose(u)  # the bench is gone again
+    scheduled = SessionExercise.objects.filter(session__user=u, exercise=bench)
+    assert not scheduled.exists()
+    planner.regenerate(u, planner.new_version(u, with_bench.template, "adjust", clock.day), clock.day)  # a plan that still names it
+    assert not scheduled.exists()
+    choose(u)
+    data = {**revision(u), "template": with_bench.template}
+    applied = exchange.create_audit(u, data, "x.json")
+    if applied[0]:
+        exchange.apply_audit(u, applied[0].token)
+    c.post(reverse("data:rollback", args=[with_bench.number]))
+    assert not scheduled.exists()
+    choose(u)
+    press = SessionExercise.objects.filter(session__user=u, exercise__slug="dumbbell-floor-press", session__status="planned").first()
+    # no exercise lists the bench press as an alternative today; link one, so only the equipment rule stands in the way
+    ExerciseAlternative.objects.create(exercise=press.exercise, alternative=bench)
+    with pytest.raises(proposals.Invalid):
+        proposals.validate(u, {"plan_version": planner.latest_version(u).number, "rationale": "x", "operations": [
+            {"op": "swap", "session_id": press.session_id, "exercise": "dumbbell-floor-press", "alternative": bench.slug}]})
+    due(press.session)
+    workouts.start(u, press.session_id)
+    with pytest.raises(workouts.Refused, match="equipment"):
+        workouts.swap(u, press.pk, bench)
+    assert bench.name not in c.get(reverse("workouts:swap", args=[press.pk])).content.decode()
+    assert c.post(reverse("workouts:swap", args=[press.pk]), {"alternative": bench.pk}).status_code == 400
+    assert not scheduled.exists()

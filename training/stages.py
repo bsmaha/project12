@@ -238,6 +238,12 @@ def ladder_step(slug, direction):
     return None
 
 
+def full_body_released():
+    """Whether this server may prescribe the full-body exercises at all (P12_FULL_BODY, off by default). A member's own
+    choice never stands in for it."""
+    return bool(getattr(settings, "P12_FULL_BODY", False))
+
+
 def active_stages():
     """Stages members may be moved into. Stage 1 is always active; later ones need P12_ACTIVE_STAGES after review."""
     raw = getattr(settings, "P12_ACTIVE_STAGES", "1")

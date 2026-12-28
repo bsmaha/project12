@@ -17,6 +17,7 @@ from django.utils import timezone
 from accounts import emails
 from accounts.models import EmailDelivery, Profile
 from training.models import ScheduledSession
+from training.planner import withdraw_full_body
 from wellness.models import ModuleSetting
 from wellness.services import planned_for_reminder
 
@@ -63,6 +64,8 @@ class Command(BaseCommand):
                 continue
             day = now.date()
             workouts = p.reminder_enabled and p.paused_at is None
+            if workouts and not dry_run:
+                withdraw_full_body(p.user)  # never announce a session this server doesn't prescribe
             s = (ScheduledSession.objects.filter(user=p.user, date=day, status="planned", started_at__isnull=True).first()
                  if workouts else None)
             entries = planned_for_reminder(p.user, day)

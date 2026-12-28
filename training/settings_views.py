@@ -56,7 +56,8 @@ def profile(request):
         {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}]})
     if "strength" in wellness.enabled(user):
         groups[1]["rows"].append({"label": "Full-body training", "url": reverse("settings_full_body"),
-                                  "value": ("On" if p.full_body else "Off: pull-up plan only") + _gear_note(p.strength_gear)})
+                                  "value": ("On" if p.full_body else "Chosen, not available yet" if p.training_focus == "full_body"
+                                            else "Off: pull-up plan only") + _gear_note(p.strength_gear)})
     from coach.hooks import profile_group
     groups.insert(4, profile_group(user))  # between Optional features and Your data
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
@@ -73,14 +74,14 @@ PENDING = "p12_pending_settings"
 PLAN_FIELDS = {"goal_pullups", "target_date", "strength_days", "session_minutes", "equipment", "training_focus", "strength_gear"}
 
 
-def _propose(request, changes, reason):
+def _propose(request, changes, reason, force=False):
     """Hold the changed settings in the session and show what they would do to the plan. Nothing is saved yet."""
     p = request.user.profile
     current = {"goal_pullups": p.goal_pullups, "target_date": p.target_date.isoformat() if p.target_date else None,
                "strength_days": p.strength_days, "session_minutes": p.session_minutes, "equipment": sorted(p.equipment or []),
                "training_focus": p.training_focus, "strength_gear": p.strength_gear or {}}
     changes = {k: v for k, v in changes.items() if k in PLAN_FIELDS and current.get(k) != v}
-    if not changes:
+    if not changes and not force:
         return redirect("profile")
     request.session[PENDING] = {"changes": changes, "reason": reason, "base": planner.latest_version(request.user).number,
                                 "gear": p.strength_gear or {}}
@@ -119,9 +120,12 @@ def review_decide(request):
         return redirect("profile")
     user = request.user
     try:
-        planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
+        version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
     except planner.Refused as e:
         messages.info(request, str(e))
+        return redirect("profile")
+    if version is None:
+        messages.info(request, "Saved. Your plan stays as it is.")
         return redirect("profile")
     messages.info(request, "Saved. Your plan is updated from today; past sessions are unchanged.")
     return redirect("plan")
@@ -171,9 +175,12 @@ def full_body(request):
             except ValueError as e:
                 form[k]["errors"], ok = [str(e)], False
         if ok:
+            # chosen while it wasn't released: saving the same choice again is how it reaches the plan
+            waiting = focus == p.training_focus == "full_body" and p.full_body != planner.is_full_body(planner.latest_version(request.user))
             return _propose(request, {"training_focus": focus, "strength_gear": new if loads.count(new) else {}},
-                            "Full-body training changed")
-    return render(request, "project12/app/settings/full_body.html", {"form": form, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS})
+                            "Full-body training changed", force=waiting)
+    return render(request, "project12/app/settings/full_body.html", {
+        "form": form, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS, "released": stages.full_body_released()})
 
 
 @app_view()

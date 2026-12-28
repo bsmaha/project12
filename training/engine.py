@@ -58,7 +58,7 @@ def usable(slug, inp):
     e = EXERCISES.get(slug)
     if e is None:
         return False
-    if slug in catalog.FULL_BODY and not inp.get("full_body"):
+    if slug in catalog.FULL_BODY and not (inp.get("full_body") and S.full_body_released()):
         return False
     if e.get("overhead") and inp["overhead_restricted"]:
         return False
@@ -188,7 +188,7 @@ def build(inp, n=None, mode="build", carry=None):
                        "plan. Set a higher goal any time.")
     st = S.stage(n)
     freq = max(S.MIN_DAYS, min(S.MAX_DAYS, len(inp["days"]) or 3))
-    full_body = bool(inp.get("full_body"))
+    full_body = bool(inp.get("full_body")) and S.full_body_released()
     days_spec = S.day_specs(n, freq, full_body)
     carried, carried_load = {}, {}
     for kind in ("strength",):

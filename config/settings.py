@@ -164,6 +164,8 @@ PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
 # Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts until a
 # qualified exercise professional has reviewed them (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
+# Full-body training (#29) is an unreviewed draft: "1" only on a test server, until docs/TRAINING-ENGINE.md, section 12 is met
+P12_FULL_BODY = env_bool("P12_FULL_BODY", False)
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
 # Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which

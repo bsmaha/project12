@@ -36,6 +36,7 @@ def api_view(view):
             return error("terms_not_accepted", "Accept the Terms of Use in the app first.", 403)
         if not user.profile.onboarded_at:
             return error("not_onboarded", "Finish setup in the app first.", 403)
+        planner.withdraw_full_body(user)
         resp = view(request, *args, **kwargs)
         resp["Cache-Control"] = "no-store, private"
         return resp

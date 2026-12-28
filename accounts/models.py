@@ -106,7 +106,9 @@ class Profile(models.Model):
 
     @property
     def full_body(self):
-        return self.training_focus == "full_body"
+        """The plan may include full-body exercises: the member chose them and this server has them released."""
+        from training.stages import full_body_released
+        return self.training_focus == "full_body" and full_body_released()
 
     @property
     def has(self):
