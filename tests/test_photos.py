@@ -113,7 +113,7 @@ def test_a_check_in_without_photos_is_fine(member, client_for):
 def test_a_second_photo_for_a_view_never_replaces_the_first(member, client_for, google):
     p = photo(member, google)
     r = client_for(member).post(reverse("photos:add", args=[p.entry_id]), sent("FRONT", member, google))
-    assert r.status_code == 400 and r.json()["refused"] and r.json()["remove"] and "already has a Front photo" in r.json()["error"]
+    assert r.status_code == 400 and r.json()["refused"] and r.json()["leftover"] and "already has a Front photo" in r.json()["error"]
     assert ProgressPhoto.objects.get() == p
     for view, drive_id in (("Front", "file_other"), ("Side", p.drive_id)):
         with pytest.raises(IntegrityError), transaction.atomic():
@@ -542,7 +542,7 @@ def test_only_a_jpeg_in_the_members_own_photo_folder_is_recorded(member, client_
     c = client_for(member)
     for what, drive_id in wrong.items():
         r = c.post(reverse("photos:add", args=[e.pk]), sent("Front", member, drive_id=drive_id))
-        assert r.status_code == 400 and "isn't in your photo folder" in r.json()["error"], what
+        assert r.status_code == 400 and "isn't in your photo folder" in r.json()["error"] and not r.json()["leftover"], what
     e.refresh_from_db()
     assert not ProgressPhoto.objects.exists() and e.status == "planned"
     assert all(method == "GET" for method, url in google.calls if "/drive/v3/files/" in url)  # looked at, never touched
@@ -558,11 +558,11 @@ def test_a_file_is_recorded_once_and_saying_it_again_is_fine(member, client_for,
     p = ProgressPhoto.objects.get()
     for entry, view in ((e, "Side"), (check_in(member, ago=7), "Front")):
         r = c.post(reverse("photos:add", args=[entry.pk]), {**data, "view": view})
-        assert r.status_code == 400 and r.json()["refused"] and not r.json()["remove"]  # the browser must not take it away
+        assert r.status_code == 400 and r.json()["refused"] and not r.json()["leftover"]  # it isn't one to clean up
     assert ProgressPhoto.objects.get() == p and p.drive_id in google.files
 
 
-def test_only_a_certain_no_lets_the_browser_take_the_file_away(member, client_for, google):
+def test_only_a_certain_no_says_that_the_file_is_left_over(member, client_for, google):
     e = check_in(member)
     c = client_for(member)
     data = sent("Front", member, google)
@@ -573,7 +573,7 @@ def test_only_a_certain_no_lets_the_browser_take_the_file_away(member, client_fo
     url = reverse("photos:add", args=[e.pk])
     e.delete()
     r = c.post(url, data)
-    assert r.status_code == 404 and r.json()["refused"] and r.json()["remove"]
+    assert r.status_code == 404 and r.json()["refused"] and r.json()["leftover"]
 
 
 def test_one_google_account_belongs_to_one_member(member, client_for, google):

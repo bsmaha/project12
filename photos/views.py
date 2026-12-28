@@ -95,11 +95,12 @@ def checkin(request, pk):
 @require_POST
 @photo_view
 def add(request, pk):
-    """Called by photos.js once the photo is in the member's Drive. Only `refused` says for certain that it wasn't
-    recorded, and only `remove` that the file belongs to no photo here, so that the browser may take it away again."""
-    def refuse(message, status=400):
-        drive_id = request.POST.get("drive_id", "")
-        return JsonResponse({"error": message, "refused": True, "remove": not services.recorded(drive_id)}, status=status)
+    """Called by photos.js once the photo is in the member's Drive. Only `refused` says for certain that this
+    request didn't record it. `leftover`: its file may still be in their Drive without a photo here. The member decides
+    about that file; nothing deletes it, because another tab may be recording it at this moment."""
+    def refuse(message, status=400, there=True):
+        leftover = there and not services.recorded(request.POST.get("drive_id", ""))
+        return JsonResponse({"error": message, "refused": True, "leftover": leftover}, status=status)
 
     form = PhotoForm(request.POST)
     try:
@@ -108,7 +109,7 @@ def add(request, pk):
             return refuse("That photo can't be added. Try again.")
         photo = services.add_photo(request.user, pk, **form.cleaned_data)
     except services.Refused as e:
-        return refuse(str(e))
+        return refuse(str(e), there=not isinstance(e, services.NotThere))
     except (ObjectDoesNotExist, Http404):
         return refuse("This check-in was deleted, so the photo wasn't added.", 404)
     except drive.Unavailable:

@@ -189,7 +189,11 @@ def form_for(page, view):
     return page.locator("form[data-p12-photo]", has=page.locator(f"input[name=view][value='{view}']"))
 
 
-def test_a_refused_photo_is_taken_away_again_and_a_failed_clean_up_is_told(drive_page, google):
+def deletes(google):
+    return [c for c in google.calls if c[0] == "DELETE"]
+
+
+def test_a_refused_photo_is_left_for_the_member_to_clean_up(drive_page, google):
     u = member(google)
     page = drive_page(u)
     open_today(page)
@@ -197,14 +201,69 @@ def test_a_refused_photo_is_taken_away_again_and_a_failed_clean_up_is_told(drive
     put(u, google, entry, "Front")  # added on another device meanwhile
     choose(page, figure("Front", (600, 800)))
     page.wait_for_selector("text=already has a Front photo")
-    assert len(google.photos) == 1 and "didn't confirm" not in page.inner_text("main")
-    google.fails = {("DELETE", "/drive"): 500}
-    choose(page, figure("Front", (600, 800)))
-    page.wait_for_selector("text=Google didn't confirm that its file is gone")
-    assert len(google.photos) == 2 and ProgressPhoto.objects.count() == 1
-    google.fails = {}
+    assert f'"{entry.date} Front.jpg", may still be in the photo folder' in page.inner_text("main")
+    assert len(google.photos) == 2 and ProgressPhoto.objects.count() == 1 and not deletes(google)
     page.reload()
     assert not page.locator("text=Try again").count() and not page.errors  # settled: nothing left to try
+
+
+def test_a_refusal_in_one_tab_never_deletes_what_another_tab_records(drive_page, google, monkeypatch):
+    """Two tabs with the same unfinished photo (a duplicated tab copies it). One is refused; before it hears so, the
+    other one records the photo."""
+    u = member(google)
+    first = drive_page(u)
+    open_today(first)
+    first.route("**/add/", lambda r: r.abort())
+    choose(first, figure("Front", (600, 800)))
+    first.wait_for_selector("text=don't know yet whether the photo was added")
+    kept = first.evaluate("JSON.stringify(sessionStorage)")
+    second = first.context.new_page()
+    second.route("https://www.googleapis.com/**", google.route)
+    second.goto(first.url)
+    second.evaluate("s => Object.entries(JSON.parse(s)).forEach(([k, v]) => sessionStorage.setItem(k, v))", kept)
+    second.reload()
+
+    def slow(route):
+        monkeypatch.setattr(services, "MAX_VIEWS", 0)
+        answer = route.fetch()
+        monkeypatch.undo()
+        monkeypatch.setattr(drive.requests, "request", google.request)
+        [drive_id] = google.photos
+        services.add_photo(u, DayEntry.objects.get().pk, "Front", drive_id, services.connection(u).key, 600, 800)  # the first tab
+        assert answer.status == 400
+        route.fulfill(response=answer)
+    second.route("**/add/", slow)
+    form_for(second, "Front").locator("button:has-text('Try again')").click()
+    second.wait_for_selector("text=A check-in can have 0 photos")
+    second.unroute("**/add/")
+    p = ProgressPhoto.objects.get()
+    assert list(google.photos) == [p.drive_id] and not deletes(google)
+    for page in (first, second):
+        page.unroute("**/add/")
+        page.reload()
+        assert loaded(page, ".p12-photos img") == 1 and not page.locator("text=Try again").count()
+
+
+@pytest.mark.parametrize("account", ["perm-1", "perm-2"])
+def test_an_old_tab_never_deletes_anything_after_connecting_again(drive_page, google, account):
+    """The photo was sent with an earlier connection; another tab has connected Drive again since."""
+    u = member(google)
+    page = drive_page(u)
+    open_today(page)
+    page.route("**/add/", lambda r: r.abort())
+    choose(page, figure("Front", (600, 800)))
+    page.wait_for_selector("text=don't know yet whether the photo was added")
+    page.unroute("**/add/")
+    google.account = account
+    connect(u, google)
+    files = set(google.files)
+    form_for(page, "Front").locator("button:has-text('Try again')").click()
+    page.wait_for_selector("text=connected again meanwhile")
+    assert "may still be in the photo folder" in page.inner_text("main")
+    assert set(google.files) == files and not deletes(google) and not ProgressPhoto.objects.exists()
+    page.reload()
+    choose(page, figure("Front", (600, 800)))  # and the page works with the new connection
+    page.wait_for_selector("text=Front photo added.")
 
 
 def test_a_lost_answer_after_recording_keeps_the_photo_and_makes_no_second_one(drive_page, google):

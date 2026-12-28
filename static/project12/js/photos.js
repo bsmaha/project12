@@ -11,14 +11,13 @@
   var root = document.querySelector('[data-p12-drive]');
   if (!root) return;
   var access = null; // promise of a token, shared by everything on this page
-  var connection = null; // which Drive connection that token is for (DriveConnection.key)
 
   // An error whose message is for the member. `refused`: our server says for certain that the photo wasn't recorded.
-  // `remove`: and that its file belongs to no other photo.
+  // `leftover`: and that its file may still be in their Drive.
   function Told(message, answer) {
     this.message = message;
     this.refused = !!answer && answer.refused === true;
-    this.remove = this.refused && answer.remove === true;
+    this.leftover = this.refused && answer.leftover === true;
   }
   function told(message, answer) { return Promise.reject(new Told(message, answer)); }
   function words(e) { return e instanceof Told ? e.message : 'Google Drive can\'t be reached. Check your connection and try again.'; }
@@ -40,7 +39,7 @@
 
   function token(fields) {
     var p = post(root.dataset.p12Drive, fields || {});
-    access = p.then(function (d) { connection = d.key; return d.token; });
+    access = p.then(function (d) { return d.token; });
     access.catch(function () { access = null; });
     return p;
   }
@@ -138,13 +137,6 @@
     return google(UPLOAD, { method: 'POST', body: body, headers: { 'Content-Type': type } });
   }
 
-  // Takes a file away again. True only when Google confirmed it, for the Drive the file was sent to.
-  function remove(photo) {
-    return google(FILES + encodeURIComponent(photo.id), { method: 'DELETE' }).then(function (r) {
-      return (r.ok || r.status === 404) && connection === photo.key;
-    }).catch(function () { return false; });
-  }
-
   var busy = false; // one photo at a time: a saved one loads the page again
 
   var forms = Array.from(document.querySelectorAll('form[data-p12-photo]')).map(function (form) {
@@ -175,6 +167,8 @@
       if (kept) button.textContent = 'Try again'; else button.replaceChildren.apply(button, label);
     }
 
+    function nameOf(photo) { return form.dataset.day + ' ' + photo.view.trim() + '.jpg'; }
+
     function keep(photo) { kept = photo; remember(form.action, photo.id, photo); }
     function drop() { remember(form.action, kept.id, null); kept = send = null; }
 
@@ -191,7 +185,7 @@
         folder = d.folder;
         return newId().then(function (id) {
           keep({ id: id, view: view.value, width: photo.width, height: photo.height, key: d.key });
-          send = function () { return upload(id, form.dataset.day + ' ' + kept.view.trim() + '.jpg', folder, photo.blob); };
+          send = function () { return upload(id, nameOf(kept), folder, photo.blob); };
         });
       });
     }
@@ -211,13 +205,11 @@
     function record() {
       return post(form.action, { view: kept.view, drive_id: kept.id, key: kept.key, width: kept.width, height: kept.height }).catch(function (e) {
         if (!e.refused) return told(e.message + ' We don\'t know yet whether the photo was added. Its file may be in your Google Drive.');
-        var photo = kept;
+        // Never deleted from here: another tab may just be recording this very file, or the Drive may be another one by now.
+        var name = nameOf(kept);
         drop();
-        if (!e.remove) throw e;
-        return remove(photo).then(function (gone) {
-          if (gone) throw e;
-          return told(e.message + ' Google didn\'t confirm that its file is gone. Look in the photo folder in your Google Drive, and delete it there.');
-        });
+        if (!e.leftover) throw e;
+        return told(e.message + ' Its file, "' + name + '", may still be in the photo folder in your Google Drive. If the photo isn\'t shown here after you load the page again, you can delete the file there.');
       });
     }
 

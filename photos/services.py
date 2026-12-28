@@ -25,6 +25,10 @@ class Refused(Exception):
     """The message is for the member."""
 
 
+class NotThere(Refused):
+    """The file isn't in the member's photo folder."""
+
+
 class PartlyDeleted(Exception):
     """Google stopped answering after `done` photos of a check-in were deleted. The rest are still listed."""
 
@@ -258,7 +262,7 @@ def add_photo(user, entry_pk, view, drive_id, key, width, height):
     except drive.NotConnected:
         raise Refused(CHANGED) from None
     if not found:
-        raise Refused("The photo isn't in your photo folder in Google Drive, so it wasn't added. Choose it again.")
+        raise NotThere("The photo isn't in your photo folder in Google Drive, so it wasn't added. Choose it again.")
     with transaction.atomic():
         entry, view, known = _addable(user, entry_pk, view, drive_id)
         if known:
