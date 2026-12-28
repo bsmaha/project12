@@ -106,7 +106,7 @@ def check_template(template, profile, stage, current=None):
                     continue
                 if not stage_allowed(e["stage"], stage):
                     errors.append(f"{e['name']} is a stage {e['stage']} movement. Your plan is at stage {stage}, and later "
-                                  "stages are only prescribed after they have been reviewed and unlocked.")
+                                  "stages are only prescribed once they are available and unlocked.")
                     continue
                 if e["slug"] in catalog.FULL_BODY and not inp.get("full_body"):
                     errors.append(f"{e['name']} is part of full-body training, which " +
