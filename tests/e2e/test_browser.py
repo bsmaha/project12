@@ -229,3 +229,23 @@ def test_mobile_onboarding_not_sure_two_days_shows_why(new_page):
     p = User.objects.get(pk=u.pk).profile
     assert p.pullups_known is False and p.experience == "regular" and p.strength_day_list == ["tue", "fri"]
     assert not page.errors
+
+
+def test_workout_video_sends_youtube_a_referrer_and_keeps_the_written_steps(new_page):
+    from training import videos
+    u, _ = trainee()
+    videos.publish_picks()
+    page = new_page(u)
+    seen = []
+    page.route("https://www.youtube-nocookie.com/**", lambda r: (seen.append(r.request.all_headers().get("referer")),
+                                                                 r.fulfill(body="<p>player</p>", content_type="text/html")))
+    page.goto("/app/")
+    page.click("button:has-text('Start workout')")
+    assert not seen  # nothing loads before the tap
+    page.click("[data-p12-video-play]")
+    page.wait_for_selector("iframe.p12-video__frame")
+    page.frame_locator("iframe.p12-video__frame").get_by_text("player").wait_for()
+    assert seen and seen[0]  # without one YouTube shows "error 153" instead of the video
+    page.click("summary:has-text('How to do it')")
+    assert page.locator(".p12-video__fallback p").first.is_visible()
+    assert no_overflow(page) and not page.errors

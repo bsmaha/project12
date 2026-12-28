@@ -1,6 +1,7 @@
-{% comment %} exercise.videos: approved queue for this exercise+variant, ordered rank 1..n, starting at the user's current pick.
+{% comment %} exercise.videos: queue of videos to show for this exercise+variant, ordered rank 1..n, starting at the user's current pick.
    Each: {provider_id, start_seconds, channel}. Nothing loads until tapped; "Different video" moves to the next one
-   (same tap = user gesture, so it plays immediately) and POSTs the skip so the choice sticks for this user. {% endcomment %}
+   (same tap = user gesture, so it plays immediately) and POSTs the skip so the choice sticks for this user.
+   The written steps stay one tap away in a workout: a video may not have been watched by anyone (docs/VIDEO.md). {% endcomment %}
 {% with first=exercise.videos.0 %}
 {% if first %}
 <div class="p12-video" data-p12-video data-title="{{ exercise.name }} demonstration"
@@ -18,6 +19,7 @@
     <button type="button" class="p12-btn" data-p12-video-close>{% if current_set %}Back to set {{ current_set.number }}{% else %}Close video{% endif %}</button>
   </div>
 </div>
+{% if current_set %}<details class="p12-video__fallback"><summary><strong>How to do it</strong></summary>{{ exercise.instructions|linebreaks }}<p style="margin:0;color:var(--p12-muted)">If the video differs, follow these steps. Tell us with Report video.</p></details>{% endif %}
 {% else %}
 <details class="p12-video__fallback"><summary><strong>How to do it</strong> · video not available yet</summary>{{ exercise.instructions|linebreaks }}</details>
 {% endif %}

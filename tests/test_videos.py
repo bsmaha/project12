@@ -122,3 +122,48 @@ def test_user_report_only_for_approved_and_changes_nothing_for_others(planned_us
     v.refresh_from_db()
     assert v.review_state == "approved" and v.available
     assert Client().post(url, {"video": v.provider_id}).status_code == 302  # anonymous: sign-in redirect
+
+
+def picked():
+    import json
+    return [p for p in json.loads(videos.PICKS.read_text())["videos"] if p.get("publish")]
+
+
+def test_picks_cover_the_pull_up_program_and_nothing_else():
+    from training.management.commands.publish_videos import PULL_UP_PROGRAM
+    assert {p["exercise"] for p in picked()} == set(PULL_UP_PROGRAM)
+    assert all(videos.ID_RE.match(p["video_id"]) and p["channel"] and p["title"] for p in picked())
+    assert len({(p["exercise"], p["rank"]) for p in picked()}) == len(picked())
+
+
+@pytest.mark.django_db
+def test_publish_shows_picks_says_nobody_watched_them_and_respects_admins(catalog):
+    ring, plank, squat = (Exercise.objects.get(slug=s) for s in ("ring-row", "plank", "squat"))
+    first = {p["exercise"]: p for p in reversed(picked())}
+    no = ExerciseVideo.objects.create(exercise=ring, provider_id=first["ring-row"]["video_id"], review_state="rejected")
+    yes = ExerciseVideo.objects.create(exercise=plank, provider_id=first["plank"]["video_id"], review_state="approved",
+                                       reviewed_by="7", rank=9)
+    old = ExerciseVideo.objects.create(exercise=squat, provider_id="oldpickAAAA", review_state="approved",
+                                       reviewed_by=videos.PICKED_BY)
+    stats = videos.publish_picks()
+    assert stats == {"published": len(picked()) - 2, "hidden": 1, "kept": 2}
+    for v in (no, yes, old):
+        v.refresh_from_db()
+    assert (no.review_state, yes.reviewed_by, yes.rank, old.review_state) == ("rejected", "7", 9, "candidate")
+    shown = ExerciseVideo.objects.filter(review_state="approved").exclude(pk=yes.pk)
+    assert shown.count() == len(picked()) - 2
+    assert all(v.reviewed_by == videos.PICKED_BY and v.reviewed_at is None for v in shown)
+    assert video_queue(squat)[0]["provider_id"] == first["squat"]["video_id"]
+    assert videos.publish_picks() == {"published": 0, "hidden": 0, "kept": 2}  # safe to run again
+
+
+@pytest.mark.django_db
+def test_publish_command_hides_what_youtube_no_longer_serves(catalog, capsys):
+    from django.core.management import call_command
+    gone = next(p for p in picked() if p["exercise"] == "pull-up")["video_id"]
+    get = mock.Mock(side_effect=lambda url, params=None, timeout=None: Resp(404 if gone in params["url"] else 200))
+    with mock.patch.object(videos.requests, "get", get):
+        call_command("publish_videos")
+    out = capsys.readouterr().out
+    assert "1 unavailable" in out and "16 of 17; written steps only: Strict pull-up" in out
+    assert video_queue(Exercise.objects.get(slug="pull-up")) == []
