@@ -11,7 +11,7 @@ From zero to twelve: rebuild strength one day at a time. A free, source-availabl
 - [Workout behavior](docs/WORKOUTS.md)
 - [Data exchange](docs/DATA-EXCHANGE.md)
 - [Health Connect](docs/HEALTH-CONNECT.md)
-- [Optional features](docs/WELLNESS.md) · [Nutrition](docs/NUTRITION.md)
+- [Optional features](docs/WELLNESS.md) · [Nutrition](docs/NUTRITION.md) · [Acceptance checklist](docs/ACCEPTANCE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Reuse audit](docs/REUSE-AUDIT.md) · [Self-hosting](deploy/DEPLOY.md)
 

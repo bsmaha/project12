@@ -36,6 +36,26 @@ ANSWER_SCHEMA = {
     },
 }
 
+
+def answer_schema(drafts):
+    """The answer, with room for a draft of the optional features (module names) the member lets AI draft for."""
+    if not drafts:
+        return ANSWER_SCHEMA
+    from wellness import ai
+    return {**ANSWER_SCHEMA, "required": [*ANSWER_SCHEMA["required"], "feature_draft"],
+            "properties": {**ANSWER_SCHEMA["properties"], "feature_draft": {"anyOf": [{"type": "null"}, ai.json_schema(drafts)]}}}
+
+
+SYSTEM_FEATURES = (
+    " The member also shares 'optional_features'. Follow the 'rule' in each part exactly. You are not a dietitian, pharmacist or doctor: never "
+    "diagnose, never prescribe, and never use this data to change training."
+)
+SYSTEM_DRAFTS = (
+    " When the member asks for meals or other times for a supplement, you may fill 'feature_draft' for one module, with up to 7 operations and null "
+    "in the fields an operation doesn't use; otherwise set it to null. Use only recipe_id and supplement_id values from the document. Never fill both "
+    "'proposal' and 'feature_draft'."
+)
+
 SYSTEM = (
     "You are the optional training coach inside Project12, a pull-up training app. You receive one JSON document "
     "describing the member's plan and results, and one question. Answer in plain, friendly English, briefly. Follow "
@@ -116,25 +136,26 @@ def classify(status, text):
     return "provider"
 
 
-def body(model, context, question):
+def body(model, context, question, drafts=()):
+    system = SYSTEM + (SYSTEM_FEATURES if "optional_features" in context else "") + (SYSTEM_DRAFTS if drafts else "")
     return {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": json.dumps({"context": context, "question": question}, separators=(",", ":"))},
         ],
         "max_completion_tokens": MAX_OUTPUT_TOKENS,
         "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "coach_answer", "schema": ANSWER_SCHEMA, "strict": True}},
+                            "json_schema": {"name": "coach_answer", "schema": answer_schema(drafts), "strict": True}},
         "store": False,
     }
 
 
-def ask(secret, model, context, question):
+def ask(secret, model, context, question, drafts=()):
     """One attempt. Returns the parsed, typed answer (plain strings and session ids only). Raises CoachError."""
     model = model or settings.COACH_MODEL
     status, text = transport.post_json(OPENAI_URL, {"Authorization": f"Bearer {secret.reveal()}"},
-                                       body(model, context, question))
+                                       body(model, context, question, drafts))
     if status != 200:
         raise CoachError(classify(status, text))
     try:
@@ -165,6 +186,7 @@ def ask(secret, model, context, question):
             "cant_tell": strings("cant_tell"), "suggestions": strings("suggestions"),
             "safety": answer.get("safety_concern") is True,
             "proposal": answer.get("proposal") if isinstance(answer.get("proposal"), dict) else None,
+            "feature_draft": answer.get("feature_draft") if drafts and isinstance(answer.get("feature_draft"), dict) else None,
             "tokens": _tokens(doc)}
 
 

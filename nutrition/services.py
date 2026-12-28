@@ -93,17 +93,22 @@ def delete_recipe(user, recipe):
 
 # ---- writing entries ---------------------------------------------------------------------------------------------------
 
+def _entry(repeat, day):
+    return DayEntry(user=repeat.user, module="nutrition", date=day, origin=f"repeat:{repeat.pk}:{day.isoformat()}",
+                    **{f: getattr(repeat, f) for f in ENTRY_FIELDS})
+
+
+def _meal(repeat, entry):
+    return Meal(entry=entry, repeat=repeat, **{f: getattr(repeat, f) for f in MEAL_FIELDS})
+
+
 def _write(repeat, days):
-    entries = DayEntry.objects.bulk_create([
-        DayEntry(user=repeat.user, module="nutrition", date=day, origin=f"repeat:{repeat.pk}:{day.isoformat()}",
-                 **{f: getattr(repeat, f) for f in ENTRY_FIELDS}) for day in days])
-    Meal.objects.bulk_create([Meal(entry=e, repeat=repeat, **{f: getattr(repeat, f) for f in MEAL_FIELDS}) for e in entries])
+    entries = DayEntry.objects.bulk_create([_entry(repeat, day) for day in days])
+    Meal.objects.bulk_create([_meal(repeat, e) for e in entries])
 
 
-def _extend(repeat, today, to, skip=()):
-    """Write the repeat's days after written_to, up to and including `to`. Never a day that has already gone by."""
-    if to <= repeat.written_to:
-        return
+def _days(repeat, today, to, skip=()):
+    """The repeat's days after written_to, up to and including `to`. Never a day that has already gone by."""
     last = min(to, repeat.until) if repeat.until else to
     first = max(repeat.written_to + dt.timedelta(days=1), today)
     steps = max(0, -((repeat.start - first).days // repeat.every))  # first occurrence on or after `first`
@@ -112,7 +117,13 @@ def _extend(repeat, today, to, skip=()):
         if day not in skip:
             days.append(day)
         day += dt.timedelta(days=repeat.every)
-    _write(repeat, days)
+    return days
+
+
+def _extend(repeat, today, to, skip=()):
+    if to <= repeat.written_to:
+        return
+    _write(repeat, _days(repeat, today, to, skip))
     repeat.written_to = to
     repeat.save(update_fields=["written_to"])
 
@@ -136,6 +147,16 @@ def ensure(user, day):
                 _extend(repeat, today, max(day, today + dt.timedelta(days=AHEAD_DAYS)))
     except wellness.ModuleOff:
         pass  # turned off while the page was loading: write nothing
+
+
+def unwritten(user, day):
+    """What `ensure` would add up to `day`, as unsaved entries with their meal. Writes nothing."""
+    today, out = user.profile.today(), []
+    for repeat in MealRepeat.objects.filter(user=user, written_to__lt=day).select_related("user", "recipe"):
+        for d in _days(repeat, today, min(day, today + dt.timedelta(days=MAX_AHEAD_DAYS))):
+            out.append(_entry(repeat, d))
+            _meal(repeat, out[-1])  # sets entry.meal
+    return out
 
 
 def _start_repeat(user, entry, meal, every, to=None, skip=()):
@@ -488,21 +509,38 @@ def delete_all(user):
     return n
 
 
-def export(user):
-    def text(v):
-        return v if v is None or isinstance(v, int | dict | bool) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+def restore_repeat(user, fields, taken=()):
+    """Import: a repeat from a file, writing its days from today on. `taken` are days that already have this meal."""
+    lock(user)
+    today = user.profile.today()
+    repeat = MealRepeat.objects.create(user=user, written_to=today - dt.timedelta(days=1), **fields)
+    _extend(repeat, today, today + dt.timedelta(days=AHEAD_DAYS), taken)
+    return repeat
 
-    def fields(row, names):
-        return {n: text(getattr(row, n)) for n in names}
-    portion = ["label", "amount", "unit", "cook_for", "adaptation", "kept_recipe"]
+
+PORTION = ["label", "amount", "unit", "cook_for", "adaptation", "kept_recipe"]
+
+
+def _export_text(v):
+    return v if v is None or isinstance(v, int | dict | bool) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+
+
+def _export_fields(row, names):
+    return {n: _export_text(getattr(row, n)) for n in names}
+
+
+def meal_row(meal):
+    """What a meal adds to its entry in the export. `recipe` and `repeat` are ids in the same file."""
+    return {"recipe": meal.recipe_id, "repeat": meal.repeat_id, **_export_fields(meal, [*PORTION, "instead", *FIGURES])}
+
+
+def export(user):
+    fields = _export_fields
     prefs = preferences(user)
     shopping = ShoppingList.objects.filter(user=user).first()
     return {
         "recipes": [{"id": r.pk, **r.copy()} for r in Recipe.objects.filter(user=user)],
-        "meals": [{"date": e.date.isoformat(), "title": e.title, "status": e.status, "recipe": e.meal.recipe_id, "repeat": e.meal.repeat_id,
-                   **fields(e.meal, [*portion, "instead", *FIGURES])}
-                  for e in meals(user).filter(meal__isnull=False)],
-        "repeats": [{"id": r.pk, "recipe": r.recipe_id, **fields(r, ["title", "time", "note", "start", "every", "until", *portion])}
+        "repeats": [{"id": r.pk, "recipe": r.recipe_id, **fields(r, ["title", "time", "note", "start", "every", "until", *PORTION])}
                     for r in MealRepeat.objects.filter(user=user)],
         "food_preferences": fields(prefs, ["avoid", "likes"]) if prefs else None,
         "shopping_list": {**fields(shopping, ["start", "end"]),

@@ -17,6 +17,11 @@ class CoachSettings(models.Model):
     consent_training_at = models.DateTimeField(null=True, blank=True)
     consent_notes_at = models.DateTimeField(null=True, blank=True)
     consent_health_at = models.DateTimeField(null=True, blank=True)
+    # Optional features shared with AI, e.g. ["nutrition:read", "nutrition:draft"]: the codes in wellness/ai.py. Read them
+    # through hooks.feature_scopes, which leaves out features that are off.
+    features = models.JSONField(default=list, blank=True)
+    # Goes up each time the member takes something back, so an answer asked for before that is thrown away (hooks.withdraw).
+    sharing_version = models.PositiveIntegerField(default=0)
     consent_provider = models.CharField(max_length=20, blank=True)  # consent is for this provider only
     last_success_at = models.DateTimeField(null=True, blank=True)
     consent_version = models.CharField(max_length=10, blank=True)  # the notice version agreed to
@@ -35,6 +40,7 @@ class ConsentRecord(models.Model):
     training = models.BooleanField()
     notes = models.BooleanField()
     health = models.BooleanField()
+    features = models.JSONField(default=list, blank=True)
     notice_version = models.CharField(max_length=10)
     provider = models.CharField(max_length=20)
 
@@ -70,8 +76,10 @@ class CoachProposal(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coach_proposals")
     source = models.CharField(max_length=8, choices=SOURCES)
+    app = models.CharField(max_length=40, blank=True)  # the id of the connected app that drafted it; empty for the coach
     idempotency_key = models.CharField(max_length=64)
-    plan_version = models.PositiveIntegerField()
+    module = models.CharField(max_length=20, blank=True)  # the optional feature it is about; empty = the workout plan
+    plan_version = models.PositiveIntegerField()  # 0 for an optional feature
     rationale = models.TextField(max_length=1000)
     operations = models.JSONField()  # only operations that passed validation
     refused = models.JSONField(default=list)  # [{"op", "reason"}] shown to the member, never applied
@@ -81,4 +89,4 @@ class CoachProposal(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        constraints = [models.UniqueConstraint(fields=["user", "idempotency_key"], name="one_proposal_per_key")]
+        constraints = [models.UniqueConstraint(fields=["user", "source", "app", "module", "idempotency_key"], name="one_proposal_per_key")]

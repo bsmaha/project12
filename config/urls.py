@@ -129,6 +129,9 @@ data = ([
     path("import/<str:token>/", exchange.import_preview, name="import_preview"),
     path("rollback/<int:number>/", exchange.rollback, name="rollback"),
     path("schema/", exchange.schema, name="schema"),
+    path("optional/schema/", wv.import_schema, name="optional_schema"),
+    path("optional/<str:token>/", wv.import_preview, name="optional_preview"),
+    path("optional/<str:token>/apply/", wv.import_apply, name="optional_apply"),
 ], "data")
 
 photos = ([

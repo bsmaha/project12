@@ -1,0 +1,30 @@
+{% extends "project12/base.html" %}
+{# audit: ImportAudit; result: wellness.exchange.Result; rationale: plain text from the file, autoescaped; can_apply. Applying is atomic, and refused when `digest` no longer matches. #}
+{% block title %}Review import · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<main class="p12-page">
+  <div>{% url 'data:home' as u %}<a href="{{ u }}" style="font-weight:700">← Your data</a>
+    <h1 class="p12-h1" style="font-size:2.125rem;margin-top:8px">Review import</h1>
+    <p class="p12-lede"><span class="p12-mono" style="overflow-wrap:anywhere">{{ audit.filename }}</span> · nothing has changed yet</p></div>
+  {% if result.errors %}<section class="p12-alert"><strong>This file can't be imported</strong>{% for e in result.errors %}<span>{{ e }}</span>{% endfor %}<a class="p12-btn" href="{{ u }}" style="justify-self:start">Upload a different file</a></section>
+  {% else %}<form method="post" action="{% url 'data:optional_apply' audit.token %}" style="display:grid;gap:20px">{% csrf_token %}<input type="hidden" name="digest" value="{{ result.digest }}">
+    {% for s in result.sections %}
+    <section class="p12-panel" aria-labelledby="s-{{ s.code }}" style="gap:12px">
+      {% if s.off %}<h2 id="s-{{ s.code }}" style="margin:0;font-size:1.25rem">{{ s.label }}</h2>
+      <p style="margin:0">This feature is off, so this part isn't imported. <a href="{% url 'settings_features' %}">Turn it on in Optional features</a>, then come back to this page.</p>
+      {% elif not s.rows %}<h2 id="s-{{ s.code }}" style="margin:0;font-size:1.25rem">{{ s.label }}</h2><p style="margin:0">Nothing new.</p>
+      {% else %}<h2 id="s-{{ s.code }}" style="margin:0;font-size:1.25rem">{{ s.label }} · {{ s.rows|length }}</h2>
+      <label style="display:flex;gap:10px;align-items:center;min-height:48px;font-weight:700"><input type="checkbox" name="sections" value="{{ s.code }}"{% if s.chosen %} checked{% endif %} style="width:22px;height:22px"> Import this part</label>
+      {% if s.code == settings_code %}<p style="margin:0">On the next page you see what this does to your plan, and approve it there. Only future sessions you haven't started change.</p>{% endif %}
+      {% include "project12/app/wellness/_import_rows.html" with rows=s.shown %}
+      {% if s.folded %}<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Show the other {{ s.folded|length }}</summary>{% include "project12/app/wellness/_import_rows.html" with rows=s.folded %}</details>{% endif %}{% endif %}
+      {% if s.notes and not s.off %}<ul style="margin:0;padding-left:20px;display:grid;gap:6px;color:var(--p12-ink-2)">{% for n in s.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+    </section>{% endfor %}
+    {% for n in result.notes %}<p style="margin:0;color:var(--p12-muted)">{{ n }}</p>{% endfor %}
+    {% if rationale %}<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Explanation included in the file</summary><p style="white-space:pre-line;margin:4px 0 0">{{ rationale }}</p></details>{% endif %}
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">{% if can_apply %}<button class="p12-btn p12-btn--primary" style="min-height:60px;font-size:1.1875rem;padding:0 28px">Import</button>{% endif %}<a class="p12-btn" href="{{ u }}">{% if can_apply %}Cancel{% else %}Back{% endif %}</a>
+      <span style="color:var(--p12-muted)">What you recorded before stays as it is. If you don't import this file, it is deleted after a day.</span></div>
+  </form>{% endif %}
+</main>
+{% endblock %}

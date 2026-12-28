@@ -62,6 +62,10 @@ def _prop(kind, rule):
         return {"type": "integer", "minimum": rule[0], "maximum": rule[1]}
     if kind == "str":
         return {"type": "string", "maxLength": rule}
+    if kind.startswith("ops:"):
+        from wellness.ai import json_schema
+        items = dict(json_schema([kind[4:]])["properties"]["operations"]["items"])
+        return {"type": "array", "maxItems": rule, "minItems": 1, "items": {**items, "required": ["op"]}}
     from coach.proposals import JSON_SCHEMA
     return {"type": "array", "maxItems": rule, "minItems": 1,
             "items": JSON_SCHEMA["properties"]["operations"]["items"]}
@@ -163,7 +167,7 @@ def endpoint(request):
     if token is None:
         return _unauthorised("invalid_token" if request.META.get("HTTP_AUTHORIZATION") else "")
     caller = tools.Caller(user=token.user, scopes=frozenset((token.scope or "").split()) & frozenset(tools.SCOPES),
-                          application=token.application)
+                          application=token.application, token=token.pk)
     if len(request.body or b"") > MAX_BODY:
         return _error(None, INVALID_REQUEST, "Request too large.", status=413)
     try:

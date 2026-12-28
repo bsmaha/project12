@@ -74,7 +74,7 @@ PENDING = "p12_pending_settings"
 PLAN_FIELDS = {"goal_pullups", "target_date", "strength_days", "session_minutes", "equipment", "training_focus", "strength_gear"}
 
 
-def _propose(request, changes, reason, force=False):
+def propose(request, changes, reason, force=False):
     """Hold the changed settings in the session and show what they would do to the plan. Nothing is saved yet."""
     p = request.user.profile
     current = {"goal_pullups": p.goal_pullups, "target_date": p.target_date.isoformat() if p.target_date else None,
@@ -136,7 +136,7 @@ def goal(request):
     p = request.user.profile
     if request.method == "POST":
         d = _date(request.POST.get("target_date"))
-        return _propose(request, {"goal_pullups": _int(request.POST.get("goal_pullups"), p.goal_pullups, 1, 99),
+        return propose(request, {"goal_pullups": _int(request.POST.get("goal_pullups"), p.goal_pullups, 1, 99),
                                   "target_date": d.isoformat() if d else None}, "Goal changed")
     return render(request, "project12/app/settings/goal.html", {"form": Bound(goal_pullups=p.goal_pullups, target_date=p.target_date)})
 
@@ -146,7 +146,7 @@ def equipment(request):
     p = request.user.profile
     if request.method == "POST":
         selected = sorted(c for c, _ in EQUIPMENT_CHOICES if c in request.POST.getlist("equipment"))
-        return _propose(request, {"equipment": selected}, "Equipment changed")
+        return propose(request, {"equipment": selected}, "Equipment changed")
     return render(request, "project12/app/settings/equipment.html", {
         "form": Bound(), "equipment_choices": EQUIPMENT_CHOICES, "selected": p.equipment, "no_high_bar": "high_bar" not in p.equipment})
 
@@ -177,7 +177,7 @@ def full_body(request):
         if ok:
             # chosen while it wasn't released: saving the same choice again is how it reaches the plan
             waiting = focus == p.training_focus == "full_body" and p.full_body != planner.is_full_body(planner.latest_version(request.user))
-            return _propose(request, {"training_focus": focus, "strength_gear": new if loads.count(new) else {}},
+            return propose(request, {"training_focus": focus, "strength_gear": new if loads.count(new) else {}},
                             "Full-body training changed", force=waiting)
     return render(request, "project12/app/settings/full_body.html", {
         "form": form, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS, "released": stages.full_body_released()})
@@ -198,7 +198,7 @@ def schedule_settings(request):
         elif planner.back_to_back(days):
             form.non_field_errors = ["Two strength days in a row. Leave a day between them."]
         else:
-            return _propose(request, {"strength_days": ",".join(days), "session_minutes": minutes},
+            return propose(request, {"strength_days": ",".join(days), "session_minutes": minutes},
                             "Training days or session length changed")
     return render(request, "project12/app/settings/schedule.html", {
         "form": form, "weekdays": WEEKDAYS, "minute_choices": MINUTE_CHOICES})

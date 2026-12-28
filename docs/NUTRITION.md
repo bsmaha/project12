@@ -34,4 +34,4 @@ Made from the recipes of the meals in a range of up to 31 days, scaled to the se
 A warning compares words in the title and ingredients with the foods the member wrote down. It can't know what a product contains, and every place that asks for or details them says so.
 
 ## Not here
-Import, sharing with the AI coach or MCP apps, food databases, retailer links and calorie targets. Export has everything above under "Optional features"; Your data deletes it, also while the feature is off.
+Food databases, retailer links and calorie targets. Your data exports everything above under "Nutrition and meal planning" and deletes it, also while the feature is off. A file can add recipes, repeats and meals ([DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27)); the shopping list is not imported. AI can read meals or draft them only with the member's own switches ([AI-COACH.md](AI-COACH.md#optional-features-27)).

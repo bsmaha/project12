@@ -146,7 +146,7 @@ def test_connect_read_and_optional_scopes_are_the_members_choice(on, planned_use
                                                             "idempotency_key": "k" * 10})
     assert r.status_code == 403 and 'error="insufficient_scope"' in r["WWW-Authenticate"]
     tok2, _ = connect(planned_user, app=app)
-    assert set(tok2["scope"].split()) == set(tools.SCOPES)
+    assert set(tok2["scope"].split()) == set(ALL.split())
 
 
 @pytest.mark.django_db

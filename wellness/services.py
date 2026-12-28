@@ -46,12 +46,15 @@ def reminder_modules(user):
 def set_enabled(user, codes):
     """Turn on exactly `codes`. Turning a module off keeps its entries and clears its reminder choice, so turning it
     back on never restarts emails by itself."""
+    from coach.hooks import feature_off
     on = set(enabled(user))
     for code in CODES:
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
             if code == supplements.MODULE:
                 supplements.switched(user, code in codes)
+    if on - set(codes):
+        feature_off(user, on - set(codes))
     if "strength" in on and "strength" not in codes:
         from training import planner
         planner.stop_full_body(user)
@@ -62,6 +65,13 @@ def require_on(user, code):
     commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
     if not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
         raise ModuleOff(code)
+
+
+def lock_settings(user, codes):
+    """Keep these modules as they are, on or off, until the transaction ends. In the order set_enabled changes them."""
+    for code in CODES:
+        if code in codes:
+            list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
 
 
 @transaction.atomic
@@ -236,6 +246,10 @@ def delete_entries(user, code):
     if code not in BY_CODE:
         raise ValueError(code)
     list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
+    from .exchange import forget_previews
+    forget_previews(user=user)  # an import waiting for an answer can hold the same data
+    from coach.hooks import feature_deleted
+    feature_deleted(user, code)  # and so can an AI's draft or answer
     if code == "strength":
         from training import planner
         return planner.forget_gear(user)
@@ -244,14 +258,16 @@ def delete_entries(user, code):
     return n + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 
-def export_rows(user):
-    chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user)}
+def export_rows(user, modules=CODES):
+    """The given modules' data, on or off. wellness.exchange reads the same shape back."""
+    chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user, module__in=modules)}
+    own = {"nutrition": nutrition.export, supplements.MODULE: supplements.export_rows, measurements.MODULE: measurements.export_rows}
     return {"modules": [{"module": c, "enabled": c in chosen and chosen[c].enabled, "reminders": c in chosen and chosen[c].reminders}
-                        for c in CODES],
+                        for c in CODES if c in modules],
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
                          "title": e.title, "note": e.note or None, "status": e.status,
                          "done_at": e.done_at.isoformat() if e.done_at else None, "origin": e.origin or "manual",
-                         **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {})}
-                        for e in DayEntry.objects.filter(user=user).select_related("dose")],
-            "nutrition": nutrition.export(user), "supplements": supplements.export_rows(user),
-            "measurements": measurements.export_rows(user)}
+                         **({"supplement": supplements.dose_row(e.dose)} if hasattr(e, "dose") else {}),
+                         **({"meal": nutrition.meal_row(e.meal)} if hasattr(e, "meal") else {})}
+                        for e in DayEntry.objects.filter(user=user, module__in=modules).select_related("dose", "meal")],
+            **{c: rows(user) for c, rows in own.items() if c in modules}}

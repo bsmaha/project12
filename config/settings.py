@@ -173,6 +173,7 @@ STRIPE_WEBHOOK_SECRET = env("P12_STRIPE_WEBHOOK_SECRET", "")
 YOUTUBE_API_KEY = env("P12_YOUTUBE_API_KEY", "")  # optional: admin-side candidate search only
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
+PROJECT12_WELLNESS_IMPORT_MAX_BYTES = 2 * 1024 * 1024  # optional features: years of meals and measurements
 # Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts until a
 # qualified exercise professional has reviewed them (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
@@ -200,6 +201,13 @@ OAUTH2_PROVIDER = {
         "training:read": "Read your plan, stage checks and recent training (no notes, no email or name)",
         "plan:draft": "Draft plan changes for you to review and apply in Project12",
         "health:read": "Read sleep and resting heart rate copied from your phone",
+        # Optional features (#27): wellness/ai.py. Each also needs the member's own switch, and is only offered while on.
+        "nutrition:read": "Read your meals, recipes and food preferences",
+        "nutrition:draft": "Draft meals for you to review and add in Project12",
+        "supplements:read": "Read the supplements you track and how often you took them",
+        "supplements:draft": "Draft other times for supplements you already track, for you to review",
+        "measurements:read": "Read your last body measurements",
+        "screenings:read": "Read your last screening results",
     },
     "DEFAULT_SCOPES": ["training:read"],
     "OAUTH2_VALIDATOR_CLASS": "connector.oauth.Project12Validator",

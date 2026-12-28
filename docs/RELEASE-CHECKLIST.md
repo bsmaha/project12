@@ -10,6 +10,7 @@ For maintainers of any Project12 installation:
 - Exercise the app on mobile browsers and, if distributing the Android companion, build/verify a non-debug release with a durable signing key and test on a real phone.
 - Confirm that a reviewed revision is deployed, HTTPS and health checks work, and scheduled backups are encrypted, copied off-machine and restorable.
 - Required for progress photos: every step of [Before the first release with photos](../deploy/DEPLOY.md#before-the-first-release-with-photos), including off-machine encryption and retention, disk budget and an isolated restore.
+- For the first release with the optional features, go through [ACCEPTANCE.md](ACCEPTANCE.md).
 - Verify optional integrations using the intended accounts and consent choices; never expose credentials or user data.
 - Confirm license provenance and required notices, and preserve the license and notices for redistributed components.
 

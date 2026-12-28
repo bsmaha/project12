@@ -139,6 +139,14 @@ except ImportError:
 if engine:
     assert engine.stage_status(u)['decision'], 'no decision for an account made on the base release'
 print('an account made on the base release still plans and suggests')"
+"$D/manage.sh" shell -c "
+try:
+    from wellness.models import ModuleSetting
+except ImportError:
+    print('no optional features in this release')
+else:
+    assert not ModuleSetting.objects.exists(), 'the update turned an optional feature on'
+    print('the update turned no optional feature on')"
 git -C "$WORK/app" remote set-url origin "$SRC"
 
 step "code-only rollback across migrations is refused"

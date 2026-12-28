@@ -23,7 +23,8 @@ template's documented context.
 2. **Choose what may be shared** (`ai:consent`):
    - training summary (required);
    - session notes (optional);
-   - sleep and resting heart rate (optional, and only once a phone is connected).
+   - sleep and resting heart rate (optional, and only once a phone is connected);
+   - each optional feature that is on, with its own switches ([below](#optional-features-27)).
 
    Every change is stored as a `ConsentRecord` with its time, the choices, the notice version and the provider. A new
    notice version (`coach.hooks.NOTICE_VERSION`) asks again. Narrowing the choices makes unsaved answers unreachable.
@@ -59,7 +60,43 @@ closes the coach's open proposals.
   another member's session. An invalid draft from the model is never linked.
 - **Apply re-checks everything** under the member's profile lock, then applies all of it or none of it. A proposal that
   no longer fits is marked stale, and that is committed. A second click changes nothing.
+- **An optional feature has its own two operations**, described below. They never touch the workout plan.
 - **Notes are data.** The context says so, and the validator does not depend on the model obeying it.
+
+## Optional features (#27)
+
+Code: `wellness/ai.py`, used by the coach and by connected apps. Each switch is off until the member turns it on, and is
+only shown while its feature is on.
+
+| Switch | AI can read or do |
+|---|---|
+| `nutrition:read` | Meals of the last and next 14 days, recipes, foods to avoid and liked foods. No nutrition figures |
+| `nutrition:draft` | Suggest meals to add on the next 14 days |
+| `supplements:read` | What the member tracks, with their amounts, instructions and times, and how many were taken in 14 days |
+| `supplements:draft` | Suggest other times of the day for something already tracked, as many as before |
+| `measurements:read` | The last 5 values of each body measurement, up to a year back |
+| `screenings:read` | The last 3 values of each screening result |
+
+- **Never shared:** progress photos, and notes on meals, supplements and measurements.
+- **A draft needs its read switch too.** Without it the draft switch does nothing.
+- **What a draft can't do is refused in code** (`ai.check`), whatever the AI writes: a food on the member's avoid list,
+  calorie numbers, fasting or skipped meals, a supplement presented as a meal, a new product, an amount, or how often
+  something is taken. The word checks catch the common forms only. The member's approval is what protects them.
+- **Approval** works as for the plan: `coach:proposal` shows Now and After, and Approve checks everything again under the
+  same locks. If anything it was based on changed, the draft is marked out of date and nothing is written. A draft holds
+  a workout change or changes to one feature, never both.
+- **Ending it:** turning a switch off, turning the feature off, turning off all AI or disconnecting the app closes open drafts
+  at once. Turning the feature off also clears its switches, so turning it on again shares nothing. Deleting a feature's data
+  deletes its drafts.
+- **Taking something back during a request.** The summary is made while the switches are locked, checked once more just before it
+  is sent, and compared again before the answer or draft is kept. If anything was taken back meanwhile, even if it was turned
+  on again, the answer is thrown away. That covers these switches, notes, Health Connect kinds, the key, all AI, and deleting a
+  feature's data. What was already sent can't be recalled.
+- **A supplement's directions.** A draft of new times ends when anything about the product, its amount, schedule, directions or
+  notes changes. Times that go against directions the app recognises ("with breakfast", "with food", "before bed") are
+  refused, and so is any move when the directions have other words about timing ("empty stomach", "in the morning", "2 hours
+  after"). It knows common English words only, so the page shows the directions beside the new times and says to check them.
+- **Notice version 2** describes these switches. Members who agreed to version 1 are asked again before anything is sent.
 
 ## Provider call
 

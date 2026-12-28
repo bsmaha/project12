@@ -2,6 +2,8 @@
 
 Deliberately absent: suggested doses, interaction checks and advice on what to do about a missed entry."""
 import datetime as dt
+import hashlib
+import json
 from decimal import Decimal
 
 from django.db import transaction
@@ -21,6 +23,12 @@ KEEP = "keep"  # stock on the form was left as shown
 ONE_DAY = dt.timedelta(days=1)
 SCHEDULE_FIELDS = ["name", "form", "strength", "strength_unit", "quantity", "instructions", "repeat", "weekdays", "every",
                    "start_date", "end_date", "slots"]  # a change in any of these replaces the planned entries
+
+
+def snapshot(s):
+    """Changes whenever anything about the product, its schedule or its directions does. Not the stock or what was recorded."""
+    seen = [[f, str(getattr(s, f))] for f in (*SCHEDULE_FIELDS, "notes")]
+    return hashlib.sha256(json.dumps(seen).encode()).hexdigest()
 
 
 # ---- planning -------------------------------------------------------------------------------------------------------
@@ -137,6 +145,30 @@ def change(user, pk, data):
     _clear(s, first)
     _plan_from(s, first, today)
     return first
+
+
+@transaction.atomic
+def restore(user, data, stock_at=None, refill=False, today_too=True):
+    """Import: add a supplement from a file and plan it from today, or from tomorrow when today already has it recorded."""
+    wellness.require_on(user, MODULE)
+    today = user.profile.today()
+    s = Supplement(user=user, refill=refill, planned_through=today if not today_too else today - ONE_DAY)
+    _apply(s, data)
+    if s.stock is not None and stock_at:
+        s.stock_at = min(stock_at, s.stock_at)
+    s.save()
+    _fill(s, today + dt.timedelta(days=HORIZON_DAYS))
+    return s
+
+
+@transaction.atomic
+def retime(user, pk, slots):
+    """Move a supplement to other times of the day: as many as it has now, so what is taken in a day stays the same.
+    The one change to an existing supplement that an import or an AI draft can make, once the member approves it."""
+    s = Supplement.objects.get(pk=pk, user=user)
+    if len(slots) != len(s.slots) or len(set(slots)) != len(slots):
+        raise ValueError("another number of times a day")
+    return change(user, pk, {**{k: getattr(s, k) for k in SCHEDULE_FIELDS}, "slots": slots, "stock": KEEP})
 
 
 @transaction.atomic
@@ -273,7 +305,7 @@ def delete_all(user):
 
 
 def export_rows(user):
-    return [{"name": s.name, "form": s.form, "strength": units.number(s.strength) or None, "strength_unit": s.strength_unit or None,
+    return [{"id": s.pk, "name": s.name, "form": s.form, "strength": units.number(s.strength) or None, "strength_unit": s.strength_unit or None,
              "quantity": units.number(s.quantity), "instructions": s.instructions or None, "notes": s.notes or None,
              "repeat": s.repeat, "weekdays": s.weekdays, "every_days": s.every, "start_date": s.start_date.isoformat(),
              "end_date": s.end_date.isoformat() if s.end_date else None, "times": s.slots,
@@ -282,6 +314,6 @@ def export_rows(user):
 
 
 def dose_row(dose):
-    return {"timing": dose.slot, "form": dose.form, "strength": units.number(dose.strength) or None, "strength_unit": dose.strength_unit or None,
+    return {"product": dose.supplement_id, "timing": dose.slot, "form": dose.form, "strength": units.number(dose.strength) or None, "strength_unit": dose.strength_unit or None,
             "planned_quantity": units.number(dose.quantity), "taken_quantity": units.number(dose.taken) or None,
             "instructions": dose.instructions or None}

@@ -9,7 +9,10 @@ Allowed operations, each reusing the app's own rule so no AI path can do what th
 - swap      -> an approved alternative the member's equipment and gentle-start setting allow
 - accept_suggestion -> adjust.decide, only for an open suggestion that eases the plan (adjust.ai_may_accept:
   reduce, easier variant, restart, previous stage, fewer days, maintenance)
-There is no operation that increases sets, reps or seconds, resumes a paused plan, or touches a started session."""
+There is no operation that increases sets, reps or seconds, resumes a paused plan, or touches a started session.
+
+A draft for an optional feature (`create_feature`, #27) is stored, reviewed and applied the same way. What it may do is in
+`wellness/ai.py`. It never mixes with the workout plan, so a paused or changed plan doesn't affect it, and the other way round."""
 import re
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -158,21 +161,65 @@ def validate(user, payload):
     return good, refused
 
 
-def create(user, source, idempotency_key, payload):
-    """A pending proposal. The same key returns the proposal it already created, so a retry never duplicates."""
+def _once(user, idempotency_key, make, **scope):
+    """The proposal this key already created, or the new one from `make()`. A retry never duplicates. A key belongs to its
+    `scope` (source, app and feature): used anywhere else it is simply another key, and says nothing about the first."""
     if not isinstance(idempotency_key, str) or not KEY_RE.match(idempotency_key):
         raise Invalid("Missing or malformed idempotency key.")
-    existing = CoachProposal.objects.filter(user=user, idempotency_key=idempotency_key).first()
+    mine = {"user": user, "idempotency_key": idempotency_key, **scope}
+    existing = CoachProposal.objects.filter(**mine).first()
     if existing:
         return existing
-    ops, refused = validate(user, payload)
     try:
         with transaction.atomic():
-            return CoachProposal.objects.create(
-                user=user, source=source, idempotency_key=idempotency_key, plan_version=payload["plan_version"],
-                rationale=payload["rationale"].strip(), operations=ops, refused=refused)
+            return CoachProposal.objects.create(**mine, **make())
     except IntegrityError:
-        return CoachProposal.objects.get(user=user, idempotency_key=idempotency_key)
+        return CoachProposal.objects.get(**mine)
+
+
+def create(user, source, idempotency_key, payload, app=""):
+    """A pending proposal for the workout plan."""
+    def make():
+        ops, refused = validate(user, payload)
+        return {"plan_version": payload["plan_version"], "rationale": payload["rationale"].strip(), "operations": ops, "refused": refused}
+    return _once(user, idempotency_key, make, source=source, app=app, module="")
+
+
+def validate_feature(user, module, payload, stored=False):
+    """(operations, refused) for a draft of one optional feature. Raises Invalid when nothing in it can be offered."""
+    from wellness import ai
+    rationale, ops = payload.get("rationale"), payload.get("operations")
+    if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > MAX_RATIONALE or "\x00" in rationale:
+        raise Invalid("The draft had no usable explanation.")
+    if module == "nutrition" and ai.NOT_A_MEAL.search(rationale):
+        raise Invalid("An AI can only suggest meals: no calorie targets, fasting, skipped meals or supplements.")
+    if not isinstance(ops, list) or not ops or len(ops) > ai.MAX_OPS:
+        raise Invalid(f"A draft needs 1 to {ai.MAX_OPS} changes.")
+    good, refused = ai.check(user, module, ops, stored)
+    if not good:
+        raise Invalid("None of the suggested changes are allowed: " + "; ".join(dict.fromkeys(r["reason"] for r in refused)))
+    return good, refused
+
+
+@transaction.atomic
+def create_feature(user, source, idempotency_key, module, payload, app=""):
+    """A pending draft for one optional feature. The feature must be on and the member must let AI draft for it, also to get
+    back a draft made before. Both stay locked until the draft is saved: taking them back waits, then makes it stale."""
+    from wellness import ai
+    from wellness.services import ModuleOff
+
+    from . import hooks
+    try:
+        ai.lock(user, module)
+    except ModuleOff:
+        raise Invalid("That feature is off.") from None
+    if f"{module}:draft" not in hooks.feature_scopes(user, hooks.lock_settings(user)):
+        raise Invalid("You haven't let AI draft for that feature.")
+
+    def make():
+        ops, refused = validate_feature(user, module, payload)
+        return {"plan_version": 0, "rationale": payload["rationale"].strip(), "operations": ops, "refused": refused}
+    return _once(user, idempotency_key, make, source=source, app=app, module=module)
 
 
 def _swap(session, slug, alt_slug):
@@ -191,7 +238,8 @@ def _swap(session, slug, alt_slug):
 def apply(user, pk):
     """Apply a pending proposal the member owns: all of it, after re-checking each change, or nothing.
     A proposal that no longer fits is marked stale (that is committed) and Stale is raised."""
-    problem = _apply(user, pk)
+    module = CoachProposal.objects.filter(user=user, pk=pk).values_list("module", flat=True).first()
+    problem = _apply_feature(user, pk, module) if module else _apply(user, pk)
     if problem:
         raise Stale(problem)
     return CoachProposal.objects.get(user=user, pk=pk)
@@ -229,6 +277,34 @@ def _apply(user, pk):
     return None
 
 
+@transaction.atomic
+def _apply_feature(user, pk, module):
+    """As _apply, for a draft of an optional feature. Locks in the order of hooks.lock_settings."""
+    from wellness import ai
+    from wellness.services import ModuleOff
+
+    from . import hooks
+    try:
+        ai.lock(user, module)
+    except ModuleOff:
+        return "That feature is off. Nothing was changed."
+    cs = hooks.lock_settings(user)
+    p = CoachProposal.objects.select_for_update().get(user=user, pk=pk)
+    if p.status != "pending":
+        return "This proposal was already answered."
+    gone = "Part of this draft no longer fits, so nothing was changed. Ask again."
+    try:
+        ops, refused = validate_feature(user, module, {"rationale": p.rationale, "operations": p.operations}, stored=True)
+    except Invalid:
+        ops, refused = [], True
+    if refused or f"{module}:draft" not in hooks.feature_scopes(user, cs):
+        _close(p, "stale")
+        return gone
+    ai.write(user, module, ops)
+    _close(p, "applied")
+    return None
+
+
 class _NoLongerFits(Exception):
     pass
 
@@ -256,8 +332,10 @@ def reject(user, pk):
     return p
 
 
-def expire_pending(user, source=None):
+def expire_pending(user, source=None, module=None):
     qs = CoachProposal.objects.filter(user=user, status="pending")
+    if module:
+        qs = qs.filter(module=module)
     if source:
         qs = qs.filter(source=source)
     return qs.update(status="stale", decided_at=timezone.now())

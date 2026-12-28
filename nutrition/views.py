@@ -250,7 +250,7 @@ def shopping(request):
     else:
         form = RangeForm(today, initial={"start": current.start if current else today,
                                          "end": current.end if current else today + dt.timedelta(days=6)})
-    ctx = {"form": form, "list": current, "categories": ingredients.CATEGORIES}
+    ctx = {"form": form, "list": current, "categories": ingredients.CATEGORIES, "refills": hooks.refills(user, current)}
     if current:
         ctx["groups"] = services.shopping_rows(current)
         ctx["changed"] = services.out_of_date(current)

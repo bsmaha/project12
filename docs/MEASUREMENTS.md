@@ -1,7 +1,7 @@
 # Measurements and screening results
 Issue [#28](https://github.com/bsmaha/project12/issues/28). Code: `measurements/`. The `measurements` module of [optional features](WELLNESS.md): off by default, under Progress when on, 403 everywhere when off.
 
-It records, converts for display and subtracts. It has no targets, scores, normal ranges, diagnosis or advice, and nothing here reaches the training engine, the AI coach, MCP apps or Health Connect.
+It records, converts for display and subtracts. It has no targets, scores, normal ranges, diagnosis or advice, and nothing here reaches the training engine or Health Connect. The AI coach and connected apps can read recorded values only with the member's own switches, separate for body measurements and screening results, and can never write them ([AI-COACH.md](AI-COACH.md#optional-features-27)).
 
 ## Data
 | Model | What it is |
