@@ -50,7 +50,7 @@ These are suggestions, so rename them freely, but keep the semantics.
 - **`stop` POST:** `reason` is one of `pain`, `unwell`, `time` or `pause`. `pain` and `unwell` pause progression.
 - **`save_state`** is `saved`, `saving` or `error`. Render `saved` only after the transaction commits. The error state shows Retry, which resubmits `#p12-log`.
 - **Timers:** pass aware datetimes (`rest.ends_at`, `hold.started_at`, `session.started_at`). The JS counts from these timestamps, so a locked phone or a background tab stays correct after reload. Rest never advances to the next set automatically.
-- **Video:** `exercise.videos` is the approved queue, a list of `{provider_id, start_seconds, channel}` starting at the user's current pick. `Different video` steps through the list and POSTs to `videos:skip` (form fields `skipped` and `chosen`) to remember the choice. The picked videos and the search method are in `design/data/exercise_videos.json` and `docs/VIDEO-SEARCH.md`. One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
+- **Video:** `exercise.videos` is the queue of videos to show, a list of `{provider_id, start_seconds, channel}` starting at the user's current pick. `Different video` steps through the list and POSTs to `videos:skip` (form fields `skipped` and `chosen`) to remember the choice. The picked videos and the search method are in `training/exercise_videos.json` and `docs/VIDEO-SEARCH.md` (`design/data/exercise_videos.json` is the first, superseded pick). One tap loads `youtube-nocookie` and plays with captions on. Nothing loads before the tap, so there is no third-party request on page load. When no approved video exists, the template falls back to written instructions.
 
 - **Onboarding:** session-stored wizard. Nothing touches the plan until step 7 posts "Start my plan". The view supplies `back_to_back` (strength days adjacent, including Sun→Mon) and `gentle_start` (any safety answer is yes → Stage 1 without hanging or overhead pulling). Safety answers are optional and private.
 - **Progress charts:** the view precomputes geometry, so the templates stay logic-free.
@@ -119,5 +119,5 @@ Every screen in DESIGN.md's deliverables list now has a template. The canvas has
 Approved 2026-12-16: the logo, blue and yellow accents, the wordmark "Project12", self-hosted fonts, and the founder's ink portrait.
 
 - Your Buy Me a Coffee URL.
-- One viewing pass of the picked videos in `design/data/exercise_videos.json` (the reviewer offered to check the actual movements), and whether AI demonstrations are labelled in the player.
+- Whether AI demonstrations are labelled in the player.
 - **Portrait brief (from review):** a warm, slightly humorous editorial illustration of the founder in a blue-and-yellow workout shirt, not a corporate headshot.
