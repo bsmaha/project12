@@ -58,16 +58,19 @@ def features(request):
         before = set(services.enabled(user))
         replanned = user.profile.full_body and "strength" not in request.POST.getlist("modules")
         services.set_enabled(user, request.POST.getlist("modules"))
-        if before - set(services.enabled(user)):
+        after = set(services.enabled(user))
+        choose = "strength" in after - before and full_body_released()  # on, but no plan changes until it is chosen and previewed
+        if before - after:
             messages.info(request, "Saved. What you turned off is hidden and sends no reminders. Its entries are kept: "
                                    "turn it back on to see them, or delete them under Your data." +
                           (" Your plan is back to pull-ups from today." if replanned else ""))
-        elif "strength" in set(services.enabled(user)) - before:
-            messages.info(request, "Saved. Your plan hasn't changed: choose it under Training, Full-body training." if full_body_released()
-                          else "Saved. Full-body training isn't available yet, so your plan stays on pull-ups.")
+        elif choose:
+            messages.info(request, "Saved. Your plan hasn't changed yet: check your choices here, then review it.")
+        elif "strength" in after - before:
+            messages.info(request, "Saved. Full-body training isn't available yet, so your plan stays on pull-ups.")
         else:
             messages.info(request, "Saved.")
-        return redirect("profile")
+        return redirect(reverse("settings_full_body") + "?focus=full_body") if choose else redirect("profile")
     return render(request, "project12/app/settings/features.html", {"modules": [m for m in MODULES if m.code in services.available()], "on": services.enabled(user)})
 
 

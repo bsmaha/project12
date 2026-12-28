@@ -190,7 +190,7 @@ def full_body(request):
     if "strength" not in wellness.enabled(request.user):
         return HttpResponseForbidden("That feature is off. Turn it on in Profile, under Optional features.", content_type="text/plain")
     gear = p.strength_gear or {}
-    form = Bound(focus=p.training_focus, unit=gear.get("unit", "kg"), bench=bool(gear.get("bench")),
+    form = Bound(focus="full_body" if request.GET.get("focus") == "full_body" else p.training_focus, unit=gear.get("unit", "kg"), bench=bool(gear.get("bench")),
                  **{k: loads.show(gear.get(k)) for k in loads.KINDS})
     if request.method == "POST":
         unit = request.POST.get("unit") if request.POST.get("unit") in loads.UNITS else "kg"

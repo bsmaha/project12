@@ -140,6 +140,13 @@ if engine:
     assert engine.stage_status(u)['decision'], 'no decision for an account made on the base release'
 print('an account made on the base release still plans and suggests')"
 "$D/manage.sh" shell -c "
+from training import catalog
+from training.models import Exercise, ExerciseAlternative
+missing = {e['slug'] for e in catalog.EXERCISES} - set(Exercise.objects.values_list('slug', flat=True))
+assert not missing, f'the update did not load {missing}'
+assert ExerciseAlternative.objects.count() == len(catalog.ALTERNATIVES), 'the update did not load the alternatives'
+print('the update loaded the exercises of this release')"
+"$D/manage.sh" shell -c "
 try:
     from wellness.models import ModuleSetting
 except ImportError:
@@ -149,9 +156,15 @@ else:
     print('the update turned no optional feature on')"
 git -C "$WORK/app" remote set-url origin "$SRC"
 
-step "code-only rollback across migrations is refused"
-set +e; "$S/rollback.sh"; rc=$?; set -e
-[[ $rc -eq 2 ]] || fail "expected exit 2 from a code-only rollback across migrations, got $rc"
+if [[ -n "$(git -C "$SRC" diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '*/migrations/*.py')" ]]; then
+  step "code-only rollback across migrations is refused"
+  set +e; "$S/rollback.sh"; rc=$?; set -e
+  [[ $rc -eq 2 ]] || fail "expected exit 2 from a code-only rollback across migrations, got $rc"
+else
+  step "code-only rollback (no migrations in this update), then update again"
+  "$S/rollback.sh"; head_is "$BASE_SHA"; serving
+  "$S/update.sh" "$TARGET_SHA"
+fi
 head_is "$TARGET_SHA"; serving
 
 step "restore into a database that isn't Project12's is refused"

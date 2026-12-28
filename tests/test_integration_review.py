@@ -84,7 +84,7 @@ def test_sessions_never_materialize_a_gated_movement(planned_user, settings):
 @pytest.mark.django_db
 def test_public_page_marks_draft_movements(client, catalog):
     page = client.get(reverse("exercise", args=["assisted-pull-up"])).content.decode()
-    assert "Draft" in page and "not part of any plan" in page
+    assert "No exercise professional has reviewed this movement" in page and "not part of any plan" not in page  # plans can include it
 
 
 # ---- 2. import bounds, two-day plans, budget and stale settings ---------------------------------------------------------

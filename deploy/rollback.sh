@@ -63,6 +63,7 @@ fi
 PHASE=changed
 git checkout --quiet --detach "$PREV"
 "$P12_VENV/bin/pip" install --quiet -r requirements.txt
+[[ $WITH_DB -eq 1 ]] || manage load_catalog  # the restored database already has the older exercises
 manage collectstatic --noinput --verbosity 0
 svc_start
 printf '%s %s %s %s\n' "$(date -u +%FT%TZ)" "$NEW" "$PREV" "rollback" >> "$P12_RELEASES"

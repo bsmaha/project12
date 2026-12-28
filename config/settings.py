@@ -173,10 +173,10 @@ YOUTUBE_API_KEY = env("P12_YOUTUBE_API_KEY", "")  # optional: admin-side candida
 ADMINS = [("Owner", a.strip()) for a in (env("P12_ADMIN_EMAIL", "") or "").split(",") if a.strip()]
 PROJECT12_IMPORT_MAX_BYTES = 64 * 1024
 PROJECT12_WELLNESS_IMPORT_MAX_BYTES = 2 * 1024 * 1024  # optional features: years of meals and measurements
-# Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts until a
-# qualified exercise professional has reviewed them (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
+# Training stages members may be moved into (#12). Stage 1 is the owner's starter program; 2-5 are drafts that no
+# exercise professional has reviewed (docs/TRAINING-ENGINE.md). Comma-separated, e.g. "1,2".
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
-# Full-body training (#29) is an unreviewed draft: "1" only on a test server, until docs/TRAINING-ENGINE.md, section 12 is met
+# Full-body training (#29) is a draft that no exercise professional has reviewed: the owner decides whether to offer it (docs/TRAINING-ENGINE.md, section 12)
 P12_FULL_BODY = env_bool("P12_FULL_BODY", False)
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)

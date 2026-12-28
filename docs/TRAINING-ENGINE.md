@@ -6,8 +6,8 @@ read the engine's output and may *propose* changes. Every change, whoever propos
 validator and the same preview-and-approve step described here.
 
 **Status: engineering draft. This is not exercise or medical advice.** Stage 1 runs the starter prescriptions Project12
-has always used. Stages 2–5 are written, executable and tested, but they are **draft content awaiting review by a
-qualified exercise professional**. The owner approved enabling them for the closed personal beta; public release of later stages remains pending review (see [Activation](#activation)).
+has always used. Stages 2–5 are written, executable and tested, but they are **draft content**. No exercise
+professional has reviewed any stage. The site owner decides which ones to offer (see [Activation](#activation)).
 
 Code: `training/stages.py` (data), `training/engine.py` (rules), `training/adjust.py` (suggestions and approval),
 `training/planner.py` (scheduling). Rules version: `rules.2026-12.v1`, which is stored on every plan version.
@@ -200,12 +200,12 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Content | Status | Live for members |
 |---|---|---|
 | Stage 1 templates and limits | starter (unchanged Phase 1 content) | yes |
-| Stages 2–5 templates, limits, exits | **draft** | enabled for the closed owner beta (`P12_ACTIVE_STAGES=1,2,3,4,5`); not reviewed for public release |
+| Stages 2–5 templates, limits, exits | **draft** | those listed in `P12_ACTIVE_STAGES` |
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
-| Full-body exercises and their progression numbers (section 12) | **draft** | no: off unless `P12_FULL_BODY=1`, which is for test servers only |
+| Full-body exercises and their progression numbers (section 12) | **draft** | only with `P12_FULL_BODY=1`, for members who choose it |
 | Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | picked by Claude, not watched by a person or checked by a professional ([VIDEO.md](VIDEO.md)) | shown after `publish_videos`; written instructions stay available |
-| Decision rules (sections 3–6) | engineering draft, fully tested | all five stages available in the closed owner beta |
+| Decision rules (sections 3–6) | engineering draft, fully tested | for every stage in `P12_ACTIVE_STAGES` |
 
 ## One rule set for every path
 
@@ -246,13 +246,11 @@ difficulty rating gives no credit toward a step up; a skipped next-day check-in 
 Inactive stages are never entered: onboarding caps the entry stage (and says so), and stage checks report `reviewed`
 as blocked.
 
-For the closed personal beta, the owner approved setting `P12_ACTIVE_STAGES=1,2,3,4,5` while keeping `P12_SIGNUP_OPEN=0`. The default deployment example reflects that decision; the application fallback remains `1`. Activation is not a claim of qualified review, and does not bypass member-specific progression, equipment, recovery or pain gates.
+The owner decides which stages to offer. On 2026-12-28 the owner of project12.hashcp.com chose all five, with sign-ups open, and dropped the earlier condition of a professional review first. The deployment example lists all five; the application fallback remains `1`. Activation is not a claim of review, and does not bypass member-specific progression, equipment, recovery or pain gates.
 
-Before public activation of a draft stage:
-1. A qualified reviewer reads that stage's templates, limits, exit and the decision rules, and signs off in a separate
-   document (`docs/reviews/stage-N.md`): who reviewed it, the date, what changed, and the rules version.
-2. Change `review` in `training/stages.py` and the exercises' `review_status`, then run the tests.
-3. Set `P12_ACTIVE_STAGES` on the server. This is a configuration change only; no migration is needed.
+To change it, set `P12_ACTIVE_STAGES` on the server and restart; no migration is needed. If a professional ever reviews a
+stage, record it in `docs/reviews/stage-N.md` (who, date, changes, rules version), then change `review` in `training/stages.py`
+and the exercises' `review_status`, and run the tests.
 
 ## 9. Sample plans
 
@@ -336,7 +334,7 @@ Simulations test the algorithm on synthetic data. **They are not predictions abo
 
 ## 12. Optional full-body training (#29)
 
-**Draft content awaiting review by a qualified exercise professional.** It needs all three of:
+**Draft content. No exercise professional has reviewed it**, and the app says so on the settings page and in the plan. It needs all three of:
 
 1. the server release switch `P12_FULL_BODY=1` (environment, **off by default**, `stages.full_body_released()`);
 2. the member's `strength` module turned on;
@@ -351,9 +349,9 @@ future sessions go back to pull-ups, missed full-body days close as skipped, and
 workout close as skipped. Logged sets, finished sessions, the saved choice and the weights stay. Turning the switch on
 later changes no plan by itself: the member reviews and applies it again.
 
-**Testing only.** Set `P12_FULL_BODY=1` on a local or closed test server, run `load_catalog`, and restart. The tests turn it
-on themselves. **Production stays at `0`** until a qualified exercise professional has reviewed the exercises and numbers,
-the sign-off is recorded in `docs/reviews/full-body.md` (who, date, changes, rules version), and the owner has approved it.
+**Turning it on** is the owner's decision: set `P12_FULL_BODY=1` and restart. `deploy/update.sh` loads the exercises; on a local
+server, run `load_catalog`. The owner of project12.hashcp.com turned it on there on 2026-12-28, without a professional review.
+If there ever is one, record it in `docs/reviews/full-body.md` (who, date, changes, rules version).
 
 **Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in
 `stages.FULL_BODY`. An exercise the stage already prescribes keeps the stage's numbers. Stage gates, exits, days, session
@@ -369,7 +367,7 @@ same minutes. (With no bar and no band the pull-up plan is mostly empty, about 1
 | Row | one-arm row | band row, or left out |
 | One leg | supported split squat | none needed |
 
-There is no overhead press: overhead loading waits for the professional review.
+There is no overhead press: overhead loading is left out on purpose.
 
 **Weights** (`training/loads.py`). `Profile.strength_gear` lists dumbbell pairs, single dumbbells, kettlebells and a bench,
 in kg or lb. Nothing is estimated from age, sex or body size. An unlisted weight is never prescribed.
@@ -414,7 +412,7 @@ bench are listed once, for full-body training; one tick says whether they can be
 
 Every exercise passes the same checks as any other session: stage, release switch, overhead restriction, unit and limits. The catalog
 has **no alternative for pull-ups or scapular pulls**, and rows only swap between a low bar and rings, so bodyweight-only sessions
-have no pulling. The page says that too. New alternatives need the same professional review as other draft content.
+have no pulling. The page says that too. New alternatives are draft content too.
 
 **One session only.** The session is changed in place and keeps its original prescription (`ScheduledSession.planned`), so the member
 can go back until it starts. No plan version is created. If the plan is rebuilt later, that day stays switched, worked out again from
@@ -432,7 +430,7 @@ the new session. Postponing or shortening keeps the switch. Swaps during the wor
 
 **Not included: filling the freed time** with exercises from the member's other strength days. Equal sets and time in one session
 don't bound the load over several indoor days, or the recovery before the day the exercise was borrowed from. It needs its own rules
-and a professional review first.
+first.
 
 ## 14. Your year
 

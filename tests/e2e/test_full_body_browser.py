@@ -37,9 +37,9 @@ def test_choose_train_and_get_a_bounded_next_step(new_page, size):
     page.goto("/app/profile/features/")
     page.click("text=Full-body strength training")
     page.click("button:has-text('Save')")
-    page.wait_for_url(re.compile(r"/app/profile/$"))
-    page.click("strong:has-text('Full-body training')")
-    page.click("text=Pull-ups and full body")
+    page.wait_for_url(re.compile(r"/full-body/"))  # straight to the choice, with nothing changed yet
+    assert page.locator("[name=focus]:checked").get_attribute("value") == "full_body" and not u.profile.full_body
+    assert "Your plan hasn't changed yet" in page.inner_text("body") and fits(page)
     page.fill("[name=pairs]", "7,5")
     page.click("button:has-text('Review my plan')")
     page.wait_for_selector(".p12-error")

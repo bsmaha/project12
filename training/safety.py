@@ -2,7 +2,7 @@
 preview and apply, rollback, settings rebuilds, session materialization, manual swaps and AI drafts.
 
 A path may be stricter, never looser. Rules: docs/TRAINING-ENGINE.md.
-- Stage gate: an exercise is prescribable only if its stage is active (P12_ACTIVE_STAGES, reviewed stages only)
+- Stage gate: an exercise is prescribable only if its stage is active (P12_ACTIVE_STAGES)
   and no higher than the member's own stage. Draft movements stay off while their stage is inactive.
 - Bounds: sets and target within the exercise's limits for that stage.
 - Units: an alternative is measured the same way as the exercise it replaces, so the dose carries over as is.
@@ -106,7 +106,7 @@ def check_template(template, profile, stage, current=None):
                     continue
                 if not stage_allowed(e["stage"], stage):
                     errors.append(f"{e['name']} is a stage {e['stage']} movement. Your plan is at stage {stage}, and later "
-                                  "stages are only prescribed after they have been reviewed and unlocked.")
+                                  "stages are only prescribed once they are available and unlocked.")
                     continue
                 if e["slug"] in catalog.FULL_BODY and not inp.get("full_body"):
                     errors.append(f"{e['name']} is part of full-body training, which " +

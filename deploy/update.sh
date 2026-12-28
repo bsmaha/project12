@@ -46,6 +46,7 @@ PHASE=changed
 git checkout --quiet --detach "$NEW"
 "$P12_VENV/bin/pip" install --quiet -r requirements.txt
 manage migrate --noinput
+manage load_catalog  # the exercises, swaps and video candidates of this release
 manage createcachetable
 manage collectstatic --noinput --verbosity 0
 manage check --deploy --fail-level ERROR

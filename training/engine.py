@@ -110,7 +110,7 @@ def suggested_stage(inp):
 
 def entry_stage(inp, active=None):
     """(stage, reasons). Conservative: unknown or zero → foundations; a later stage only when its safety and
-    equipment gates are met and it has been reviewed (active). Never a max test."""
+    equipment gates are met and the server has it active. Never a max test."""
     active = active or S.active_stages()
     want = suggested_stage(inp)
     reasons = []
@@ -128,7 +128,7 @@ def entry_stage(inp, active=None):
         pass
     top = max(active)
     if n > top:
-        reasons.append(f"Your level suggests Stage {n}. Stages after {top} are awaiting a qualified program review, "
+        reasons.append(f"Your level suggests Stage {n}. Stages after {top} aren't available on this site, "
                        f"so you start at Stage {top}.")
         n = top
     return n, reasons
@@ -293,9 +293,9 @@ def rationale(template, profile_today=None):
     if left:
         lines.append("Left out to fit your time, equipment or safety answers: " + ", ".join(left) + ".")
     if inp.get("full_body"):
-        lines.append("The full-body exercises are a draft awaiting review by a qualified exercise professional.")
+        lines.append("The full-body exercises are a draft: no exercise professional has reviewed them.")
     if st["review"] == "draft":
-        lines.append("This stage's prescriptions are a draft awaiting review by a qualified exercise professional.")
+        lines.append("This stage's prescriptions are a draft: no exercise professional has reviewed them.")
     lines.append("To move on: " + st["next"])
     return lines
 
@@ -540,10 +540,9 @@ def stage_status(user, today=None):
                    "label": "Pain or illness in the last 14 days: no stage change" if pain else "No pain reported in the last 14 days"})
     for code, status, detail in stage_gates(nxt, inp):
         checks.append({"code": code, "status": status, "label": detail})
-    reviewed = nxt in S.active_stages()
-    checks.append({"code": "reviewed", "status": "met" if reviewed else "blocked",
-                   "label": "Stage reviewed and available" if reviewed else
-                   f"Stage {nxt} is awaiting review by a qualified exercise professional"})
+    active = nxt in S.active_stages()
+    checks.append({"code": "reviewed", "status": "met" if active else "blocked",  # the code stays: API clients may read it
+                   "label": f"Stage {nxt} is available" if active else f"Stage {nxt} isn't available on this site"})
     out["decision"] = "ready" if all(c["status"] == "met" for c in checks) else "not_yet"
     return out
 

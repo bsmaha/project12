@@ -509,7 +509,7 @@ def schema(request):
                   "item: exercise (ID below), sets and target within that exercise's own limits (exercise_ids → sets, "
                   "target), rest_seconds 15–300, optional from_week 1–52.",
                   "Only exercises available at your plan's stage (exercise_ids → stage, available). Later stages are "
-                  "prescribed only once reviewed and unlocked.",
+                  "prescribed only once available and unlocked.",
                   "Each strength day fits your session length (Profile); mobility days take only mobility exercises "
                   f"and at most {safety.MOBILITY_BUDGET_S // 60} minutes.",
                   "full_body_exercise_ids need full-body training chosen in Profile. Their optional load is one of your listed "
