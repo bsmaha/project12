@@ -1,0 +1,23 @@
+{% extends "project12/base.html" %}
+{# form: EatenForm for a meal already recorded. What was planned stays. #}
+{% block title %}Correct {{ entry.title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen p12-meals">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label="Back" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Correct {{ entry.title }}</h1>
+    <p class="p12-lede">Recorded as {% if entry.status == "done" %}eaten{% else %}skipped{% endif %}. To change what was planned, undo the record first.</p>
+    {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+    <form method="post" style="display:grid;gap:16px">{% csrf_token %}<input type="hidden" name="status" value="{{ entry.status }}">
+      {% if form.done_date %}{% include "project12/app/nutrition/_field.html" with f=form.done_date %}
+      {% include "project12/app/nutrition/_field.html" with f=form.done_time %}
+      {% include "project12/app/nutrition/_field.html" with f=form.instead %}{% endif %}
+      {% include "project12/app/nutrition/_field.html" with f=form.note %}
+      {% if form.figures %}<details class="p12-more"><summary>Nutrition figures (optional)</summary><div style="display:grid;gap:16px">
+        <p style="margin:0;color:var(--p12-muted)">Only if you want to keep them, for example from a label. Nothing is estimated, added up or compared with a target.</p>
+        {% for f in form.figures %}{% include "project12/app/nutrition/_field.html" %}{% endfor %}</div></details>{% endif %}
+      <button class="p12-btn p12-btn--primary">Save</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

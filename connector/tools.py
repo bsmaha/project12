@@ -128,6 +128,8 @@ def call(caller, name, args):
         if rate_limited("mcp-read", user.pk, READS_PER_MINUTE, 60) or (
                 t.write and rate_limited("mcp-draft", user.pk, DRAFTS_PER_HOUR, 3600)):
             raise ToolError("rate_limited", "Too many requests. Try again in a little while.")
+        from training.planner import withdraw_full_body
+        withdraw_full_body(user)
         return {"contract": CONTRACT, **t.fn(caller, **_validate(t, args))}
     except ToolError as e:
         code = e.code

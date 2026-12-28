@@ -4,6 +4,7 @@ lock. Accepted changes create a new plan version and replace only future, unstar
 
 Suggestion kinds:
 - progress / reduce: one variable of one prescription (target OR sets), from comparable evidence.
+- load: the first working weight of a weighted full-body exercise, from the weight the member used (#29).
 - variant: a harder or easier version of the same movement, at its starting numbers.
 - stage_up / stage_down: the next stage when every entry check is met, or the previous one after repeated
   genuine misses at the floor of the key lift. Never automatic.
@@ -18,7 +19,7 @@ from django.db import IntegrityError, transaction
 
 from accounts.models import WEEKDAY_CODES, Profile
 
-from . import engine, planner
+from . import catalog, engine, planner
 from . import stages as S
 from .models import AdjustmentDecision, PlanVersion, ScheduledSession
 
@@ -46,38 +47,51 @@ def _name(slug):
 def _item_suggestions(user, versions, meta, today):
     out, floors = [], []
     template = versions[0].template
+    pain = meta["inputs"].get("full_body") and engine.pain_recent(user, today)
     for slug, sets, target, main in engine.prescriptions(template):
-        if slug not in engine.EXERCISES:
+        if slug not in engine.EXERCISES or (slug in catalog.FULL_BODY and not S.full_body_released()):
             continue
         unit = engine.EXERCISES[slug].get("unit", "reps")
-        since = engine.prescription_since(versions, slug, sets, target)
-        attempts = engine.comparable(user, slug, sets, target, since, today)
+        load = engine.load_of(template, slug)
+        since = engine.prescription_since(versions, slug, sets, target, load)
+        attempts = engine.comparable(user, slug, sets, target, since, today, load)
         kinds = [engine.classify(a) for a in attempts]
-        kind, change, _ = engine.decide_item(slug, unit, sets, target, kinds, meta)
+        if slug in catalog.LOADED and not load:
+            kind, change, why = engine.decide_load(slug, attempts, meta["inputs"])
+        else:
+            kind, change, why = engine.decide_item(slug, unit, sets, target, kinds, meta, load)
+        if pain and {slug, (change or {}).get("exercise")} & catalog.FULL_BODY and kind in ("load", "progress", "variant_up"):
+            continue  # pain anywhere lately: the optional work never steps up, whichever exercise it was
         if kind in ("hold", "ceiling"):
             continue
         if kind == "floor":
             if main:
                 floors.append((slug, attempts))
             continue
-        need = 2 if kind in ("reduce", "variant_down") else engine.item_limits(slug, unit, meta).get("evidence", 2)
+        need = 1 if slug in catalog.LOADED and not load else 2 if kind in ("reduce", "variant_down") else engine.item_limits(slug, unit, meta).get("evidence", 2)
         evidence = ",".join(str(a.session_id) for a in attempts[:need])
         name, sfx = _name(slug), _unit_suffix(slug)
-        now = f"{sets} × {target}{sfx}"
-        if kind == "progress":
-            new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
-            what = "Add a set" if "sets" in change else "One more step"
+        now = f"{sets} × {target}{sfx}" + (f" with {load}" if load else "")
+        new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
+        if load or "load" in change:
+            new += f" with {change.get('load', load)}"
+        if kind == "load":
+            text = (f"Your last {name.lower()} session felt comfortable. Keep that as your working weight: {new}. It goes up only "
+                    "after more comfortable sessions, and only if you accept." if why == "comfortable" else
+                    f"Your last {name.lower()} session was {'hard' if why == 'hard' else 'under target'}. Start lighter: {new}.")
+        elif kind == "progress":
+            what = "Add a set" if "sets" in change else "Next weight, fewer reps" if "load" in change else "One more step"
             text = (f"Your last {need} {name.lower()} sessions at {now} felt comfortable, with every set at target. "
                     f"{what}: {new}.")
         elif kind == "reduce":
-            new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
             text = f"The last two {name.lower()} sessions at {now} came in under target. Next: {new}."
         else:
             other = _name(change["exercise"])
+            now = f"{sets} × {target}{sfx}"
             new = f"{other} {change['sets']} × {change['target']}{_unit_suffix(change['exercise'])}"
             text = (f"{name} at {now} has felt comfortable at the top of its range. Move to the harder version: {new}."
                     if kind == "variant_up" else
-                    f"{name} came in under target twice at its easiest numbers. Switch to the easier version: {new}.")
+                    f"{name} came in under target{' twice at its easiest numbers' if need > 1 else ''}. Switch to the easier version: {new}.")
             direction = "up" if kind == "variant_up" else "down"
             kind = "variant"
         out.append({"key": f"{kind}:{slug}:{sets}x{target}:{evidence}", "kind": kind, "title": name, "text": text,
@@ -183,7 +197,7 @@ def preview(user, suggestion):
 
 
 def _new_template(user, version, s):
-    if s["kind"] in ("progress", "reduce", "variant"):
+    if s["kind"] in ("progress", "reduce", "variant", "load"):
         return engine.apply_change(version.template, s["slug"], s["sets"], s["target"], s["change"])
     if s["kind"] in ("stage_up", "stage_down"):
         return engine.stage_template(user, s["stage"])
@@ -203,6 +217,7 @@ SOURCES = {"stage_up": "stage", "stage_down": "stage", "maintain": "stage", "fre
 @transaction.atomic
 def decide(user, key, accept):
     """Accept or dismiss one current suggestion. Re-checks it under a lock; a stale or answered one changes nothing."""
+    planner.withdraw_full_body(user)
     profile = Profile.objects.select_for_update().get(user=user)
     current = {s["key"]: s for s in suggestions(user)}
     s = current.get(key)

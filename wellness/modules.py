@@ -15,15 +15,16 @@ class Module:
 
 
 MODULES = [
-    Module("nutrition", "Nutrition and meal planning", "Plan meals on a day and mark them eaten or skipped.", "Meal"),
+    Module("nutrition", "Nutrition and meal planning", "Plan meals and repeats, keep recipes and make a shopping list. No calorie targets.", "Meal",
+           home="nutrition:week", home_label="Meals, recipes and shopping list"),
     Module("supplements", "Supplement tracking", "Plan what you already take and mark it taken or skipped. It never suggests a dose.",
            "Supplement", done="Taken", missed="Not logged",
            home="supplements:home", home_label="Your supplements"),
-    Module("measurements", "Body measurements and health screenings", "Plan when to measure or book a check. Recording values comes later.",
-           "Measurement"),
+    Module("measurements", "Body measurements and health screenings", "Record measurements and results you were given, and see how they change. No targets, scores or advice.",
+           "Measurement", home="measurements:home", home_label="Your measurements"),
     Module("photos", "Progress photographs", "Add dated front, side and back photos and compare two dates. Only you can see them.",
            "Photo check-in", missed="No photos", home="photos:journal", home_label="Your progress photos"),
-    Module("strength", "Full-body strength training", "Coming later. Turning it on saves your choice and changes nothing in your pull-up plan."),
+    Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
 ]
 BY_CODE = {m.code: m for m in MODULES}
 CODES = [m.code for m in MODULES]

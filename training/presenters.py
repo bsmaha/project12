@@ -1,6 +1,7 @@
 """Turn models into the plain dicts the logic-free design templates expect."""
 from types import SimpleNamespace
 
+from .engine import load_note
 from .models import ExerciseVideo, UserVideoChoice
 
 
@@ -35,7 +36,12 @@ def exercise_view(exercise, user=None):
 def target_text(attempt):
     unit = "s" if attempt.unit == "seconds" else ""
     side = " each side" if attempt.exercise.per_side else ""
-    return f"{attempt.sets_planned} × {attempt.target}{unit}{side}"
+    return f"{attempt.sets_planned} × {attempt.target}{unit}{side}{load_note(attempt.exercise.slug, attempt.weight)}"
+
+
+def weights_used(attempt):
+    """The weights the logged sets were done with, in order, each once."""
+    return ", ".join(dict.fromkeys(s.load for s in attempt.sets.all() if s.load))
 
 
 def results_display(attempt):

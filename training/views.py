@@ -24,7 +24,7 @@ from . import adjust, catalog, engine, planner, stages, workouts
 from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
-                         target_text)
+                         target_text, weights_used)
 
 
 # ---- gate ---------------------------------------------------------------------------------------------------------
@@ -42,6 +42,8 @@ def app_view(onboarded=True):
                 return redirect(f"{reverse('accept_terms')}?next={quote(request.get_full_path())}")
             if onboarded and not user.profile.onboarded_at:
                 return redirect("onboarding")
+            if onboarded:
+                planner.withdraw_full_body(user)
             return view(request, *args, **kwargs)
         return wrapper
     return deco
@@ -296,10 +298,13 @@ def attempt_view(request, pk):
     attempts = list(session.attempts.select_related("exercise").prefetch_related("sets"))
     sets = list(attempt.sets.all())
     current = next((s for s in sets if s.status == "pending"), None)
+    weights = workouts.weight_options(attempt, request.user.profile)  # empty unless this exercise takes one
     if current is None:
         phase = "done"
     elif attempt.resting_until is not None:
         phase = "rest"
+    elif weights and (not attempt.weight or "weight" in request.GET):
+        phase = "weight"
     elif attempt.unit == "seconds":
         phase = "hold"
     else:
@@ -314,7 +319,8 @@ def attempt_view(request, pk):
     ctx = {
         "session": _session_ctx(session),
         "attempt": {"pk": attempt.pk, "index": attempts.index(next(a for a in attempts if a.pk == attempt.pk)) + 1,
-                    "total": len(attempts), "steps": steps, "exercise": exercise_view(attempt.exercise, request.user)},
+                    "total": len(attempts), "steps": steps, "exercise": exercise_view(attempt.exercise, request.user),
+                    "weight": attempt.weight, "can_change_weight": len(weights) > 1 and phase == "set"},
         "sets": [{"number": s.number, "target": s.target, "actual": s.actual, "status": s.status, "unit": attempt.unit} for s in sets],
         "current_set": {"pk": current.pk, "number": current.number, "target": current.target,
                         "unit": "seconds" if attempt.unit == "seconds" else "reps"} if current else None,
@@ -328,6 +334,11 @@ def attempt_view(request, pk):
     if phase == "rest":
         left = (attempt.resting_until - timezone.now()).total_seconds()
         ctx["rest"] = {"ends_at": attempt.resting_until, "seconds": attempt.rest_seconds, "display": fmt_seconds(max(0, left))}
+    if phase == "weight":
+        last = (SetResult.objects.filter(attempt__session__user=request.user, attempt__exercise=attempt.exercise, load__in=weights)
+                .order_by("-logged_at").values_list("load", flat=True).first())
+        ctx["weights"] = weights
+        ctx["picked"] = attempt.weight if attempt.weight in weights else last or weights[0]
     if phase == "hold":
         ctx["hold"] = {"started_at": current.started_at}
     if nxt is not None:
@@ -376,6 +387,18 @@ def log_set(request, pk):
     if as_json:
         return JsonResponse({"saved": True, "client_id": client_id})
     return redirect("workouts:attempt", SetResult.objects.get(pk=pk).attempt_id)
+
+
+@require_POST
+@app_view()
+def choose_weight(request, pk):
+    try:
+        workouts.choose_weight(request.user, pk, request.POST.get("weight", ""))
+    except SessionExercise.DoesNotExist:
+        raise Http404
+    except workouts.Refused as e:
+        messages.info(request, str(e))
+    return redirect("workouts:attempt", pk)
 
 
 @require_POST
@@ -435,7 +458,8 @@ def swap(request, pk):
         reason = request.POST.get("reason", "")
         try:
             new = workouts.swap(request.user, attempt.pk, chosen, reason if reason in dict(SWAP_REASONS) else "")
-        except workouts.Refused:
+        except workouts.Refused as e:
+            messages.info(request, str(e))
             return redirect("workouts:attempt", attempt.pk)
         return redirect("workouts:attempt", new.pk)
     ctx = {"attempt": {"pk": attempt.pk, "exercise": {"name": attempt.exercise.name}},
@@ -469,6 +493,7 @@ def recap(request, pk):
     attempts = list(session.attempts.select_related("exercise", "substituted_from").prefetch_related("sets"))
     for a in attempts:
         a.results_display = results_display(a)
+        a.weights_used = weights_used(a)
     complete = workouts.is_complete(session)
     duration = ""
     if session.started_at:
@@ -632,7 +657,7 @@ def plan(request):
             sg["before"], sg["after"] = adjust.preview(user, sg)
     status = engine.stage_status(user, today_d) if version else None
     if status:
-        if status["decision"] in ("top", "not_yet") and any(x["kind"] in ("progress", "reduce", "variant") for x in sugg):
+        if status["decision"] in ("top", "not_yet") and any(x["kind"] in ("progress", "reduce", "variant", "load") for x in sugg):
             status["decision"] = "adjust"
         status["decision_label"] = engine.DECISION_LABELS[status["decision"]]
         for c in status["checks"]:
@@ -643,6 +668,7 @@ def plan(request):
                     "paused": bool(profile.paused_at)},
            "suggestions": sugg, "stage": status, "why": engine.rationale(version.template) if version else []}
     ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
+    ctx["module_links"] = wellness.links(user)
     return render(request, "project12/app/plan.html", ctx)
 
 
@@ -741,7 +767,7 @@ def progress(request):
                         ("This week", this_week.filter(status__in=["completed", "partial"]).count(), f"of {this_week.count()} planned"),
                         ("Sets logged", sets_logged.count(), "all time")]
         best = []
-        for ex in Exercise.objects.filter(unit="reps", pk__in=sets_logged.values("attempt__exercise")):
+        for ex in Exercise.objects.filter(unit="reps", pk__in=sets_logged.values("attempt__exercise")).exclude(slug__in=catalog.LOADED):
             ex_sets = sets_logged.filter(attempt__exercise=ex).order_by("logged_at")
             firsts = ex_sets[:1]
             top_set = ex_sets.order_by("-actual").first()
@@ -750,7 +776,8 @@ def progress(request):
         ctx["best_sets"] = best[:6]
     ctx["journey"] = _journey(request.user)
     ctx["ai_links"] = coach_hooks.progress_links(request.user)
-    ctx["photos_on"] = "photos" in wellness.enabled(request.user)
+    ctx["measurements_on"] = "measurements" in wellness.enabled(user)
+    ctx["photos_on"] = "photos" in wellness.enabled(user)
     return render(request, "project12/app/progress.html", ctx)
 
 

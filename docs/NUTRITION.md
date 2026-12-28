@@ -1,0 +1,37 @@
+# Nutrition and meal planning
+Issue [#26](https://github.com/bsmaha/project12/issues/26), built on [optional features](WELLNESS.md). Code: `nutrition/`. Off until the member turns it on; while it is off, every page here answers 403 and Today, Plan and emails show nothing of it.
+
+## What it does
+- **Week** (`/app/meals/`): seven days of meals, linked from Today, the day page and Plan.
+- **Meal**: breakfast, lunch, dinner, snack or a name of the member's own, with an optional time, portion, recipe, note, servings to shop for and changes for others at the table.
+- **Repeat**: every day, every week or every 2 weeks. A weekly rotation is one weekly meal per slot. **Copy this week** adds a week's meals to up to 8 later weeks, so any week can serve as a template.
+- **Record**: eaten, skipped, or something else instead. Nutrition figures can be typed in afterwards; nothing is estimated, added up or compared with a target.
+- **Recipes** and one **shopping list**.
+- **Food preferences**: only asked for after the member opts in there; opting out deletes them.
+
+## How it is stored
+A meal is a `wellness.DayEntry` (day, time, title, note, status) plus a `Meal` row for the rest. An entry added with the short "Add entry" form has no `Meal` until it is edited.
+
+`MealRepeat` writes real entries ahead of time (`services.ensure`): at least six weeks, and up to a year when a later week is opened. Pages and `send_reminders` call it before they read. Days that passed without a visit are not filled in afterwards.
+
+| Change | What it touches |
+|---|---|
+| Only this day | That entry. Later changes to the repeat leave it alone |
+| This and later days | Only from today on; the services refuse a past day. The repeat, and its later entries that are still planned and weren't changed on their own. Another day or rhythm ends the repeat and starts a new one |
+| Edit a recipe | Planned meals follow it. Past and recorded meals keep a copy of the old one (`kept_recipe`) |
+| Undo a record | Clears what was actually eaten (replacement, nutrition figures); the plan stays |
+| Delete a recipe | Every meal and repeat that uses it keeps a copy |
+
+## Shopping list
+Made from the recipes of the meals in a range of up to 31 days, scaled to the servings to shop for. Skipped meals, leftovers, meals replaced by something else and meals already eaten when the list is made need nothing.
+
+- Ingredients are typed one per line and read by `ingredients.py`. The same name (ignoring case and a plural s) is one item.
+- Amounts are added only within g/kg, ml/l, tsp/tbsp, oz/lb, or the same unit. Cups, cans and grams of one ingredient stay separate lines. Nothing is converted by a guess.
+- Updating the list keeps the member's own items and keeps a tick while the ticked amount still covers the need. If more is needed, the item opens again and says how much is already there.
+- Categories are first guessed from a short word list. Moving an item is remembered.
+
+## Allergies
+A warning compares words in the title and ingredients with the foods the member wrote down. It can't know what a product contains, and every place that asks for or details them says so.
+
+## Not here
+Import, sharing with the AI coach or MCP apps, food databases, retailer links and calorie targets. Export has everything above under "Optional features"; Your data deletes it, also while the feature is off.

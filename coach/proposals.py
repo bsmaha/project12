@@ -17,7 +17,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from training import adjust, planner, safety
+from training import adjust, planner, safety, workouts
 from training.models import ScheduledSession
 
 from .models import CoachProposal
@@ -180,11 +180,12 @@ def _swap(session, slug, alt_slug):
     alt = a.exercise.approved_alternatives().get(alternative__slug=alt_slug).alternative
     if safety.swap_error(a, alt):
         raise _NoLongerFits
+    a.load, a.load_chosen = workouts.carry_weight(a, alt, Profile.objects.get(user=session.user))
     a.substituted_from = a.substituted_from or a.exercise
     a.exercise = alt
     a.unit = alt.unit
     a.substitution_reason = "coach"
-    a.save(update_fields=["substituted_from", "exercise", "unit", "substitution_reason"])
+    a.save(update_fields=["substituted_from", "exercise", "unit", "substitution_reason", "load", "load_chosen"])
 
 
 def apply(user, pk):

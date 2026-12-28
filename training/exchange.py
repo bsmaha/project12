@@ -21,8 +21,9 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import EQUIPMENT_LABELS
 
-from . import planner, safety
-from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession
+from . import catalog, planner, safety
+from . import stages as S
+from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession, SetResult
 from .views import app_view
 
 EXPORT_SCHEMA = "project12.export.v1"
@@ -33,7 +34,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Health Connect", "Records imported by the Android companion, with their source and unit", False),
-    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements and reminders you added", False),
+    ("wellness", "Optional features", "Which optional features are on, and the meals, supplements, reminders, measurements and screening results you added", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
@@ -51,6 +52,8 @@ def build_export(user, parts):
                           "session_minutes": p.session_minutes, "strength_days": p.strength_day_list,
                           "gentle_start": p.gentle_start, "plan_paused": bool(p.paused_at)}
         out["equipment"] = [{"id": c, "label": EQUIPMENT_LABELS.get(c, c)} for c in p.equipment]
+        if p.training_focus == "full_body" or p.strength_gear:
+            out["full_body"] = {"focus": p.training_focus, "weights": p.strength_gear}
         out["goals"] = {"pullups": p.goal_pullups, "check_in_date": p.target_date.isoformat() if p.target_date else None}
         out["pullup_tests"] = [{"date": t.date.isoformat(), "count": t.count} for t in PullupTest.objects.filter(user=user)]
     if "plan" in parts:
@@ -76,7 +79,8 @@ def build_export(user, parts):
                     "substitution_reason": a.substitution_reason or None, "unit": a.unit, "target": a.target,
                     "rest_seconds": a.rest_seconds, "stop_reason": a.stop_reason or None,
                     "sets": [{"number": r.number, "target": r.target, "actual": r.actual, "status": r.status, "extra": r.is_extra,
-                              "logged_at": r.logged_at.isoformat() if r.logged_at else None} for r in a.sets.all()]})
+                              "logged_at": r.logged_at.isoformat() if r.logged_at else None, **({"load": r.load} if r.load else {})}
+                             for r in a.sets.all()], **({"load": a.load} if a.load else {})})
             if "sessions" in parts or s.started_at is None:
                 sessions.append(row)
         out["sessions" if "sessions" in parts else "schedule"] = sessions
@@ -118,14 +122,15 @@ def build_csv(user, with_notes):
     buf = io.StringIO()
     w = csv.writer(buf)
     head = ["session_date", "session_status", "exercise", "substituted_from", "set", "target", "actual", "unit", "set_status"]
-    w.writerow(head + (["session_note"] if with_notes else []))
+    with_load = SetResult.objects.filter(attempt__session__user=user).exclude(load="").exists()
+    w.writerow(head + (["load"] if with_load else []) + (["session_note"] if with_notes else []))
     for s in ScheduledSession.objects.filter(user=user, started_at__isnull=False).order_by("date").prefetch_related(
             "attempts__sets", "attempts__exercise", "attempts__substituted_from"):
         for a in s.attempts.all():
             for r in a.sets.all():
                 row = [s.date.isoformat(), s.status, a.exercise.slug, a.substituted_from.slug if a.substituted_from else "",
                        r.number, r.target, "" if r.actual is None else r.actual, a.unit, r.status]
-                w.writerow(row + ([s.note] if with_notes else []))
+                w.writerow(row + ([r.load] if with_load else []) + ([s.note] if with_notes else []))
     return buf.getvalue()
 
 
@@ -197,7 +202,7 @@ def validate(user, data):
         errors.append("rationale must be plain text up to 4000 characters.")
         rationale = ""
     tpl = data.get("template")
-    known = {e.slug: e for e in Exercise.objects.filter(published=True)}
+    known = {e.slug: e for e in Exercise.objects.all() if e.published or e.slug in catalog.FULL_BODY}
     clean_tpl = {"schema": "project12.template.v1", "strength": [], "mobility": []}
     if isinstance(tpl, dict) and tpl.get("schema") in ("project12.template.v1", "project12.template.v2"):
         # an exported template re-imports unchanged; the engine's own notes (meta) are recomputed, never trusted
@@ -221,7 +226,7 @@ def validate(user, data):
                 title = kind.title()
             items = []
             for it in day["items"]:
-                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week", "main", "required"}:
+                if not isinstance(it, dict) or set(it) - {"exercise", "sets", "target", "rest_seconds", "from_week", "main", "required", "load"}:
                     errors.append(f"{kind} day {di}: each item has only exercise, sets, target, rest_seconds and from_week.")
                     continue
                 ex = known.get(it.get("exercise"))
@@ -243,6 +248,11 @@ def validate(user, data):
                 clean = {"exercise": ex.slug, "sets": it["sets"], "target": it["target"], "rest_seconds": rest}
                 if "from_week" in it:
                     clean["from_week"] = it["from_week"]
+                if "load" in it:
+                    if not isinstance(it["load"], str) or not 1 <= len(it["load"]) <= 40:
+                        errors.append(f"{ex.name}: load must be one of the weights you listed, written the way the export shows it.")
+                        continue
+                    clean["load"] = it["load"]
                 # key/required flags come from the stage definitions (below), never from the file
                 items.append(clean)
             clean_tpl[kind].append({"title": title, "items": items})
@@ -257,7 +267,7 @@ def validate(user, data):
         if days:
             check_profile = copy.copy(profile)
             check_profile.strength_days = ",".join(days)
-        errors += safety.check_template(clean_tpl, check_profile, safety.member_stage(latest))
+        errors += safety.check_template(clean_tpl, check_profile, safety.member_stage(latest), latest.template)
     if errors:
         return list(dict.fromkeys(errors)), warnings, None
     return [], warnings, {"base": base, "effective_date": eff, "strength_days": days, "template": clean_tpl, "rationale": rationale}
@@ -280,8 +290,8 @@ def diff(user, cleaned):
         for slug in list(old_items) + [k for k in new_items if k not in old_items]:
             name = names.get(slug, (slug, "reps"))[0]
             a, n = old_items.get(slug), new_items.get(slug)
-            before = f"{a.sets_planned}×{a.target}" if a else ""
-            after = f"{n['sets']}×{n['target']}" if n else ""
+            before = f"{a.sets_planned}×{a.target}" + (f" · {a.load}" if a.load else "") if a else ""
+            after = f"{n['sets']}×{n['target']}" + (f" · {n['load']}" if n.get("load") else "") if n else ""
             if before != after:
                 changes.append({"date": s.date, "exercise": name, "before": before, "after": after,
                                 "kind": "changed" if a and n else ("added" if n else "removed")})
@@ -403,8 +413,9 @@ def import_apply(request, token):
 
 def _rollback_errors(user, target):
     """An older plan is checked against today's settings, stage gate and session length before it can come back."""
-    return safety.check_template(target.template, user.profile,
-                                 min(safety.member_stage(target), safety.member_stage(planner.latest_version(user))))
+    latest = planner.latest_version(user)
+    return safety.check_template(target.template, user.profile, min(safety.member_stage(target), safety.member_stage(latest)),
+                                 latest.template)
 
 
 @app_view()
@@ -419,6 +430,9 @@ def rollback(request, number):
             errors = _rollback_errors(user, target)  # checked under the lock, with the fresh profile
             if not errors:
                 today = user.profile.today()
+                if user.profile.full_body and not planner.is_full_body(target):  # the focus follows the plan it returns to
+                    user.profile.training_focus = "pullups"
+                    user.profile.save(update_fields=["training_focus"])
                 v = planner.new_version(user, copy.deepcopy(target.template), "rollback", today,
                                         f"Rolled back to the prescriptions of plan v{target.number}", stage=target.stage)
                 planner.regenerate(user, v, today)
@@ -469,9 +483,13 @@ def schema(request):
                   "prescribed only once reviewed and unlocked.",
                   "Each strength day fits your session length (Profile); mobility days take only mobility exercises "
                   f"and at most {safety.MOBILITY_BUDGET_S // 60} minutes.",
+                  "full_body_exercise_ids need full-body training chosen in Profile. Their optional load is one of your listed "
+                  "weights as the export writes it, never heavier than your plan's current one.",
                   "Key and required items are set by the stage, not by the file; main/required in a file are ignored.",
                   "Plain text only. HTML or script content is rejected. Maximum file size 64 KB."],
         "exercise_ids": {e.slug: _schema_entry(e) for e in Exercise.objects.filter(published=True)},
+        "full_body_exercise_ids": {e.slug: {**_schema_entry(e), "available": S.full_body_released(), "takes_load": e.slug in catalog.LOADED}
+                                   for e in Exercise.objects.filter(slug__in=catalog.FULL_BODY)},
         "example": example,
     }
     return JsonResponse(doc, json_dumps_params={"indent": 2})

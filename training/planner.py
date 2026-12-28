@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from accounts.models import WEEKDAY_CODES
 
+from . import catalog, loads
 from .models import Exercise, PlanVersion, ScheduledSession, SessionExercise, SetResult
 
 HORIZON_DAYS = 28
@@ -85,6 +86,8 @@ def resolve_exercise(slug, profile, exercises, stage=1):
     for c in candidates:
         if not safety.stage_allowed(c.stage, stage):
             continue
+        if c.slug in catalog.FULL_BODY and not profile.full_body:
+            continue
         if profile.gentle_start and c.overhead:
             continue
         if c.usable_with(profile.has):
@@ -135,7 +138,8 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
     for order, (ex, it) in enumerate(resolved, start=1):
         a = SessionExercise.objects.create(
             session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
-            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds))
+            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds),
+            load=loads.carry(ex.slug, it.get("load"), profile.strength_gear))
         SetResult.objects.bulk_create([SetResult(attempt=a, number=n, target=a.target) for n in range(1, a.sets_planned + 1)])
     return s
 
@@ -170,6 +174,7 @@ def extend(user, until=None, start=None):
 
 
 def ensure_horizon(user):
+    withdraw_full_body(user)
     profile = user.profile
     if profile.paused_at or not profile.onboarded_at:
         return
@@ -202,6 +207,27 @@ def regenerate(user, version, from_date):
     extend(user, start=from_date)
 
 
+def is_full_body(version):
+    from . import engine
+    return version is not None and bool((engine.meta_of(version.template).get("inputs") or {}).get("full_body"))
+
+
+def _carry(user, prev, profile):
+    """The template whose progress a rebuilt plan keeps. Changing focus drops exercises, so progress on them is looked
+    up in the last plan of the other focus while it is still recent enough to count as evidence."""
+    from . import engine
+    if is_full_body(prev) == profile.full_body:
+        return prev.template
+    after = prev
+    for v in PlanVersion.objects.filter(user=user, number__lt=prev.number).order_by("-number"):
+        if is_full_body(v) == profile.full_body:
+            if (profile.today() - after.effective_date).days <= engine.WINDOW_DAYS:
+                return {"strength": [*prev.template.get("strength", []), *v.template.get("strength", [])]}
+            break
+        after = v
+    return prev.template
+
+
 def rebuilt_template(user, profile=None):
     """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
     from . import engine
@@ -220,7 +246,7 @@ def rebuilt_template(user, profile=None):
         if test is None or test.count < inp["goal"]:
             mode = "build"  # a new, higher goal: building again, from the progress already earned
             reasons.append(f"Your new goal of {inp['goal']} is above your last recorded check, so the plan builds again.")
-    t = engine.build(inp, n=n, mode=mode, carry=prev.template)
+    t = engine.build(inp, n=n, mode=mode, carry=_carry(user, prev, profile))
     t["meta"]["reasons"] = reasons + t["meta"].get("reasons", [])
     return t
 
@@ -235,6 +261,97 @@ def revise_from_settings(user, rationale="Settings changed"):
     v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
     regenerate(user, v, today)
     return v
+
+
+class Refused(Exception):
+    """A settings change that no longer applies. The message is safe to show; nothing was changed."""
+
+
+@transaction.atomic
+def apply_settings(user, changes, base, reason, gear=None):
+    """Save previewed settings and rebuild the plan. Everything is re-checked under the member's lock, which turning a
+    module off and deleting its weights also take, so an old preview can't bring either back."""
+    from wellness.services import ModuleOff, require_on
+    strength = bool(changes.keys() & {"training_focus", "strength_gear"})
+    if strength:  # before the profile, the order `wellness.services.set_enabled` locks in
+        try:
+            require_on(user, "strength")
+        except ModuleOff:
+            raise Refused("Full-body training was turned off since this preview. Nothing was changed.") from None
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if latest_version(user).number != base:
+        raise Refused("Your plan changed since this preview. Nothing was changed; try again.")
+    if strength and (profile.strength_gear or {}) != (gear or {}):
+        raise Refused("Your listed weights changed since this preview. Nothing was changed; try again.")
+    for k, v in changes.items():
+        setattr(profile, k, dt.date.fromisoformat(v) if k == "target_date" and v else v)
+    profile.save()
+    user.profile = profile
+    if (strength and changes.keys() <= {"training_focus", "strength_gear"} and not profile.full_body
+            and not is_full_body(latest_version(user))):
+        return None  # saved for later: nothing in the plan depends on it
+    return revise_from_settings(user, reason)
+
+
+def _back_to_pull_ups(user, reason):
+    """Future sessions follow the pull-up plan. A missed full-body day could still be offered late on Today, so it stays
+    in history as skipped instead."""
+    ScheduledSession.objects.filter(
+        user=user, date__lt=user.profile.today(), status="planned", started_at__isnull=True,
+        pk__in=SessionExercise.objects.filter(session__user=user, exercise__slug__in=catalog.FULL_BODY).values("session"),
+    ).update(status="skipped", status_reason="plan changed")
+    revise_from_settings(user, reason)
+
+
+def withdraw_full_body(user):
+    """Runs before every page and training write. On a server without the full-body release, a plan made while it had one
+    goes back to pull-ups, and the full-body sets still open in a started workout close as skipped. Logged sets,
+    finished sessions, the member's choice and their weights stay."""
+    from .stages import full_body_released
+    if full_body_released():
+        return
+    started = ScheduledSession.objects.filter(
+        user=user, started_at__isnull=False, finished_at__isnull=True,
+        pk__in=SetResult.objects.filter(status="pending", attempt__exercise__slug__in=catalog.FULL_BODY).values("attempt__session"))
+    if started.exists():
+        with transaction.atomic():  # session before sets, the order the workout itself locks in
+            held = [s.pk for s in started.order_by("pk").select_for_update()]
+            open_sets = SetResult.objects.filter(attempt__session__in=held, status="pending", attempt__exercise__slug__in=catalog.FULL_BODY)
+            attempts = list(open_sets.values_list("attempt_id", flat=True))
+            open_sets.update(status="skipped", logged_at=timezone.now())
+            SessionExercise.objects.filter(pk__in=attempts).update(resting_until=None, stop_reason="withdrawn")
+    if user.profile.training_focus == "full_body" and is_full_body(latest_version(user)):
+        with transaction.atomic():
+            user.profile = type(user.profile).objects.select_for_update().get(user=user)
+            if is_full_body(latest_version(user)):
+                _back_to_pull_ups(user, "Full-body training isn't available yet, so the plan is back to pull-ups")
+
+
+@transaction.atomic
+def stop_full_body(user):
+    """The strength module was turned off: future sessions go back to the pull-up plan. Listed weights are kept."""
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if profile.training_focus != "full_body":
+        return
+    profile.training_focus = "pullups"
+    profile.save(update_fields=["training_focus"])
+    user.profile = profile
+    if is_full_body(latest_version(user)):
+        _back_to_pull_ups(user, "Full-body training turned off")
+
+
+@transaction.atomic
+def forget_gear(user):
+    """Delete the listed weights. A full-body plan continues with the versions that need none."""
+    profile = type(user.profile).objects.select_for_update().get(user=user)
+    if not profile.strength_gear:
+        return 0
+    n, profile.strength_gear = loads.count(profile.strength_gear), {}
+    profile.save(update_fields=["strength_gear"])
+    user.profile = profile
+    if profile.full_body:
+        revise_from_settings(user, "Listed weights deleted")
+    return n
 
 
 # ---- can't train today ---------------------------------------------------------------------------------------------

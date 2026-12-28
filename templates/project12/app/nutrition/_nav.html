@@ -1,0 +1,7 @@
+{# active: "week" | "recipes" | "shopping" | "preferences" #}
+<nav class="p12-chip-row p12-noprint" aria-label="Meals">
+  <a href="{% url 'nutrition:week' %}"{% if active == "week" %} aria-current="true"{% endif %}>Week</a>
+  <a href="{% url 'nutrition:recipes' %}"{% if active == "recipes" %} aria-current="true"{% endif %}>Recipes</a>
+  <a href="{% url 'nutrition:shopping' %}"{% if active == "shopping" %} aria-current="true"{% endif %}>Shopping list</a>
+  <a href="{% url 'nutrition:preferences' %}"{% if active == "preferences" %} aria-current="true"{% endif %}>Preferences</a>
+</nav>

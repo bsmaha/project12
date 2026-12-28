@@ -203,6 +203,7 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Stages 2–5 templates, limits, exits | **draft** | enabled for the closed owner beta (`P12_ACTIVE_STAGES=1,2,3,4,5`); not reviewed for public release |
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
+| Full-body exercises and their progression numbers (section 12) | **draft** | no: off unless `P12_FULL_BODY=1`, which is for test servers only |
 | Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
 | Decision rules (sections 3–6) | engineering draft, fully tested | all five stages available in the closed owner beta |
 
@@ -332,3 +333,64 @@ Simulations test the algorithm on synthetic data. **They are not predictions abo
 - Only one program (pull-ups) exists; goals are counts of strict pull-ups.
 - The AI Coach and MCP read `stage_status` through the shared coaching context. Their proposals for stage moves use
   the same `adjust.decide()` path once the #5/#6 branches merge with this one.
+
+## 12. Optional full-body training (#29)
+
+**Draft content awaiting review by a qualified exercise professional.** It needs all three of:
+
+1. the server release switch `P12_FULL_BODY=1` (environment, **off by default**, `stages.full_body_released()`);
+2. the member's `strength` module turned on;
+3. "Pull-ups and full body" chosen in Profile → Full-body training, through the usual Now / After preview.
+
+Without all three, every plan is built exactly as before.
+
+**While the switch is off**, members can still save their choice and weights, and the page says it isn't available yet.
+No full-body exercise can be planned, imported, rolled back to, swapped to, progressed or started. If the switch is turned
+off after plans were made, `planner.withdraw_full_body` runs before every app page, API or MCP call, training write and workout reminder:
+future sessions go back to pull-ups, missed full-body days close as skipped, and full-body sets still open in a started
+workout close as skipped. Logged sets, finished sessions, the saved choice and the weights stay. Turning the switch on
+later changes no plan by itself: the member reviews and applies it again.
+
+**Testing only.** Set `P12_FULL_BODY=1` on a local or closed test server, run `load_catalog`, and restart. The tests turn it
+on themselves. **Production stays at `0`** until a qualified exercise professional has reviewed the exercises and numbers,
+the sign-off is recorded in `docs/reviews/full-body.md` (who, date, changes, rules version), and the owner has approved it.
+
+**Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in
+`stages.FULL_BODY`. An exercise the stage already prescribes keeps the stage's numbers. Stage gates, exits, days, session
+length, evidence rules, approval and pain pauses are unchanged. The rationale states the weekly sets next to the pull-up
+plan's; a new plan has at most 1.5 times as many, in the
+same minutes. (With no bar and no band the pull-up plan is mostly empty, about 12 sets a week; full body then has up to 20.)
+
+| Slot | First choice | Without that equipment |
+|---|---|---|
+| Squat | goblet squat | bodyweight squat |
+| Hinge | Romanian deadlift | glute bridge |
+| Press | dumbbell bench press (pair and bench) | floor press (pair), then incline push-up |
+| Row | one-arm row | band row, or left out |
+| One leg | supported split squat | none needed |
+
+There is no overhead press: overhead loading waits for the professional review.
+
+**Weights** (`training/loads.py`). `Profile.strength_gear` lists dumbbell pairs, single dumbbells, kettlebells and a bench,
+in kg or lb. Nothing is estimated from age, sex or body size. An unlisted weight is never prescribed.
+
+1. *Baseline.* A weighted exercise starts without a weight. In the session the member picks a listed one that feels easy
+   with 3+ reps to spare. There is no max test.
+2. *Working weight.* After that session, one suggestion: keep that weight if it was comfortable, or the next lighter one if
+   it was hard or under target. Never a heavier one.
+3. *Progress.* Two comfortable sessions at the same sets, reps and weight → +2 reps, from 6 up to 12. At 12, the next listed weight,
+   back at 6 reps. When there is none, or it is more than 50% and more than 2.5 kg (5 lb) heavier, a set is added instead.
+4. *Reduce.* Two sessions under target → fewer reps, then fewer sets, then a lighter weight, then the version without weights.
+5. *Pain.* Any pain or illness in the last 14 days holds every step up of the full-body exercises, on top of the plan pause.
+
+During a workout the member can switch to a lighter listed weight, never above the planned one. Each set stores the weight
+it was done with, and mixed or different weights are not evidence. Imports and rollbacks cannot raise a weight.
+
+Turning the module off also marks missed full-body days as skipped, so none is offered late. A workout already started
+can still be finished and recorded (unlike the server switch above, which closes its open sets). `planner.apply_settings` re-checks the module, the plan version and the listed
+weights under the member's lock.
+
+Changing focus keeps progress on shared exercises. Exercises that return within 28 days keep theirs too; later they start over.
+
+**Design assumptions needing review:** the exercise selection, the 6–12 range with steps of 2, the 50% limit, and the
+1.5 times workload.
