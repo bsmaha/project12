@@ -283,7 +283,7 @@ def start(request, pk):
     try:
         session, attempt = workouts.start(request.user, pk)
     except workouts.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("today")
     if attempt is None:
         return redirect("workouts:recap", session.pk)
@@ -373,12 +373,12 @@ def log_set(request, pk):
         if as_json:
             return JsonResponse({"saved": False, "conflict": True, "error": str(e), "client_id": client_id,
                                  "recorded": e.recorded}, status=409)
-        messages.info(request, f"{e} Nothing was changed.")
+        messages.error(request, f"{e} Nothing was changed.")
         return redirect("workouts:attempt", SetResult.objects.get(pk=pk).attempt_id)
     except workouts.Refused as e:
         if as_json:
             return JsonResponse({"saved": False, "conflict": True, "error": str(e), "client_id": client_id}, status=409)
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("workouts:recap", SetResult.objects.get(pk=pk).attempt.session_id)
     except ValueError as e:
         if as_json:
@@ -398,7 +398,7 @@ def choose_weight(request, pk):
     except SessionExercise.DoesNotExist:
         raise Http404
     except workouts.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
     return redirect("workouts:attempt", pk)
 
 
@@ -410,7 +410,7 @@ def start_hold(request, pk):
     except SetResult.DoesNotExist:
         raise Http404
     except workouts.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("today")
     return redirect("workouts:attempt", s.attempt_id)
 
@@ -423,7 +423,7 @@ def next_set(request, pk):
     except SessionExercise.DoesNotExist:
         raise Http404
     except workouts.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("today")
     return redirect("workouts:attempt", a.pk)
 
@@ -460,7 +460,7 @@ def swap(request, pk):
         try:
             new = workouts.swap(request.user, attempt.pk, chosen, reason if reason in dict(SWAP_REASONS) else "")
         except workouts.Refused as e:
-            messages.info(request, str(e))
+            messages.error(request, str(e))
             return redirect("workouts:attempt", attempt.pk)
         return redirect("workouts:attempt", new.pk)
     ctx = {"attempt": {"pk": attempt.pk, "exercise": {"name": attempt.exercise.name}},
@@ -531,7 +531,7 @@ def finish(request, pk):
         workouts.finish(request.user, pk, request.POST.get("difficulty", ""), request.POST.get("discomfort", ""),
                         request.POST.get("note", ""))
     except workouts.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
     return redirect("today")
 
 
@@ -604,14 +604,14 @@ def indoor_view(request, pk):
         try:
             indoor.switch(request.user, pk, place, request.POST.get("seen", ""))
         except workouts.Refused as e:
-            messages.info(request, str(e))
+            messages.error(request, str(e))
             again = ScheduledSession.objects.filter(pk=pk, user=request.user).exists() and place in indoor.PLACES
             return redirect(f"{reverse('schedule:indoor', args=[pk])}?place={place}" if again else "today")
         messages.info(request, "Switched for this session only. Your plan hasn't changed." if place else "Back to the planned session.")
         return redirect(back)
     why = indoor.refusal(session, profile)
     if why:
-        messages.info(request, why)
+        messages.error(request, why)
         return redirect(back)
     place = request.GET.get("place", "")
     if place not in indoor.PLACES:
@@ -713,7 +713,7 @@ def plan_adjust(request):
     try:
         adjust.decide(request.user, request.POST.get("key", ""), accept=request.POST.get("decision") == "accept")
     except adjust.Stale as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
     else:
         messages.info(request, "Plan updated from today. Past sessions are unchanged." if request.POST.get("decision") == "accept"
                       else "Kept your plan as it is.")

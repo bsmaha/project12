@@ -112,7 +112,7 @@ def edit(request, pk):
             return redirect(services.edit_url(e))
         if request.method == "POST":
             if request.POST.get("status") != e.status:  # recorded or undone somewhere else since this form was opened
-                messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
+                messages.error(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
                 return redirect("wellness:edit", e.pk)
         if e.status == "planned":
             form = EntryForm(profile, [], request.POST or None, editing=True,
@@ -141,7 +141,7 @@ def record(request, pk):
     except ValueError:
         return HttpResponseBadRequest("Unknown status.")
     except services.Refused as err:
-        messages.info(request, str(err))
+        messages.error(request, str(err))
     return _back_to(request, e.date)
 
 
@@ -160,7 +160,7 @@ def delete_stored(request):
     """Your data → delete a module's entries. Works for modules that are off."""
     codes = [c for c, _label, _n in services.stored(request.user) if c in request.POST.getlist("modules")]
     if request.POST.get("confirm") != "delete" or not codes:
-        messages.info(request, "Nothing was deleted. Choose a feature and tick the box to confirm.")
+        messages.error(request, "Nothing was deleted. Choose a feature and tick the box to confirm.")
     else:
         from photos.drive import parting_words
         parting_words()
@@ -188,12 +188,12 @@ def import_apply(request, token):
     get_object_or_404(ImportAudit, token=token, user=request.user, kind="wellness")
     chosen = set(request.POST.getlist("sections"))
     if not chosen:
-        messages.info(request, "Nothing was imported. Tick at least one part.")
+        messages.error(request, "Nothing was imported. Tick at least one part.")
         return redirect("data:optional_preview", token)
     try:
         audit, settings = exchange.apply(request.user, token, chosen, request.POST.get("digest"))
     except exchange.Changed:
-        messages.info(request, "Something changed since this preview, so nothing was imported. This is what it would do now.")
+        messages.error(request, "Something changed since this preview, so nothing was imported. This is what it would do now.")
         return redirect("data:optional_preview", token)
     if audit.summary:
         messages.info(request, f"Imported: {summary_text(audit.summary)}.")

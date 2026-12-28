@@ -399,3 +399,26 @@ def test_pages_fit_and_targets_are_large_enough(drive_page, google, size):
         page.goto(url)
         assert fits(page), url
     assert not page.errors
+
+
+@pytest.mark.parametrize("size", SIZES.values(), ids=SIZES.keys())
+def test_messages_line_up_with_the_page_and_only_failures_look_like_one(drive_page, google, size):
+    u = member(google)
+    page = drive_page(u, **size)
+
+    def message(kind, text):
+        m = page.locator(f".p12-messages .{kind}", has_text=text)
+        m.wait_for()
+        return m.bounding_box()
+    page.goto("/app/photos/")
+    page.fill("[name=date]", (u.profile.today() - dt.timedelta(days=1)).isoformat())
+    page.click("button:has-text('Add photos')")
+    page.click("summary:has-text('Delete this check-in')")
+    page.click("button:visible:has-text('Delete for good')")
+    box, panel = message("p12-note", "Check-in deleted"), page.locator("main .p12-panel").first.bounding_box()
+    assert abs(box["x"] - panel["x"]) <= 1 and abs(box["width"] - panel["width"]) <= 1 and fits(page)
+    google.fails = {("POST", "/revoke"): 500}
+    page.click("summary:has-text('Disconnect')")
+    page.click("button:has-text('Disconnect Google Drive')")
+    message("p12-alert", "still connected here")
+    assert fits(page) and not page.errors
