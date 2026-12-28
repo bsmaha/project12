@@ -1,10 +1,549 @@
 {
  "schema_version": 1,
- "selected_by": "Claudia D",
- "selected_on": "2026-12-16",
+ "selected_by": "Claude",
+ "selected_on": "2026-12-28",
  "method": "docs/VIDEO-SEARCH.md",
- "review_state_note": "Ordered queue per exercise+variant: rank 1 shown first, \"Different video\" steps to the next rank. Embeddable confirmed via YouTube oEmbed on 2026-12-16. Duration and captions not yet confirmed (needs Data API key). Owner watches once before publishing (VIDEO.md).",
+ "review_state_note": "Videos with \"publish\": true are shown once the owner runs manage.py publish_videos. Claude picked them from titles, channels, video lengths and, for a few, descriptions; YouTube oEmbed confirmed on 2026-12-28 that each exists and can be embedded. Nobody has watched them and no professional has checked them. The others stay candidates and are not shown. Rank 1 is shown first; \"Different video\" steps to the next.",
  "videos": [
+  {
+   "exercise": "ring-row",
+   "variant": "rings",
+   "rank": 1,
+   "video_id": "sEAOZc77wk8",
+   "start_seconds": 0,
+   "channel": "CrossFit",
+   "title": "The Ring Row",
+   "why": "Description: builds core and upper body strength, adjustable for beginners. Single-movement demo.",
+   "publish": true
+  },
+  {
+   "exercise": "ring-row",
+   "variant": "rings",
+   "rank": 2,
+   "video_id": "VQn3aGSUorc",
+   "start_seconds": 0,
+   "channel": "Leon Thorley",
+   "title": "RING ROWS Tutorial | Beginner Calisthenics",
+   "why": "Beginner tutorial for the same movement.",
+   "publish": true
+  },
+  {
+   "exercise": "low-bar-row",
+   "variant": "bar",
+   "rank": 1,
+   "video_id": "Fl0UMfdEzsE",
+   "start_seconds": 73,
+   "channel": "Zack Henderson",
+   "title": "Inverted Rows (Beginner to Advanced Progressions)",
+   "why": "Starts at the beginner progressions and form chapter.",
+   "publish": true
+  },
+  {
+   "exercise": "low-bar-row",
+   "variant": "bar",
+   "rank": 2,
+   "video_id": "9fItzuh9Iok",
+   "start_seconds": 0,
+   "channel": "The Active Life",
+   "title": "Inverted Rows",
+   "why": "Short single-movement demo from a coaching company.",
+   "publish": true
+  },
+  {
+   "exercise": "incline-push-up",
+   "variant": "countertop",
+   "rank": 1,
+   "video_id": "GzZwCXMOuYU",
+   "start_seconds": 0,
+   "channel": "Wellen",
+   "title": "How To Properly Do A Push-Up On A Table - Strength Exercises - Wellen",
+   "why": "Hands on a table: matches the countertop setup.",
+   "publish": true
+  },
+  {
+   "exercise": "incline-push-up",
+   "variant": "bench",
+   "rank": 2,
+   "video_id": "Gvm5Q29UHbk",
+   "start_seconds": 0,
+   "channel": "National Academy of Sports Medicine (NASM)",
+   "title": "How to do an Incline Push-Up",
+   "why": "Trainer-certification body, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "wall-push-up",
+   "variant": "wall",
+   "rank": 1,
+   "video_id": "wIPJvBQs7RA",
+   "start_seconds": 0,
+   "channel": "Hinge Health",
+   "title": "How to Do Wall Push Ups: A Guide from Physical Therapists",
+   "why": "Physical therapists, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "wall-push-up",
+   "variant": "wall",
+   "rank": 2,
+   "video_id": "HcWr8HWoUas",
+   "start_seconds": 0,
+   "channel": "Ohio State Wexner Medical Center",
+   "title": "Exercises to prevent back pain: Wall push-ups | Ohio State Medical Center",
+   "why": "Medical center, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "squat",
+   "variant": "bodyweight",
+   "rank": 1,
+   "video_id": "8uoaYwS6iFM",
+   "start_seconds": 0,
+   "channel": "IU Health",
+   "title": "Squat (Bodyweight) | Fit for the 500 | IU Health Sports Performance",
+   "why": "Health system sports performance team, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "squat",
+   "variant": "bodyweight",
+   "rank": 2,
+   "video_id": "v4qKCoZ-SQ0",
+   "start_seconds": 0,
+   "channel": "Bob & Brad",
+   "title": "How Beginner/Seniors Should Do Squats",
+   "why": "Physical therapists, beginner framing.",
+   "publish": true
+  },
+  {
+   "exercise": "sit-to-stand",
+   "variant": "chair",
+   "rank": 1,
+   "video_id": "qveKmiXEkIQ",
+   "start_seconds": 0,
+   "channel": "Hinge Health",
+   "title": "How to Do a Sit to Stand: A Guide from Physical Therapists",
+   "why": "Physical therapists, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "sit-to-stand",
+   "variant": "chair",
+   "rank": 2,
+   "video_id": "ITv-_BkcrD0",
+   "start_seconds": 0,
+   "channel": "Baptist Health",
+   "title": "Sit to Stand",
+   "why": "Health system, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "band-external-rotation",
+   "variant": "light-band",
+   "rank": 1,
+   "video_id": "sL7fvQ2DuGE",
+   "start_seconds": 0,
+   "channel": "stoneclinicPT",
+   "title": "Shoulder Theraband External and Internal Rotation",
+   "why": "Physical therapy clinic. Also shows internal rotation, which the app doesn't ask for.",
+   "publish": true
+  },
+  {
+   "exercise": "band-external-rotation",
+   "variant": "light-band",
+   "rank": 2,
+   "video_id": "QFnXM2ueUIE",
+   "start_seconds": 0,
+   "channel": "Zion Physical Therapy",
+   "title": "Shoulder Exercise - Internal / External Rotation of Rotator Cuff - Zion Physical Therapy Video",
+   "why": "Physical therapy clinic. Also shows internal rotation, which the app doesn't ask for.",
+   "publish": true
+  },
+  {
+   "exercise": "side-lying-external-rotation",
+   "variant": "light dumbbell",
+   "rank": 1,
+   "video_id": "20v3G-odF5c",
+   "start_seconds": 0,
+   "channel": "Release Physical Therapy Washington DC",
+   "title": "Sidelying Shoulder External Rotation with Dumbbell Exercise",
+   "why": "Physical therapy clinic, exact movement and equipment.",
+   "publish": true
+  },
+  {
+   "exercise": "side-lying-external-rotation",
+   "variant": "light dumbbell",
+   "rank": 2,
+   "video_id": "RyCYh7EUyMk",
+   "start_seconds": 0,
+   "channel": "Medbridge",
+   "title": "Sidelying Shoulder ER with Towel and Dumbbell | MedBridge",
+   "why": "Rehab education company; description names the same movement, with a towel under the elbow.",
+   "publish": true
+  },
+  {
+   "exercise": "plank",
+   "variant": "forearm",
+   "rank": 1,
+   "video_id": "3QZlgJ40LfU",
+   "start_seconds": 0,
+   "channel": "Hospital for Special Surgery",
+   "title": "Demonstration of a Forearm Plank",
+   "why": "Orthopedic hospital, exact variant.",
+   "publish": true
+  },
+  {
+   "exercise": "plank",
+   "variant": "forearm",
+   "rank": 2,
+   "video_id": "mH5Sfb_KTGg",
+   "start_seconds": 0,
+   "channel": "Well+Good",
+   "title": "How to do a Forearm Plank | The Right Way | Well+Good",
+   "why": "Instruction for the exact variant.",
+   "publish": true
+  },
+  {
+   "exercise": "dead-bug",
+   "variant": "floor",
+   "rank": 1,
+   "video_id": "GbSC02oU3To",
+   "start_seconds": 0,
+   "channel": "Hinge Health",
+   "title": "How to Do a Dead Bug: A Guide from Physical Therapists",
+   "why": "Physical therapists, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "dead-bug",
+   "variant": "floor",
+   "rank": 2,
+   "video_id": "8NBNM8haZx0",
+   "start_seconds": 0,
+   "channel": "ChoosePT",
+   "title": "Physical Therapy - Dead Bug Exercise",
+   "why": "American Physical Therapy Association's public channel.",
+   "publish": true
+  },
+  {
+   "exercise": "wall-slide",
+   "variant": "wall",
+   "rank": 1,
+   "video_id": "1UU4VvklQ44",
+   "start_seconds": 0,
+   "channel": "Vive Health",
+   "title": "How to Perform Wall Angel for Tight Upper Back",
+   "why": "Wall angel is the back-against-the-wall version the written steps describe.",
+   "publish": true
+  },
+  {
+   "exercise": "wall-slide",
+   "variant": "wall",
+   "rank": 2,
+   "video_id": "dcSjjm8eOAs",
+   "start_seconds": 0,
+   "channel": "Washington Park Chiropractic",
+   "title": "Wall Angel Exercises for Better Posture and Back Pain Relief",
+   "why": "Same back-against-the-wall version, from a clinic.",
+   "publish": true
+  },
+  {
+   "exercise": "thoracic-rotation",
+   "variant": "quadruped",
+   "rank": 1,
+   "video_id": "AzCghjjWt5k",
+   "start_seconds": 0,
+   "channel": "Vive Health",
+   "title": "Quadruped Thoracic Rotation for Spine Mobility",
+   "why": "Hands-and-knees version, as in the written steps.",
+   "publish": true
+  },
+  {
+   "exercise": "thoracic-rotation",
+   "variant": "quadruped",
+   "rank": 2,
+   "video_id": "snzLuyYgbVI",
+   "start_seconds": 0,
+   "channel": "AskDoctorJo",
+   "title": "Thoracic Rotation in Quadruped - Ask Doctor Jo",
+   "why": "Physical therapist, hands-and-knees version.",
+   "publish": true
+  },
+  {
+   "exercise": "scapular-pull",
+   "variant": "feet supported",
+   "rank": 1,
+   "video_id": "AHsmKp5AK6k",
+   "start_seconds": 0,
+   "channel": "Steph Gaudreau - Fuel Your Strength",
+   "title": "Foot Assisted Scapular Pull Up Demo",
+   "why": "Strength coach; feet supported, as the written steps ask.",
+   "publish": true
+  },
+  {
+   "exercise": "scapular-pull",
+   "variant": "bar",
+   "rank": 2,
+   "video_id": "-ZIpSoTRsuE",
+   "start_seconds": 0,
+   "channel": "Zack Henderson",
+   "title": "Scapular Pull Ups (Beginner to Advanced Progressions)",
+   "why": "Description: correct form and beginner options.",
+   "publish": true
+  },
+  {
+   "exercise": "assisted-pull-up",
+   "variant": "foot-supported",
+   "rank": 1,
+   "video_id": "aVd1EkI7nnU",
+   "start_seconds": 0,
+   "channel": "Steph Gaudreau - Fuel Your Strength",
+   "title": "Foot Assisted Pull Up Demo",
+   "why": "Strength coach, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "assisted-pull-up",
+   "variant": "foot-supported",
+   "rank": 2,
+   "video_id": "Wyr_9HsJNno",
+   "start_seconds": 0,
+   "channel": "The Barbell Physio",
+   "title": "Toe Assisted Pullup",
+   "why": "Physical therapist; toes help from a support.",
+   "publish": true
+  },
+  {
+   "exercise": "negative-pull-up",
+   "variant": "slow lowering",
+   "rank": 1,
+   "video_id": "gbPURTSxQLY",
+   "start_seconds": 0,
+   "channel": "Bodybuilding.com",
+   "title": "How To Do a Negative Pull-Up | Exercise Guide",
+   "why": "Exercise guide for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "negative-pull-up",
+   "variant": "slow lowering",
+   "rank": 2,
+   "video_id": "3w8Pnbl70SQ",
+   "start_seconds": 0,
+   "channel": "Calixpert",
+   "title": "How To Do Negative Pull Ups",
+   "why": "Single-movement tutorial.",
+   "publish": true
+  },
+  {
+   "exercise": "pull-up",
+   "variant": "strict",
+   "rank": 1,
+   "video_id": "eGo4IYlbE5g",
+   "start_seconds": 0,
+   "channel": "Calisthenicmovement",
+   "title": "The Perfect Pull Up  - Do it right!",
+   "why": "Well-known calisthenics coaching channel; strict form.",
+   "publish": true
+  },
+  {
+   "exercise": "push-up",
+   "variant": "floor",
+   "rank": 1,
+   "video_id": "IODxDxX7oi4",
+   "start_seconds": 0,
+   "channel": "Calisthenicmovement",
+   "title": "The Perfect Push Up | Do it right!",
+   "why": "Well-known calisthenics coaching channel; form tutorial.",
+   "publish": true
+  },
+  {
+   "exercise": "push-up",
+   "variant": "floor",
+   "rank": 2,
+   "video_id": "lsRAK6cr5kY",
+   "start_seconds": 0,
+   "channel": "wikiHow",
+   "title": "How to Do a Push Up",
+   "why": "Step-by-step basic push-up.",
+   "publish": true
+  },
+  {
+   "exercise": "goblet-squat",
+   "variant": "one weight",
+   "rank": 1,
+   "video_id": "6mf0oa2GGUc",
+   "start_seconds": 0,
+   "channel": "Runna",
+   "title": "Goblet Squat Tutorial - Proper Form and Technique",
+   "why": "Coaching app, form tutorial for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "goblet-squat",
+   "variant": "one weight",
+   "rank": 2,
+   "video_id": "Xjo_fY9Hl9w",
+   "start_seconds": 0,
+   "channel": "Live Lean TV Daily Exercises",
+   "title": "How To Do A DUMBBELL GOBLET SQUAT | Exercise Demonstration Video and Guide",
+   "why": "Demo with a dumbbell.",
+   "publish": true
+  },
+  {
+   "exercise": "split-squat",
+   "variant": "supported",
+   "rank": 1,
+   "video_id": "vUikQQsXCbg",
+   "start_seconds": 0,
+   "channel": "Rehab My Patient",
+   "title": "How to do a Split Squat Supported",
+   "why": "Physiotherapy exercise library, exact supported version.",
+   "publish": true
+  },
+  {
+   "exercise": "split-squat",
+   "variant": "supported",
+   "rank": 2,
+   "video_id": "SGHnCftrZkA",
+   "start_seconds": 0,
+   "channel": "SilverSneakers",
+   "title": "Beginner's Guide: Split Squat",
+   "why": "Fitness program for older adults, beginner guide.",
+   "publish": true
+  },
+  {
+   "exercise": "glute-bridge",
+   "variant": "floor",
+   "rank": 1,
+   "video_id": "PhTDzR0TpZs",
+   "start_seconds": 0,
+   "channel": "Hinge Health",
+   "title": "How to Do a Glute Bridge Exercise: A Guide from Physical Therapists",
+   "why": "Physical therapists, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "glute-bridge",
+   "variant": "floor",
+   "rank": 2,
+   "video_id": "0egdlgcgtUE",
+   "start_seconds": 0,
+   "channel": "Elite Performance Institute",
+   "title": "Glute Bridge Exercise",
+   "why": "Exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "romanian-deadlift",
+   "variant": "dumbbell",
+   "rank": 1,
+   "video_id": "IJdUtnxAmNo",
+   "start_seconds": 0,
+   "channel": "Dr. Jacob Goodin",
+   "title": "Dumbbell Romanian Deadlift | Exercise Technique Library",
+   "why": "Technique library. May use two dumbbells; the app asks for one.",
+   "publish": true
+  },
+  {
+   "exercise": "romanian-deadlift",
+   "variant": "dumbbell",
+   "rank": 2,
+   "video_id": "EVDcU5bAZSU",
+   "start_seconds": 0,
+   "channel": "Beyond Average – Ageless",
+   "title": "How to Do a Dumbbell Romanian Deadlift (RDL) | Proper Form",
+   "why": "Form tutorial. May use two dumbbells; the app asks for one.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-floor-press",
+   "variant": "pair",
+   "rank": 1,
+   "video_id": "T0Y3OBF1bNI",
+   "start_seconds": 0,
+   "channel": "PureGym",
+   "title": "How To Do A Dumbbell Floor Press",
+   "why": "Gym chain's exercise library, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-floor-press",
+   "variant": "pair",
+   "rank": 2,
+   "video_id": "YLYyNgXP8_E",
+   "start_seconds": 0,
+   "channel": "LivingFit",
+   "title": "How to Do Dumbbell Floor Press | Proper Form & Technique",
+   "why": "Form tutorial for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-bench-press",
+   "variant": "flat bench",
+   "rank": 1,
+   "video_id": "sTYWWaunX8o",
+   "start_seconds": 0,
+   "channel": "Born Fitness",
+   "title": "Dumbbell Bench Press: How To (3 steps to proper form)",
+   "why": "Coaching company, form tutorial.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-bench-press",
+   "variant": "flat bench",
+   "rank": 2,
+   "video_id": "omGiL5h2R_I",
+   "start_seconds": 0,
+   "channel": "LIVESTRONG",
+   "title": "How to Do Flat Bench Dumbbell Press",
+   "why": "Exact movement on a flat bench.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-row",
+   "variant": "one arm, supported",
+   "rank": 1,
+   "video_id": "yA1E9DlA3Vc",
+   "start_seconds": 0,
+   "channel": "Fusion Sports Performance and Physical Therapy",
+   "title": "1 arm dumbbell row supported",
+   "why": "Physical therapy clinic, exact supported version.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-row",
+   "variant": "one arm, supported",
+   "rank": 2,
+   "video_id": "ZRSGpBUVcNw",
+   "start_seconds": 0,
+   "channel": "PureGym",
+   "title": "How To Do Single Arm Dumbbell Rows",
+   "why": "Gym chain's exercise library.",
+   "publish": true
+  },
+  {
+   "exercise": "band-row",
+   "variant": "standing",
+   "rank": 1,
+   "video_id": "fLl7HNH65M8",
+   "start_seconds": 0,
+   "channel": "Flint House Police Rehabilitation",
+   "title": "Standing Rows (Resistance Band)",
+   "why": "Rehabilitation center, exact standing version.",
+   "publish": true
+  },
+  {
+   "exercise": "band-row",
+   "variant": "standing",
+   "rank": 2,
+   "video_id": "ysAjxPSFC7M",
+   "start_seconds": 0,
+   "channel": "Horton Barbell",
+   "title": "Resistance Band Rows (Exercise Library)",
+   "why": "Strength coach's exercise library.",
+   "publish": true
+  },
   {
    "exercise": "assisted-pull-up",
    "variant": "foot-supported",
@@ -116,28 +655,6 @@
    "why": "Step-by-step beginner form."
   },
   {
-   "exercise": "incline-push-up",
-   "variant": "countertop",
-   "rank": 1,
-   "video_id": "VbzbWcYjeTo",
-   "start_seconds": 0,
-   "channel": "Fitness Over Fifty with Sandra",
-   "title": "Incline Push Ups for 50+ | Build Upper Body Strength at Home",
-   "query": "incline push up beginner over 50",
-   "why": "Home surface, 50+ audience, joint-friendly cues. Also bar-variant backup."
-  },
-  {
-   "exercise": "low-bar-row",
-   "variant": "bar",
-   "rank": 1,
-   "video_id": "Fl0UMfdEzsE",
-   "start_seconds": 73,
-   "channel": "Zack Henderson",
-   "title": "Inverted Rows (Beginner to Advanced Progressions)",
-   "query": "bodyweight row beginner proper form tutorial",
-   "why": "Starts at the beginner progressions and form chapter; ties rows to first pull-up."
-  },
-  {
    "exercise": "low-bar-row",
    "variant": "bar",
    "rank": 2,
@@ -238,17 +755,6 @@
   },
   {
    "exercise": "thoracic-rotation",
-   "variant": "quadruped",
-   "rank": 1,
-   "video_id": "AzCghjjWt5k",
-   "start_seconds": 0,
-   "channel": "Vive Health",
-   "title": "Quadruped Thoracic Rotation for Spine Mobility",
-   "query": "thoracic rotation mobility exercise demonstration",
-   "why": "Physical therapist demo."
-  },
-  {
-   "exercise": "thoracic-rotation",
    "variant": "side-lying",
    "rank": 1,
    "video_id": "peeW19ofFUg",
@@ -281,91 +787,6 @@
    "why": "Clear anatomy-focused demo."
   }
  ],
- "needs_candidates_note": "Exercises added for #12 (and Stage 1 fallbacks) with no picked video yet. Until candidates are picked with the method in docs/VIDEO-SEARCH.md and the owner approves one, the app shows written instructions only.",
- "needs_candidates": [
-  {
-   "exercise": "pull-up",
-   "variant": "strict",
-   "query": "strict pull up dead hang full range beginner form",
-   "criteria": "Overhand grip, starts from a dead hang with straight arms, chin over bar, controlled lowering, no kipping."
-  },
-  {
-   "exercise": "negative-pull-up",
-   "variant": "slow lowering",
-   "query": "negative pull up slow eccentric 3-5 seconds step",
-   "criteria": "Steps up to chin over bar, lowers in 3-5 s to straight arms, steps down; no jumping drop."
-  },
-  {
-   "exercise": "push-up",
-   "variant": "floor",
-   "query": "push up proper form beginner full range",
-   "criteria": "Straight line head to heels, hands under shoulders, chest close to floor, no sagging hips."
-  },
-  {
-   "exercise": "wall-push-up",
-   "variant": "wall",
-   "query": "wall push up beginner form",
-   "criteria": "Hands on a wall at shoulder height, body straight, slow controlled reps."
-  },
-  {
-   "exercise": "sit-to-stand",
-   "variant": "chair",
-   "query": "sit to stand exercise chair form",
-   "criteria": "Stable chair, feet flat, stands up fully without using hands where possible, sits down slowly."
-  },
-  {
-   "exercise": "side-lying-external-rotation",
-   "variant": "no band",
-   "query": "side lying external rotation shoulder exercise",
-   "criteria": "Elbow at side on a small towel, forearm rotates up slowly; light or no weight."
-  },
-  {
-   "exercise": "goblet-squat",
-   "variant": "one weight",
-   "query": "goblet squat proper form beginner dumbbell",
-   "criteria": "One weight held at the chest, heels down, knees follow toes, controlled depth."
-  },
-  {
-   "exercise": "split-squat",
-   "variant": "supported",
-   "query": "supported split squat holding wall beginner form",
-   "criteria": "A hand on a wall or counter, straight up and down, bodyweight only."
-  },
-  {
-   "exercise": "glute-bridge",
-   "variant": "floor",
-   "query": "glute bridge proper form beginner",
-   "criteria": "On the floor, two legs, bodyweight, no arching of the low back at the top."
-  },
-  {
-   "exercise": "romanian-deadlift",
-   "variant": "one weight",
-   "query": "romanian deadlift one dumbbell or kettlebell beginner hip hinge",
-   "criteria": "One weight in both hands, soft knees, flat back, stops around knee height."
-  },
-  {
-   "exercise": "dumbbell-floor-press",
-   "variant": "pair",
-   "query": "dumbbell floor press proper form beginner",
-   "criteria": "Pair of dumbbells, upper arms touch the floor gently, elbows not flared."
-  },
-  {
-   "exercise": "dumbbell-bench-press",
-   "variant": "flat bench",
-   "query": "dumbbell bench press beginner form getting dumbbells into position",
-   "criteria": "Flat bench, shows picking up and putting down the dumbbells safely alone."
-  },
-  {
-   "exercise": "dumbbell-row",
-   "variant": "one arm, supported",
-   "query": "one arm dumbbell row supported proper form beginner",
-   "criteria": "Free hand on a sturdy support, flat back, no twisting."
-  },
-  {
-   "exercise": "band-row",
-   "variant": "standing",
-   "query": "standing resistance band row anchored form",
-   "criteria": "Band fixed at about waist height, upright body, slow return."
-  }
- ]
+ "needs_candidates_note": "Exercises with no fitting video go here; the app shows written instructions only.",
+ "needs_candidates": []
 }

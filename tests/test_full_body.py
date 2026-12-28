@@ -123,7 +123,7 @@ def test_equipment_decides_the_version(settings):
 
 def test_the_catalog_backs_every_new_exercise(catalog):
     videos = pathlib.Path(cat.__file__).with_name("exercise_videos.json")
-    listed = {v["exercise"] for v in json.loads(videos.read_text())["needs_candidates"]}
+    listed = {v["exercise"] for v in json.loads(videos.read_text())["videos"] if v.get("publish")}
     for slug in cat.FULL_BODY:
         e = Exercise.objects.get(slug=slug)
         assert e.review_status == "draft" and not e.published and e.steps and e.stop_if and slug in S.LIMITS and slug in listed

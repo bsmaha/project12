@@ -95,6 +95,8 @@
       f.title = (root.dataset.title || "Exercise demonstration") + " · " + v.channel;
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.allowFullscreen = true;
+      // YouTube refuses to play (error 153) without a referrer, and the site-wide policy sends none to other sites.
+      f.referrerPolicy = "strict-origin-when-cross-origin";
       f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(v.id) + "?autoplay=1&cc_load_policy=1&rel=0&playsinline=1" + (v.start ? "&start=" + v.start : "");
       slot.replaceChildren(f);
       if (pos) pos.textContent = (i + 1) + " of " + queue.length;
