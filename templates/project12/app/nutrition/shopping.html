@@ -1,5 +1,5 @@
 {% extends "project12/base.html" %}{% load static %}
-{# list: ShoppingList or None; groups: [(code, label, items)]; changed: meals differ from the list; without: meals with no ingredients. #}
+{# list: ShoppingList or None; groups: [(code, label, items)]; changed: meals differ from the list; without: meals with no ingredients; refills: names not on the list yet. #}
 {% block title %}Shopping list · Project12{% endblock %}
 {% block body %}
 <div class="p12-screen p12-meals">
@@ -20,6 +20,8 @@
         </div></details></li>{% endfor %}</ul></section>
     {% empty %}<p style="margin:0;color:var(--p12-muted)">Nothing on the list. Plan meals with recipes for these days, or add your own items.</p>{% endfor %}{% endif %}
     <form class="p12-noprint" method="post" action="{% url 'nutrition:item_add' %}" style="display:grid;gap:8px">{% csrf_token %}<label class="p12-field">Add your own item<input type="text" name="item" maxlength="120" required placeholder="2 packs napkins"></label><button class="p12-btn">Add</button></form>
+    {% if refills %}<section class="p12-card p12-noprint" aria-labelledby="p12-refill" style="display:grid;gap:8px"><h2 id="p12-refill" style="margin:0;font-size:1.1875rem">Supplements you marked for refill</h2>
+      {% for r in refills %}<form method="post" action="{% url 'nutrition:item_add' %}">{% csrf_token %}<input type="hidden" name="item" value="{{ r }}"><button class="p12-btn p12-btn--block" style="overflow-wrap:anywhere">Add {{ r }}</button></form>{% endfor %}</section>{% endif %}
     <section class="p12-card p12-noprint" aria-labelledby="p12-range"><h2 id="p12-range" style="margin:0;font-size:1.1875rem">{% if list %}Update from your meals{% else %}Make a list from your meals{% endif %}</h2>
       {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
       <form method="post" style="display:grid;gap:12px">{% csrf_token %}{% include "project12/app/nutrition/_field.html" with f=form.start %}{% include "project12/app/nutrition/_field.html" with f=form.end %}

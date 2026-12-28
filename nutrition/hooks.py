@@ -3,7 +3,7 @@ already checked that the module is on where that matters."""
 from django.urls import reverse
 
 from . import services
-from .ingredients import number
+from .ingredients import number, parse_line
 
 
 def prepare(user, day):
@@ -45,6 +45,18 @@ def delete(user, pk):
 
 def undone(entry):
     services.undone(entry)
+
+
+def refills(user, shopping):
+    """Names of supplements the member marked for refill that aren't on the list yet, while supplements are on. Only a name is
+    offered: how much to buy is the member's own business. What "Add" stores is what `ingredients` reads from it."""
+    from supplements import services as supplements
+    from wellness.services import enabled
+    if supplements.MODULE not in enabled(user):
+        return []
+    there = {i.key for i in shopping.items.all()} if shopping else set()
+    names = dict.fromkeys(r["name"] for r in supplements.refills(user))
+    return [n for n in names if (line := parse_line(n)) and line.key and line.key not in there]
 
 
 def stored(user):
