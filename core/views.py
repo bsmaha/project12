@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import connection
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
@@ -98,7 +99,7 @@ def equipment(request):
 
 
 def privacy(request):
-    return render(request, "project12/public/privacy.html")
+    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS})
 
 
 def safety(request):
