@@ -313,6 +313,15 @@ def test_old_copies_go_even_when_the_backup_fails(server, member):
     assert not any(p.exists() for p in old)
 
 
+@pytest.mark.parametrize("keep", [None, "5"])
+def test_copies_made_before_updates_go_after_28_days_but_not_during_a_rollback(server, member, keep):
+    old, recent = (aged(server.out, d, f"predeploy-{d}-abc.dump") for d in (28, 27))
+    server.backup(P12_BACKUP_DB_ONLY="1", P12_BACKUP_KEEP_DAYS=keep)  # as rollback.sh does, just before it restores one
+    assert old.exists() and recent.exists()
+    server.backup(P12_BACKUP_KEEP_DAYS=keep)
+    assert not old.exists() and recent.exists()
+
+
 def test_an_off_machine_copy_that_can_not_be_deleted_is_a_failure(server, member):
     aged(server.remote, 31)
     real = shutil.which("rclone", path=server.env["PATH"])

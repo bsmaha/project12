@@ -2,7 +2,8 @@
 # Return to the release before the last update (from releases.log), under the Project12 release lock.
 #   deploy/rollback.sh             code only; refused if the update changed migrations
 #   deploy/rollback.sh --with-db   also restore the pre-deploy dump: anything written since the update is LOST from the
-#                                  live database (a fresh backup of it is taken first)
+#                                  live database (a fresh backup of it is taken first). Possible for 28 days after the
+#                                  update; then the nightly backup deletes the dump
 set -euo pipefail
 umask 077
 source "$(dirname "${BASH_SOURCE[0]}")/_env.sh"
@@ -21,7 +22,7 @@ if [[ -n "$CHANGED" && $WITH_DB -eq 0 ]]; then
   exit 2
 fi
 if [[ $WITH_DB -eq 1 ]]; then
-  [[ -s "$DUMP" ]] || die "rollback: dump $DUMP missing"
+  [[ -s "$DUMP" ]] || die "rollback: dump $DUMP is missing; the nightly backup deletes it 28 days after the update. Nothing changed"
   # read the whole listing first: `pg_restore | grep -q` under pipefail fails at random (SIGPIPE) once the list is long
   LISTING="$(pg_restore --list "$DUMP")" || die "rollback: $DUMP can't be read"
   grep -q ' TABLE public training_scheduledsession ' <<<"$LISTING" || die "rollback: $DUMP is not a Project12 dump"

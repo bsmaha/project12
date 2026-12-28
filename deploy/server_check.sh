@@ -54,7 +54,7 @@ echo "== 6. nightly job and alert"
 if crontab -l 2>/dev/null | grep -v '^#' | grep -q 'cron_run.sh backup .*backup.sh'; then ok "the nightly backup is in the crontab"; else bad "the backup line in the crontab (deploy/install_cron.sh)"; fi
 if [[ -n "$(live P12_ADMIN_EMAIL)" && -n "$(live P12_RESEND_API_KEY)" ]]; then ok "an address and a mail key are set for alerts"; else bad "P12_ADMIN_EMAIL and P12_RESEND_API_KEY"; fi
 
-echo "== issue 40: unencrypted copies made before updates"
+echo "== unencrypted copies made before updates (the first nightly backup of this release deletes those older than 28 days)"
 find "$BACKUPS" -maxdepth 1 -name 'predeploy-*.dump' -printf '         %TY-%Tm-%Td %s bytes %f\n' 2>/dev/null | sort || true
 
 if [[ "$MODE" == look ]]; then (( ! BAD )) && echo "look: nothing missing" || echo "look: see MISSING above"; exit "$BAD"; fi

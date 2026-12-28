@@ -158,6 +158,15 @@ step "restore into a database that isn't Project12's is refused"
 expect_refused "rollback --with-db against the postgres database" env P12_DB_NAME=postgres "$S/rollback.sh" --with-db
 head_is "$TARGET_SHA"; serving
 
+step "after 28 days the pre-update dump is gone and a rollback with it is refused, with nothing stopped"
+DUMP="$(tail -n 1 "$WORK/backups/releases.log" | cut -d' ' -f4)"; cp -p "$DUMP" "$WORK/kept.dump"
+touch -d '28 days ago' "$DUMP"; "$S/backup.sh" "$WORK/project12.env" >/dev/null
+[[ ! -e "$DUMP" ]] || fail "the nightly backup kept an expired pre-update dump"
+n="$(stops)"
+expect_refused "rollback --with-db without its dump" "$S/rollback.sh" --with-db
+[[ "$(stops)" == "$n" ]] || fail "service was stopped"; head_is "$TARGET_SHA"; serving
+mv "$WORK/kept.dump" "$DUMP"; touch -d '28 days ago' "$DUMP"  # due, but tonight's job hasn't run: still restorable
+
 step "rollback with database restore"
 "$S/rollback.sh" --with-db
 check_base() {
