@@ -76,7 +76,18 @@ All of these are required. Do not turn on photos for anyone until each one has b
 3. A backup run by cron ends with `backup: done` and wrote both files. `gpg --list-packets` on the off-machine archive shows it is encrypted to your key.
 4. Off-machine retention: put a dummy file named `project12-test.dump` with a date 40 days back on the remote (`rclone touch --timestamp`), run the backup, and see that it is gone, including from any versions or trash.
 5. `deploy/restore_drill.sh` passes on a copy downloaded from the remote, on another machine or in isolation.
-6. Someone gets told when the backup job fails.
+6. Someone gets told when the backup job fails. `cron_run.sh` emails `P12_ADMIN_EMAIL` when the job named `backup` ends with an error; `deploy/cron_run.sh backup false` sends a test. No email comes when the job never starts (server or cron down) or the mail service is down too, so look at the age of the newest off-machine copy now and then.
+
+**Seeing them before the release.** `deploy/server_check.sh` does this without touching the live app, database, photos or backups:
+
+1. As the service account, clone the reviewed revision into a new folder that is not the live one, make a virtualenv there and install `requirements.txt`. Set `P12_VENV` to it.
+2. `deploy/server_check.sh look <live env file>` only reads, and lists what is missing. Fix that on the live installation: folder, systemd line, env values, crontab. The backup key's public half must be imported **and marked as trusted** (`gpg --edit-key <key>`, then `trust`), otherwise encryption fails.
+3. Have an administrator create an empty database: `sudo -u postgres createdb -O <P12_DB_USER> <P12_DB_NAME>_trial`. Then `deploy/server_check.sh trial <live env file>` adds and deletes a drawn picture there, runs the backup with cron's bare environment, checks encryption and retention in a new folder on the remote, and sends the alert.
+4. Copy the trial's `from-remote` folder to the machine with the private key and run `deploy/restore_drill.sh` on it (check 5).
+5. Check that the service's sandbox lets it write to the photo folder:
+   `sudo systemd-run --wait --pipe --uid=<service account> -p ProtectSystem=strict -p ProtectHome=read-only -p ReadWritePaths=<P12_PHOTOS_DIR> touch <P12_PHOTOS_DIR>/.probe`, then remove `.probe`.
+
+After the release, and before anyone turns photos on, add and delete one photo in your own account, and read the first nightly backup's log.
 
 ## Update and rollback
 

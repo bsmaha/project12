@@ -158,6 +158,7 @@ else:
     EMAIL_BACKEND = env("P12_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("P12_FROM_EMAIL", "Project12 <no-reply@localhost>")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
+EMAIL_SUBJECT_PREFIX = "[Project12] "  # only on mail to P12_ADMIN_EMAIL
 
 # Rate limits need a cache shared by every gunicorn worker: the database cache (no extra service).
 CACHES = {"default": {
