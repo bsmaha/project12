@@ -204,7 +204,7 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 | Exercises: foot-assisted pull-up, slow lowering pull-up, strict pull-up, push-up | **draft** (`review_status`) | only through an active stage at or below the member's own; refused everywhere else, and marked *Draft* on its public page |
 | Shoulder care, mobility, rows, incline push-up, squat, plank, dead bug | starter | yes |
 | Full-body exercises and their progression numbers (section 12) | **draft** | no: off unless `P12_FULL_BODY=1`, which is for test servers only |
-| Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | **no candidates yet**: queries and criteria in `exercise_videos.json` → `needs_candidates`; written instructions shown meanwhile | instructions only |
+| Demo videos for strict pull-up, slow lowering, push-up, wall push-up, sit-to-stand, side-lying rotation | picked by Claude, not watched by a person or checked by a professional ([VIDEO.md](VIDEO.md)) | shown after `publish_videos`; written instructions stay available |
 | Decision rules (sections 3–6) | engineering draft, fully tested | all five stages available in the closed owner beta |
 
 ## One rule set for every path

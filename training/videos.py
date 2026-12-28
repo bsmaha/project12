@@ -1,14 +1,18 @@
-"""Video candidate search and availability recheck (docs/VIDEO.md, docs/VIDEO-SEARCH.md).
+"""Video candidate search, publishing the picked set, and availability recheck (docs/VIDEO.md, docs/VIDEO-SEARCH.md).
 
-Search only ever creates `candidate` rows. Nothing becomes visible until an admin approves it, and a video rejected
-for an exercise is never queued for it again. All HTTP goes through `http` (requests by default) so tests can mock it.
+Search only ever creates `candidate` rows. A video becomes visible when an admin approves it, or when the owner runs
+`manage.py publish_videos` for the set picked in `exercise_videos.json`. A video rejected for an exercise is never
+queued or published for it again. All HTTP goes through `http` (requests by default) so tests can mock it.
 """
 import datetime as dt
+import json
 import logging
 import re
+from pathlib import Path
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from .models import Exercise, ExerciseVideo
@@ -23,6 +27,8 @@ BEGINNER = re.compile(r"\b(beginners?|over 50|50\+|seniors?|safe(ly)?)\b", re.I)
 CUES = re.compile(r"\b(form|steps|mistakes|how to)\b", re.I)
 SHOULDER_CORE = ("shoulder", "core")
 QUEUE_MAX = 10
+PICKS = Path(__file__).with_name("exercise_videos.json")
+PICKED_BY = "Claude (not watched by a person)"  # reviewed_by of a video shown without anyone having watched it
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
@@ -120,6 +126,36 @@ def search(exercise, key=None, http=requests, limit=QUEUE_MAX):
             exercise=exercise, provider_id=it["id"], title=sn.get("title", "")[:200], channel=sn.get("channelTitle", "")[:120],
             rank=base + i, review_state="candidate", technique_notes=f"search score {pts}", available=True))
     return made
+
+
+def publish_picks(picks=None):
+    """Show the picks marked `"publish": true`. The record says who picked them and that nobody watched them:
+    `reviewed_by` is PICKED_BY and `reviewed_at` stays empty. What an admin approved or rejected is left alone, and a
+    video this function showed earlier is hidden again once it is no longer picked. Returns {published, hidden, kept}."""
+    if picks is None:
+        picks = json.loads(PICKS.read_text())["videos"]
+    stats = {"published": 0, "hidden": 0, "kept": 0}
+    exercises = {e.slug: e for e in Exercise.objects.all()}
+    wanted = []
+    with transaction.atomic():
+        for p in picks:
+            ex = exercises.get(p["exercise"])
+            if ex is None or not p.get("publish"):
+                continue
+            v, _ = ExerciseVideo.objects.select_for_update().get_or_create(
+                exercise=ex, provider="youtube", provider_id=p["video_id"])
+            wanted.append(v.pk)
+            if v.review_state == "rejected" or (v.review_state == "approved" and v.reviewed_by != PICKED_BY):
+                stats["kept"] += 1
+                continue
+            stats["published"] += v.review_state != "approved"
+            v.variant, v.title, v.channel = p.get("variant", ""), p.get("title", ""), p.get("channel", "")
+            v.start_seconds, v.rank, v.technique_notes = p.get("start_seconds", 0), p.get("rank", 1), p.get("why", "")
+            v.review_state, v.reviewed_by, v.reviewed_at = "approved", PICKED_BY, None
+            v.save()
+        stats["hidden"] = (ExerciseVideo.objects.filter(review_state="approved", reviewed_by=PICKED_BY)
+                           .exclude(pk__in=wanted).update(review_state="candidate", reviewed_by=""))
+    return stats
 
 
 def recheck(http=requests, older_than=dt.timedelta(days=6)):

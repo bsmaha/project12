@@ -1,6 +1,6 @@
 # Exercise video search and selection
 
-This implements the search step in [VIDEO.md](VIDEO.md). Every result still needs review in Django Admin before it is shown. The current picks are in `design/data/exercise_videos.json`.
+This implements the search step in [VIDEO.md](VIDEO.md). Search results are only candidates. A video is shown when an admin approves it, or when it is in the picked set in `training/exercise_videos.json` and the owner runs `publish_videos` (see [VIDEO.md](VIDEO.md), "Who checks the videos").
 
 ## 1. Build queries (3 per exercise and equipment variant)
 
@@ -58,10 +58,18 @@ Run a weekly job that checks oEmbed (`https://www.youtube.com/oembed?url=…`) o
 - Picks were judged from titles, channels and descriptions. Each queue has 1–3 videos. They are not the result of a full viewing.
 
 
+## Second run (2026-12-28)
+
+- Every exercise, optional full-body training included, has one or two picks.
+- Candidates came from YouTube and web search. Picks were judged from titles, channels and lengths where search showed them. The descriptions of only four were read, because YouTube stopped serving video pages to automated requests. No transcripts or stills were available.
+- oEmbed confirmed on that day that each pick exists and can be embedded.
+- Known mismatch: both band external rotation picks also show internal rotation, which the app doesn't ask for. The Romanian deadlift picks may use two dumbbells; the app asks for one weight.
+
 ## Implementation (Phase 1)
 
 - `training/videos.py`: queries, hard filters and scoring from sections 1–4; `search()` creates **candidate** rows only and skips every ID already known for the exercise, rejected ones included.
 - Run it from Admin (Exercises → "Search YouTube for review candidates") or `manage.py search_videos [--exercise slug] [--max-exercises 3]`. It needs `P12_YOUTUBE_API_KEY`, and each exercise costs about 300 of the 10,000 daily quota units. Without a key nothing is searched; manual IDs or URLs pasted in Admin still work, and they too start as candidates.
+- `manage.py publish_videos` shows the picks marked `"publish": true`, hides earlier ones that are no longer picked, checks each with oEmbed and prints how many exercises have a video.
 - `manage.py recheck_videos` runs weekly from cron (oEmbed). A 401, 403 or 404 response marks a video unavailable, and the queue then shows the next approved video. A network error changes nothing.
 - Users can tap **Report video**. Reports show as a count in Admin, and nothing changes for other users until an admin acts.
 - Tests mock both APIs. No live search has been run with a key.
