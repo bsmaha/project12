@@ -375,6 +375,24 @@ same minutes. (With no bar and no band the pull-up plan is mostly empty, about 1
 | Row | one-arm row | band row, or left out |
 | One leg | supported split squat | none needed |
 
+**Something new in each stage** (`stages.FULL_BODY_NEW`), so the year doesn't repeat itself. No exercise professional has reviewed these.
+
+| From stage | New | Takes the place of | Without that equipment |
+|---|---|---|---|
+| 2 | step-up, side plank | split squat, plank | split squat |
+| 3 | suitcase carry | side plank | side plank |
+| 4 | chin-up, next to the step-up | none | left out |
+| 5 | reverse lunge | step-up | none needed |
+
+Chin-ups are only on a pull-up day, so pulling from the bar stays on two days a week. They are extra practice: the stage exits and the goal
+still count strict pull-ups. A two-day plan has no one-leg slot, so of these it gets only the side plank and the carry.
+
+**Core work every week, when the time allows.** One core exercise is marked `weekly`: when a day runs over time, every other optional exercise goes before it. And
+an optional exercise gets another set only if the whole day still fits with every exercise at the top of its range
+(`engine.room_for_set`); otherwise it moves to a harder version, if there is one, or stays. The key and required
+exercises may still grow, so in short weeks they can fill the time and push the core exercise out: three days of 10 minutes, two days of
+15 minutes or less, and two days of 20 minutes from Stage 3. Plans made before this rule keep their old behaviour until the member accepts a new stage or changes their settings.
+
 There is no overhead press: overhead loading is left out on purpose.
 
 **Weights** (`training/loads.py`). `Profile.strength_gear` lists dumbbell pairs, single dumbbells, kettlebells and a bench,
@@ -398,7 +416,7 @@ weights under the member's lock.
 
 Changing focus keeps progress on shared exercises. Exercises that return within 28 days keep theirs too; later they start over.
 
-**Design assumptions needing review:** the exercise selection, the 6–12 range with steps of 2, the 50% limit, and the
+**Design assumptions needing review:** the exercise selection and when each one joins, the 6–12 range with steps of 2, the 50% limit, and the
 1.5 times workload.
 
 ## 13. Indoor and travel alternatives (#44)

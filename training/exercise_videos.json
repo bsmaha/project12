@@ -545,6 +545,116 @@
    "publish": true
   },
   {
+   "exercise": "step-up",
+   "variant": "one weight or none",
+   "rank": 1,
+   "video_id": "vR3a4WSbPAc",
+   "start_seconds": 0,
+   "channel": "Precision Nutrition",
+   "title": "How To a Proper Step Up with Dumbbells - FOR BEGINNERS",
+   "why": "Nutrition and coaching company, beginner tutorial. Shows weights; the plan uses none.",
+   "publish": true
+  },
+  {
+   "exercise": "step-up",
+   "variant": "one weight or none",
+   "rank": 2,
+   "video_id": "Zp7RG4jFScw",
+   "start_seconds": 0,
+   "channel": "OPEX Fitness",
+   "title": "Dumbbell Step Up - OPEX Exercise Library",
+   "why": "Exercise library of a coaching company. Shows weights; the plan uses none.",
+   "publish": true
+  },
+  {
+   "exercise": "side-plank",
+   "variant": "floor",
+   "rank": 1,
+   "video_id": "6npPOFUNyXk",
+   "start_seconds": 0,
+   "channel": "Physical Therapy First",
+   "title": "Side Plank Too Hard? Start With This Modified Version",
+   "why": "Physical therapy practice, starts with the easier version.",
+   "publish": true
+  },
+  {
+   "exercise": "side-plank",
+   "variant": "floor",
+   "rank": 2,
+   "video_id": "lPNSAx6AwJA",
+   "start_seconds": 0,
+   "channel": "United Health Education",
+   "title": "How to perform a Side Plank From Knees",
+   "why": "Side plank from the knees, the version the plan starts with.",
+   "publish": true
+  },
+  {
+   "exercise": "suitcase-carry",
+   "variant": "one weight",
+   "rank": 1,
+   "video_id": "cF_CrM2eC4U",
+   "start_seconds": 0,
+   "channel": "Third Space London",
+   "title": "How To Suitcase Carry",
+   "why": "Gym's how-to for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "suitcase-carry",
+   "variant": "one weight",
+   "rank": 2,
+   "video_id": "iq5D5SU2Oq4",
+   "start_seconds": 0,
+   "channel": "OriGym",
+   "title": "How To Do Kettlebell Suitcase Carry | Exercise Demo",
+   "why": "Demo with a kettlebell from a trainer-education company.",
+   "publish": true
+  },
+  {
+   "exercise": "chin-up",
+   "variant": "bar",
+   "rank": 1,
+   "video_id": "brhRXlOhsAM",
+   "start_seconds": 0,
+   "channel": "Buff Dudes Workouts",
+   "title": "How to Perform Chin-Ups | Bodyweight Exercise Tutorial",
+   "why": "Well-known channel, single-exercise tutorial.",
+   "publish": true
+  },
+  {
+   "exercise": "chin-up",
+   "variant": "bar",
+   "rank": 2,
+   "video_id": "nILkwSyrE3Y",
+   "start_seconds": 0,
+   "channel": "KILO Strength Society Education",
+   "title": "CHIN-UP | COACHING THE PROPER CHIN-UP",
+   "why": "Coach education channel, on form.",
+   "publish": true
+  },
+  {
+   "exercise": "reverse-lunge",
+   "variant": "none",
+   "rank": 1,
+   "video_id": "-HjB2x75haE",
+   "start_seconds": 0,
+   "channel": "Born Fitness",
+   "title": "Reverse Lunge: How To (3 steps to proper form)",
+   "why": "Coaching company, form steps for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "reverse-lunge",
+   "variant": "none",
+   "rank": 2,
+   "video_id": "-Nr6dqEvz3Q",
+   "start_seconds": 0,
+   "channel": "Jack Hanrahan Fitness",
+   "title": "How To Do A Reverse Lunge Correctly",
+   "why": "Single-movement tutorial.",
+   "publish": true
+  },
+  {
    "exercise": "assisted-pull-up",
    "variant": "foot-supported",
    "rank": 1,

@@ -35,6 +35,14 @@ def trusted_flags(stage):
     return out
 
 
+def first_to_drop(items, stage):
+    """The index of the item a strength day that runs over time loses first: the last optional one, the week's core
+    exercise after the others, never a key or required one (None). `items`: [(slug, stored item)]."""
+    trusted = trusted_flags(stage)
+    optional = [i for i, (slug, _) in enumerate(items) if slug not in trusted]
+    return next((i for i in reversed(optional) if not items[i][1].get("weekly")), optional[-1] if optional else None)
+
+
 def is_mobility(slug):
     e = engine.EXERCISES.get(slug)
     return bool(e) and e.get("pattern") == MOBILITY_PATTERN

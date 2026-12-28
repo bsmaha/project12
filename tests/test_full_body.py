@@ -128,7 +128,13 @@ def test_the_catalog_backs_every_new_exercise(catalog):
         e = Exercise.objects.get(slug=slug)
         assert e.review_status == "draft" and not e.published and e.steps and e.stop_if and slug in S.LIMITS and slug in listed
         for link in e.approved_alternatives():
-            assert safety.dose_error(link.alternative.slug, 2, 8, 1) is None
+            assert link.alternative.unit == e.unit
+            if e.stage == 1:
+                assert safety.dose_error(link.alternative.slug, 2, 8, 1) is None
+            else:  # the starting numbers carry over
+                start = next(i["target"] for new in S.FULL_BODY_NEW.values() for v in new.values()
+                             for i in (v if isinstance(v, list) else [v]) if i["exercise"] == slug)
+                assert safety.dose_error(link.alternative.slug, 2, start, e.stage) is None
     assert set(cat.LOADED) <= cat.FULL_BODY
 
 
@@ -137,6 +143,90 @@ def test_new_exercises_stay_off_the_public_pages(catalog, client):
     pages = client.get(reverse("exercises")).content.decode() + client.get(reverse("sitemap")).content.decode()
     assert not [s for s in cat.FULL_BODY if s in pages]
     assert client.get(reverse("exercise", args=["goblet-squat"])).status_code == 404
+
+
+# ---- the year: something new in every stage, core work every week ------------------------------------------------------------
+
+@pytest.mark.parametrize("minutes", [15, 20])
+def test_every_stage_brings_something_new(settings, minutes):
+    settings.P12_ACTIVE_STAGES = ALL
+    i = inp(gear={**GEAR, "bench": True}, minutes=20, equipment=["band", "low_bar", "high_bar", "step"])
+    seen, new = set(slugs(engine.build(i, n=1))), {}
+    for n in range(2, 6):
+        now = set(slugs(engine.build(i, n=n)))
+        new[n] = (now - seen) & cat.FULL_BODY
+        seen |= now
+    assert new == {2: {"step-up", "side-plank"}, 3: {"suitcase-carry"}, 4: {"chin-up"}, 5: {"reverse-lunge"}}
+    for n, days in itertools.product(range(1, 6), (["mon", "thu"], ["mon", "wed", "fri"])):
+        t = engine.build({**i, "minutes": minutes, "days": days}, n=n)
+        assert len(days) == 2 and minutes == 15 or any(x.get("weekly") for x in engine.items_of(t))  # there the key lift fills the time
+        bar = [any(x["exercise"] in ("pull-up", "assisted-pull-up", "chin-up") for x in d["items"]) for d in t["strength"]]
+        assert n == 1 or sum(bar) == 2  # chin-ups never add a third day on the bar
+
+
+def test_growing_never_pushes_the_core_exercise_or_another_one_out():
+    i = inp(gear={**GEAR, "bench": True}, equipment=["band", "low_bar", "high_bar", "step"])
+    t = engine.build(i, n=1)
+    core = next(x for x in engine.items_of(t) if x.get("weekly"))
+    day = next(d for d in t["strength"] if core in d["items"])
+    row = [(x["exercise"], x) for x in day["items"]]
+    assert day["items"][safety.first_to_drop(row, 1)] is not core
+    assert safety.first_to_drop([("low-bar-row", {}), (core["exercise"], core)], 1) == 1  # last of the optional work, never the key lift
+    press = next(x for x in day["items"] if x["exercise"] == "dumbbell-bench-press")
+    args = ("dumbbell-bench-press", press["sets"], press["target"])
+    assert engine.room_for_set(t, *args, 40) and not engine.room_for_set(t, *args, 20)
+    old = copy.deepcopy(t)
+    for x in engine.items_of(old):
+        x.pop("weekly", None)
+    assert engine.room_for_set(old, *args, 10)  # a plan from before keeps its rule until the member accepts a new one
+    meta, top = {"stage": 1, "inputs": i}, ["comfortable"] * 2
+    assert engine.decide_item("incline-push-up", "reps", 2, 12, top, meta)[1] == {"sets": 3}
+    assert engine.decide_item("incline-push-up", "reps", 2, 12, top, {**meta, "stage": 3}, room=False)[1]["exercise"] == "push-up"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("minutes", [15, 20])
+def test_core_and_leg_work_stay_in_every_month_of_the_year(catalog, settings, minutes):
+    from training import year
+    settings.P12_ACTIVE_STAGES = ALL
+    u = make_user(session_minutes=minutes, equipment=["low_bar", "band", "high_bar", "step"])
+    planner.start_plan(u, u.profile.today())
+    choose(u, {**GEAR, "bench": True})
+    names = {p: {e["name"] for e in cat.EXERCISES if e["pattern"] == p} for p in ("Core", "Legs")}
+    for m in year.outlook(u)["months"][1:]:
+        rows = [r for w in m["week"] for r in w["rows"]]
+        for pattern, wanted in names.items():
+            assert any(r.startswith(tuple(wanted)) for r in rows), (m["label"], pattern, rows)
+
+
+@pytest.mark.django_db
+def test_an_older_plan_stays_as_it_is_until_the_member_changes_it(lifter, clock):
+    u = lifter
+    v = planner.latest_version(u)
+    for x in engine.items_of(v.template):
+        x.pop("weekly", None)
+    v.save()
+    before = copy.deepcopy(v.template)
+    train(u, clock)
+    planner.ensure_horizon(u)
+    v.refresh_from_db()
+    assert planner.latest_version(u) == v and v.template == before
+
+
+@pytest.mark.django_db
+def test_a_weighted_carry_is_picked_timed_and_steps_up(catalog, clock, settings):
+    settings.P12_ACTIVE_STAGES = ALL
+    u = make_user(session_minutes=20, equipment=["low_bar", "band", "high_bar", "step"], current_pullups=1)
+    planner.start_plan(u, clock.day)
+    choose(u)
+    s = train(u, clock, slug="suitcase-carry")
+    a = s.attempts.get(exercise__slug="suitcase-carry")
+    assert a.unit == "seconds" and set(a.sets.values_list("load", flat=True)) == {"8 kg dumbbell"}
+    adjust.decide(u, offer(u, "suitcase-carry")["key"], accept=True)
+    train(u, clock, slug="suitcase-carry")
+    train(u, clock, slug="suitcase-carry")
+    assert offer(u, "suitcase-carry")["change"] == {"target": 25}
+    assert item(u, "suitcase-carry")["load"] == "8 kg dumbbell"
 
 
 # ---- a member ---------------------------------------------------------------------------------------------------------
@@ -339,7 +429,8 @@ def test_the_same_pull_up_stages_and_gates_apply(catalog, clock, settings):
     assert m.run(330, until=lambda m: m.stage["stage"] == 3)
     assert m.stages == [1, 2, 3] and m.stage["inputs"]["full_body"]
     t = planner.latest_version(u).template
-    assert "split-squat" in slugs(t) and [i["exercise"] for i in t["strength"][0]["items"]][:2] == ["pull-up", "band-external-rotation"]
+    assert "side-plank" in slugs(t) and not {"suitcase-carry", "split-squat"} & set(slugs(t))  # no weights listed: the version without
+    assert [i["exercise"] for i in t["strength"][0]["items"]][:2] == ["pull-up", "band-external-rotation"]
 
 
 # ---- turning it on and off ----------------------------------------------------------------------------------------------

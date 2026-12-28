@@ -221,7 +221,7 @@ def build(inp, n=None, mode="build", carry=None):
             it = {"exercise": slug, "sets": sets, "target": target}
             if loads.carry(slug, load, inp.get("gear")):
                 it["load"] = load
-            for k in ("from_week", "main", "required"):
+            for k in ("from_week", "main", "required", "weekly"):
                 if raw.get(k):
                     it[k] = raw[k]
             items.append(it)
@@ -257,6 +257,9 @@ def _fit(items, budget, omitted):
     """Keep the key lift and required items; add the rest in priority order while they fit; if still over, trim sets
     (never below the minimum) from the end. Cutting volume, not cramming it."""
     keep = [i for i in items if i.get("main") or i.get("required")]
+    weekly = [i for i in items if i.get("weekly") and i not in keep]  # the week's core exercise: before other optional work
+    if day_seconds(keep + weekly) <= budget:
+        keep += weekly
     for it in items:
         if it in keep:
             continue
@@ -404,9 +407,31 @@ def _easier_variant(slug, inp):
     return "floor", None, "under"
 
 
-def decide_item(slug, unit, sets, target, kinds, meta, load=""):
+def room_for_set(template, slug, sets, target, minutes):
+    """Whether one more set of this prescription still fits the session once every exercise in it is at the top of its
+    range. Plans with a weekly core exercise never grow a set that would later push another exercise out; a stage's key
+    and required items may. Older plans keep the old rule."""
+    if not any(i.get("weekly") for i in items_of(template)):
+        return True
+    meta = meta_of(template)
+    for day in template["strength"]:
+        full, growing = [], False
+        for it in day["items"]:
+            mine = (it["exercise"], int(it["sets"]), int(it["target"])) == (slug, sets, target)
+            if mine and (it.get("main") or it.get("required")):
+                return True
+            growing |= mine
+            top = item_limits(it["exercise"], EXERCISES[it["exercise"]].get("unit", "reps"), meta)["hi"]
+            full.append({**it, "sets": int(it["sets"]) + mine, "target": it["target"] if it.get("main") else top})
+        if growing and day_seconds(full) > int(minutes) * 60:
+            return False
+    return True
+
+
+def decide_item(slug, unit, sets, target, kinds, meta, load="", room=True):
     """The one-variable decision for a prescription from its comparable evidence (newest first). With a working weight,
     the top of the rep range leads to the next listed weight at the bottom of the range, before more sets.
+    `room`: whether another set fits the session (`room_for_set`).
     Returns (kind, change, reason): kind in progress | reduce | variant_up | variant_down | floor | ceiling | hold."""
     lim = item_limits(slug, unit, meta)
     need = lim.get("evidence", 2)
@@ -421,7 +446,7 @@ def decide_item(slug, unit, sets, target, kinds, meta, load=""):
         up = loads.heavier(slug, load, gear) if load else None
         if up:
             return "progress", {"load": up, "target": lim["lo"]}, "comfortable"
-        if sets < lim["max_sets"]:
+        if sets < lim["max_sets"] and room:
             return "progress", {"sets": sets + 1}, "comfortable"
         harder = S.ladder_step(slug, +1)
         if harder and EXERCISES[harder]["stage"] <= meta.get("stage", 1) and usable(harder, meta.get("inputs") or {}):

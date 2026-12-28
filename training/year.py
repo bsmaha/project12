@@ -33,7 +33,7 @@ def _dose(it):
     slug, unit = it["exercise"], engine.EXERCISES[it["exercise"]].get("unit", "reps")
     if slug in catalog.LOADED:
         lim = S.limits(slug, unit)
-        return f"{it['sets']} × {lim['lo']}–{lim['hi']}"
+        return f"{it['sets']} × {lim['lo']}–{lim['hi']}" + ("s" if unit == "seconds" else "")
     return f"{it['sets']} × {it['target']}" + ("s" if unit == "seconds" else "")
 
 
@@ -93,12 +93,12 @@ class _Forecast:
         for it in spec["items"]:
             if week >= int(it.get("from_week", 1)) and all(i["exercise"] != it["exercise"] for i in items):
                 items.append(it)
-        trusted, budget = safety.trusted_flags(self.stage), self.profile.session_minutes * 60
+        budget = self.profile.session_minutes * 60
         while len(items) > 1 and engine.day_seconds(items) > budget:
-            drop = next((i for i in reversed(items) if i["exercise"] not in trusted), None)
+            drop = safety.first_to_drop([(i["exercise"], i) for i in items], self.stage)
             if drop is None:
                 break
-            items.remove(drop)
+            items.pop(drop)
         return spec["title"], [dict(i) for i in items]
 
     def train(self, day, items):
@@ -157,7 +157,8 @@ class _Forecast:
             need = engine.item_limits(slug, unit, self.template["meta"]).get("evidence", 2)
             if self.credit.get(key, 0) < need * PACE or key not in [_key(i) for i in engine.items_of(self.template)]:
                 continue
-            _, change, _ = engine.decide_item(slug, unit, sets, target, ["comfortable"] * need, self.template["meta"], load)
+            _, change, _ = engine.decide_item(slug, unit, sets, target, ["comfortable"] * need, self.template["meta"], load,
+                                             engine.room_for_set(self.template, slug, sets, target, self.profile.session_minutes))
             if change:
                 self.template = engine.apply_change(self.template, slug, sets, target, change)
         self._after_change()
