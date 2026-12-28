@@ -49,8 +49,13 @@ def weight(rid="w-1", kg=84.25, days=1, source="com.sec.android.app.shealth"):
     return {"type": "weight", "id": rid, "source": source, "time": ago(days), "kg": kg}
 
 
-def workout(rid="ex-1", minutes=32, days=1, kind=56, source="com.example.tracker", shift=0):
-    end = timezone.now().replace(microsecond=0) - dt.timedelta(days=days) + dt.timedelta(minutes=shift)
+def workout(rid="ex-1", minutes=32, days=1, kind=56, source="com.example.tracker", shift=0, at_noon=False):
+    """A workout that ended `days` ago, `shift` minutes later. `at_noon` counts from 12:00 UTC of that day instead of
+    the current time, so that workouts a few hours apart fall on one date whenever the test runs."""
+    end = timezone.now().replace(microsecond=0) - dt.timedelta(days=days)
+    if at_noon:
+        end = end.replace(hour=12, minute=0, second=0)
+    end += dt.timedelta(minutes=shift)
     return {"type": "exercise_session", "id": rid, "source": source, "exercise_type": kind,
             "start": (end - dt.timedelta(minutes=minutes)).isoformat(), "end": end.isoformat()}
 
@@ -135,9 +140,10 @@ def test_units_are_kept_and_daily_totals_update_in_place(planned_user):
 def test_own_workouts_are_never_imported_back_and_duplicates_are_shown_once(planned_user):
     token = paired(planned_user)
     set_prefs(token, read=["exercise"])
-    ours = workout(rid="p12", source=services.COMPANION_PACKAGE)
-    r = send(token, [ours, workout(rid="a"), workout(rid="b", source="com.sec.android.app.shealth", shift=2),
-                     workout(rid="c", kind=79, minutes=20, days=1, shift=-180)]).json()
+    ours = workout(rid="p12", source=services.COMPANION_PACKAGE, at_noon=True)
+    r = send(token, [ours, workout(rid="a", at_noon=True),
+                     workout(rid="b", source="com.sec.android.app.shealth", shift=2, at_noon=True),
+                     workout(rid="c", kind=79, minutes=20, shift=-180, at_noon=True)]).json()
     assert r["created"] == 3 and "not imported back" in r["rejected"][0]["reason"]
     w = services.nightly(planned_user)[0][1]["workouts"]
     # The run recorded by the tracker and by Samsung Health is one run; the walk three hours earlier is another.
