@@ -367,7 +367,7 @@ def test_missing_photos_and_ended_access_are_explained(drive_page, google):
     page = drive_page(u)
     google.live.clear()  # the stored token has run out: the page gets a new one by itself
     page.goto(f"/app/photos/check-in/{entry.pk}/")
-    page.wait_for_selector("text=no longer in your Google Drive")
+    page.wait_for_selector("text=Google can't find this photo")
     assert loaded(page, f"img[data-p12-photo-id='{there.drive_id}']") == 1
     google.end()
     page.reload()

@@ -81,7 +81,7 @@
 
   function show(img) {
     google(FILES + encodeURIComponent(img.dataset.p12PhotoId) + '?alt=media').then(function (r) {
-      if (r.status === 404) return told('This photo is no longer in your Google Drive.');
+      if (r.status === 404) return told('Google can\'t find this photo. It may have been deleted, or this app may no longer have access to it.');
       if (!r.ok) return told('Google Drive didn\'t send this photo. Try again later.');
       return r.blob();
     }).then(function (blob) {

@@ -118,17 +118,28 @@ def add(request, pk):
     return JsonResponse({"ok": True})
 
 
-STILL_THERE = " Google Drive isn't connected, so the file is still in your Drive."
+LOOK = " Google couldn't find {}, so {} may still be in the photo folder in your Google Drive. You can delete {} there."
+PHOTO_REMOVED = {  # by what services says about the file
+    services.GONE: "photo deleted.",
+    services.NOT_FOUND: "photo removed here." + LOOK.format("its file", "it", "it"),
+    services.NOT_CONNECTED: "photo removed here. Google Drive isn't connected, so the file is still in your Drive.",
+}
+SOME_LEFT = LOOK.format("every file", "some", "them")
+CHECKIN_REMOVED = {
+    services.GONE: "Check-in deleted, with its photos.",
+    services.NOT_FOUND: "Check-in removed here." + SOME_LEFT,
+    services.NOT_CONNECTED: "Check-in removed here. Google Drive isn't connected, so its photos are still in your Drive.",
+}
 
 
 @require_POST
 @photo_view
 def delete_checkin(request, pk):
     try:
-        gone = services.delete_check_in(request.user, pk)
+        how = services.delete_check_in(request.user, pk)
     except services.PartlyDeleted as e:
-        messages.info(request, f"Only {e.done} photo{'' if e.done == 1 else 's'} deleted. " + NOT_DELETED.format(
-            "the other one is" if e.left == 1 else f"the other {e.left} are"))
+        messages.info(request, f"Only {e.done} photo{'' if e.done == 1 else 's'} removed. " + NOT_DELETED.format(
+            "the other one is" if e.left == 1 else f"the other {e.left} are") + (SOME_LEFT if e.how == services.NOT_FOUND else ""))
         return redirect("photos:checkin", pk)
     except services.Refused as e:
         messages.info(request, str(e))
@@ -136,7 +147,7 @@ def delete_checkin(request, pk):
     except drive.Unavailable:
         messages.info(request, NOT_DELETED.format("the check-in is"))
         return redirect("photos:checkin", pk)
-    messages.info(request, "Check-in deleted, with its photos." if gone else "Check-in deleted." + STILL_THERE.replace("the file is", "its photos are"))
+    messages.info(request, CHECKIN_REMOVED[how])
     return redirect("photos:journal")
 
 
@@ -144,11 +155,11 @@ def delete_checkin(request, pk):
 @photo_view
 def delete_photo(request, pk):
     try:
-        entry_pk, view, gone = services.delete_photo(request.user, pk)
+        entry_pk, view, how = services.delete_photo(request.user, pk)
     except drive.Unavailable:
         messages.info(request, NOT_DELETED.format("the photo is"))
         return redirect("photos:checkin", get_object_or_404(services.photos(request.user), pk=pk).entry_id)
-    messages.info(request, f"{view} photo deleted." + ("" if gone else STILL_THERE))
+    messages.info(request, f"{view} {PHOTO_REMOVED[how]}")
     return redirect("photos:checkin", entry_pk)
 
 

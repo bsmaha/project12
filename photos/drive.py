@@ -205,13 +205,15 @@ def is_photo(conn, access, file_id):
 
 
 def delete(access, file_id):
-    """Delete one photo for good. One that is already gone counts as deleted."""
+    """Delete one photo for good. True when Google confirms it. False when it can't find the file: that is also its answer
+    for a file this app may no longer see, so the file may still be in the member's Drive."""
     r = _call("DELETE", _file(file_id), access)
     if r.status_code == 401:
         raise Rejected
     if r.status_code not in (200, 204, 404):
         log.warning("google drive: delete answered %s", r.status_code)
         raise Unavailable
+    return r.status_code != 404
 
 
 # ---- leaving -----------------------------------------------------------------------------------------------------------
@@ -228,13 +230,14 @@ def parting_words():
 
 
 def _to_trash(conn):
-    """True when Google confirmed that every photo folder is in the trash, or gone."""
+    """True when Google confirmed that every photo folder is in the trash. A folder it can't find may still be there
+    (`delete`)."""
     done = True
     try:
         access = _stored(conn) or _refresh(conn)["access_token"]
         for folder_id in filter(None, [conn.folder_id, *conn.old_folders]):
             r = _call("PATCH", _file(folder_id), access, params={"fields": "id"}, json={"trashed": True})
-            if r.status_code not in (200, 404):
+            if r.status_code != 200:
                 log.warning("google drive: folder not moved to the trash, answered %s", r.status_code)
                 done = False
     except (Unavailable, NotConnected, vault.VaultError):

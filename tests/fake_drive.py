@@ -35,6 +35,7 @@ class FakeDrive:
         self.files, self.calls, self.n = {}, [], 0
         self.live, self.grants = {}, {}  # access tokens and refresh tokens that work, with their account
         self.down, self.scope = False, SCOPE
+        self.forgets = False  # after access ends, Google no longer shows the app its earlier files, even once it is back
         self.fails = {}  # (method, start of the path) -> the status to answer instead
         self.before = None  # called with (method, path) while a call is on its way
 
@@ -63,6 +64,10 @@ class FakeDrive:
         for tokens in (self.live, self.grants):
             for t in [t for t, a in tokens.items() if account in (None, a)]:
                 del tokens[t]
+        if self.forgets:
+            for f in self.files.values():
+                if account in (None, f["owner"]):
+                    f["owner"] = None
 
     def put(self, name, data, parent="", mime="image/jpeg", owner=None, file_id=None):
         file_id = file_id or self.new_id("file")

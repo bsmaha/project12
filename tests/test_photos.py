@@ -394,7 +394,7 @@ def test_deleting_removes_the_files_from_drive_too(member, client_for, google):
     c.post(reverse("photos:delete_photo", args=[front.pk]))
     assert list(google.photos) == [side.drive_id]
     del google.files[side.drive_id]  # the member deleted it in Drive already
-    c.post(reverse("photos:delete_checkin", args=[e.pk]))
+    assert "Google couldn't find every file" in unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
     assert not DayEntry.objects.exists()
 
 
@@ -453,11 +453,43 @@ def test_a_check_in_that_is_only_partly_deleted_says_so_and_can_be_tried_again(m
     google.fails = {("DELETE", f"/drive/v3/files/{second.drive_id}"): 500}
     c = client_for(member)
     page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
-    assert "Only 1 photo deleted. Google Drive didn't confirm the deletion, so the other one is still listed here." in page
+    assert "Only 1 photo removed. Google Drive didn't confirm the deletion, so the other one is still listed here." in page
     assert list(e.photos.all()) == [second] and first.drive_id not in google.files and second.drive_id in google.files
     google.fails = {}
     assert "Check-in deleted, with its photos." in body(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
     assert not DayEntry.objects.exists() and not google.photos
+
+
+def test_files_google_no_longer_shows_the_app_are_never_called_deleted(member, client_for, google):
+    """Google answers 404 for a file that is gone and also for one the app may no longer see: here, after connecting again."""
+    e = check_in(member)
+    front, side, back_ = (photo(member, google, v, entry=e) for v in ("Front", "Side", "Back"))
+    google.forgets = True
+    services.disconnect(member)
+    reconnect(member, google)
+    c = client_for(member)
+    page = unescape(c.post(reverse("photos:delete_photo", args=[front.pk]), follow=True))
+    assert "Front photo removed here. Google couldn't find its file, so it may still be in the photo folder" in page and "photo deleted" not in page
+    google.fails = {("DELETE", f"/drive/v3/files/{back_.drive_id}"): 500}
+    page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert "Only 1 photo removed." in page and "Google couldn't find every file" in page
+    google.fails = {}
+    page = unescape(c.post(reverse("photos:delete_checkin", args=[e.pk]), follow=True))
+    assert "Check-in removed here. Google couldn't find every file" in page and "deleted, with" not in page
+    assert not ProgressPhoto.objects.exists() and {front.drive_id, side.drive_id, back_.drive_id} <= set(google.files)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_folder_google_no_longer_shows_the_app_is_never_called_trashed(member, client_for, google):
+    photo(member, google)
+    folder = services.connection(member).folder_id
+    google.forgets = True
+    services.disconnect(member)
+    reconnect(member, google)
+    c = client_for(member)
+    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"] != folder  # new photos get a new one
+    page = unescape(c.post(reverse("features_delete"), {"modules": ["photos"], "confirm": "delete"}, follow=True))
+    assert "may still be in your Google Drive" in page and "is in the trash of" not in page and not google.files[folder]["trashed"]
 
 
 def test_a_photo_added_while_its_check_in_is_deleted_is_kept(member, client_for, google):
