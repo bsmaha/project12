@@ -1,0 +1,4 @@
+{# code, text, answers [(value, label)], and `picked` (optional): the value given before. Three answers go under each other: they are longer. #}
+<fieldset class="p12-chips" style="grid-template-columns:repeat({% if answers|length == 2 %}2{% else %}1{% endif %},minmax(0,1fr))"><legend style="color:var(--p12-ink);font-size:1.125rem">{{ text }}</legend>
+  {% for value, label in answers %}<label class="p12-chip"><input type="radio" name="safety_{{ code }}" value="{{ value }}"{% if value == picked %} checked{% endif %}><span>{{ label }}</span></label>
+  {% endfor %}</fieldset>

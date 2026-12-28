@@ -56,11 +56,23 @@ def wants_json(request):
 # ---- onboarding ---------------------------------------------------------------------------------------------------
 
 MINUTE_CHOICES = [(10, "Short: the essentials only."), (15, "Recommended for most people."), (20, "Unhurried, with longer rests.")]
+YES_NO = [("yes", "Yes"), ("no", "No")]
+# (code, question, answers). "yes" rules out hanging and overhead work until the member changes it; nothing else does.
 SAFETY_QUESTIONS = [
-    ("injury", "Have you had a shoulder, elbow or back injury?"),
-    ("overhead", "Do you have pain, weakness or restricted movement lifting your arms overhead?"),
-    ("advised", "Has a clinician advised you to avoid hanging or overhead exercise?"),
+    ("injury", "Have you had a shoulder, elbow or back injury?",
+     [("no", "No"), ("recovered", "Yes, fully recovered"), ("yes", "Yes, not fully recovered")]),
+    ("overhead", "Do you have pain, weakness or restricted movement lifting your arms overhead?", YES_NO),
+    ("advised", "Has a clinician advised you to avoid hanging or overhead exercise?", YES_NO),
 ]
+
+
+def read_safety(post):
+    """The answered safety questions in a form. Anything that isn't one of the answers counts as not answered."""
+    return {code: post[f"safety_{code}"] for code, _, answers in SAFETY_QUESTIONS if post.get(f"safety_{code}") in dict(answers)}
+
+
+def rules_out_overhead(answers):
+    return "yes" in answers.values()
 TOTAL_STEPS = 7
 
 
@@ -151,8 +163,8 @@ def onboarding(request):
             elif step == 5:
                 v["equipment"] = [c for c, _ in EQUIPMENT_CHOICES if c in p.getlist("equipment")]
             elif step == 6:
-                v["safety"] = {c: p.get(f"safety_{c}") for c, _ in SAFETY_QUESTIONS if p.get(f"safety_{c}") in ("yes", "no")}
-                v["gentle_start"] = "yes" in v["safety"].values()
+                v["safety"] = read_safety(p)
+                v["gentle_start"] = rules_out_overhead(v["safety"])
             elif step == 7:
                 return _finish_onboarding(request, v, _date(p.get("start_date")))
             if ok:

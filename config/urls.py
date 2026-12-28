@@ -228,6 +228,7 @@ urlpatterns = [
     path("app/profile/equipment/", sv.equipment, name="settings_equipment"),
     path("app/profile/equipment/indoor/", sv.indoor_equipment, name="settings_indoor"),
     path("app/profile/full-body/", sv.full_body, name="settings_full_body"),
+    path("app/profile/safety/", sv.safety_answers, name="settings_safety"),
     path("app/profile/schedule/", sv.schedule_settings, name="settings_schedule"),
     path("app/profile/reminders/", sv.reminders, name="settings_reminders"),
     path("app/profile/features/", wv.features, name="settings_features"),

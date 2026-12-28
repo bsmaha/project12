@@ -7,6 +7,7 @@
   <main class="p12-screen__body">
     <h1 class="p12-h1">Review your plan</h1>
     <p class="p12-lede">{{ reason }}. Nothing is saved until you apply it. Past sessions never change.</p>
+    {% if note %}<p style="margin:0">{{ note }}</p>{% endif %}
     {% if stale %}<div class="p12-alert" role="alert"><span>Your plan changed since you opened this. Applying will be refused; go back and try again.</span></div>{% endif %}
     {% if unchanged %}<p>Your strength sessions stay the same; only the setting is saved.</p>{% else %}
     <section class="p12-panel" aria-labelledby="p12-now" style="display:grid;gap:8px"><h2 id="p12-now" style="margin:0;font-size:1.1875rem">Now</h2>

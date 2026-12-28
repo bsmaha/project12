@@ -14,7 +14,9 @@
     <section class="p12-panel p12-panel--outline" aria-labelledby="p12-held">
       <h2 id="p12-held" style="margin:0;font-size:1.1875rem">Stage {{ year.next_stage }} can't start yet</h2>
       {% for line in year.held %}<p style="margin:0">{{ line }}</p>{% endfor %}
-      <p style="margin:0">Until then, the year stays at your current stage. Check your answers in <a href="{% url 'profile' %}">Profile</a>.</p>
+      <p style="margin:0">Until then, the year stays at your current stage.</p>
+      {% if "overhead" in year.held_by %}<a class="p12-btn" href="{% url 'settings_safety' %}">Review your safety answers</a>{% endif %}
+      {% if "equipment" in year.held_by %}<a class="p12-btn" href="{% url 'settings_equipment' %}">Change your equipment</a>{% endif %}
     </section>
     {% endif %}
     <section class="p12-panel" aria-labelledby="p12-stages">
