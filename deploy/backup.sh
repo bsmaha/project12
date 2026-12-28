@@ -10,8 +10,10 @@
 # Photos: both files describe one moment (see take_snapshot). Without P12_BACKUP_GPG_RECIPIENT, or when a photo is
 # missing, there is no archive and the script fails. Nothing unencrypted is ever copied off the machine.
 # Retention: every copy, here and off-machine, is gone within P12_BACKUP_KEEP_DAYS (at most 30, as the privacy page says).
+# That includes the copies update.sh makes before each update (predeploy-*.dump), which go after 28 days.
 set -euo pipefail
 umask 077
+PATH="$PATH:/usr/local/bin"  # where rclone's own installer puts it; cron and sudo leave this folder out
 P12_HOME="${P12_HOME:-$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")}"
 ENV_FILE="${1:-${P12_ENV_FILE:-$P12_HOME/project12.env}}"
 while IFS= read -r line; do
@@ -23,6 +25,9 @@ OUT="${P12_BACKUP_DIR:-$P12_HOME/project12-backups}"
 PHOTOS="${P12_PHOTOS_DIR:-$P12_HOME/project12-photos}"
 RECIPIENT="${P12_BACKUP_GPG_RECIPIENT:-}"
 REMOTE="${P12_BACKUP_RCLONE_REMOTE:-}"
+# Never more than this off-machine, everything in that folder counted, so that a free storage plan stays free.
+MAX_REMOTE_MB="${P12_BACKUP_REMOTE_MAX_MB:-5000}"
+[[ "$MAX_REMOTE_MB" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "backup: P12_BACKUP_REMOTE_MAX_MB=$MAX_REMOTE_MB is not a number; using 5000" >&2; MAX_REMOTE_MB=5000; }
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 WORK="$OUT/.backup-work"            # unfinished files; fixed names, so a run that was killed is cleaned up by the next
 SNAP="$PHOTOS/.backup-snapshot"     # hard links to the photos of this backup
@@ -48,6 +53,11 @@ fi
 # Two days early, in minutes (find -mtime rounds to whole days): one for the wait until the next run, one for a missed run.
 MAX_MIN=$(( (10#$KEEP - 2) * 1440 - 60 )); (( MAX_MIN >= 720 )) || MAX_MIN=720
 find "$OUT" -maxdepth 1 \( -name 'project12-*.dump*' -o -name 'project12-*.photos.tar*' \) -type f -mmin +"$MAX_MIN" -print -delete
+# update.sh's unencrypted copies: the same promise, but always 28 days, however few nightly copies are kept. Not when
+# rollback.sh runs this script: it is about to restore one of them.
+if [[ -z "${P12_BACKUP_DB_ONLY:-}" ]]; then
+  find "$OUT" -maxdepth 1 -name 'predeploy-*.dump' -type f -mmin +"$(( 28 * 1440 - 60 ))" -print -delete
+fi
 if [[ -n "$REMOTE" ]]; then
   # Really delete where the provider would otherwise keep a trash or hidden version (Google Drive, Backblaze B2).
   export RCLONE_DRIVE_USE_TRASH=false RCLONE_B2_HARD_DELETE=true
@@ -134,6 +144,10 @@ if [[ -z "$REMOTE" ]]; then
   echo "backup: WARNING no off-machine copy (P12_BACKUP_RCLONE_REMOTE unset)"
 elif [[ -z "$RECIPIENT" ]]; then
   problem "no off-machine copy: it has to be encrypted; set P12_BACKUP_GPG_RECIPIENT"
+elif ! USED="$(rclone size --json "$REMOTE" | grep -oE '"bytes": ?[0-9]+' | grep -oE '[0-9]+')"; then
+  problem "no off-machine copy: could not read how much is stored there"
+elif (( (USED + $(cd "$OUT" && cat -- $ARCHIVE "$DUMP" | wc -c)) / 1048576 >= MAX_REMOTE_MB )); then
+  problem "no off-machine copy: $(( USED / 1048576 )) MB are stored there, and this backup would pass P12_BACKUP_REMOTE_MAX_MB ($MAX_REMOTE_MB)"
 else
   for f in $ARCHIVE "$DUMP"; do
     rclone copy "$OUT/$f" "$REMOTE" --no-traverse || { problem "off-machine copy of $f"; break; }
