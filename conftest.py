@@ -6,6 +6,12 @@ os.environ.setdefault("P12_TESTING", "1")
 import pytest  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def photos_offered(settings):
+    """Progress photos are off on a real server (P12_PHOTOS); the switch itself is tested in test_photos.py."""
+    settings.P12_PHOTOS = True
+
+
 @pytest.fixture
 def catalog(db):
     from training import catalog as c

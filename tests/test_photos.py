@@ -22,7 +22,7 @@ from conftest import make_user
 from photos import images, services, storage
 from photos.models import PhotoSchedule, ProgressPhoto
 from wellness import services as days
-from wellness.models import DayEntry
+from wellness.models import DayEntry, ModuleSetting
 
 pytestmark = pytest.mark.django_db
 
@@ -531,3 +531,55 @@ def test_repeat_never_fills_in_days_that_passed_and_checks_its_input(member, cli
     assert planned_dates(member)[0] == today
     r = client_for(member).post(reverse("photos:schedule"), {"weeks": "3", "start": (today - dt.timedelta(days=1)).isoformat()})
     assert r.status_code == 200 and "p12-error" in body(r)
+
+
+# ---- the server switch (P12_PHOTOS) -------------------------------------------------------------------------------------
+
+def test_the_switch_is_off_unless_the_server_sets_it():
+    import subprocess
+    import sys
+    env = {k: v for k, v in os.environ.items() if k != "P12_PHOTOS"}
+    for value, expected in ((None, "False"), ("0", "False"), ("1", "True")):
+        out = subprocess.run([sys.executable, "-c", "from config import settings; print(settings.P12_PHOTOS)"], check=True, text=True,
+                             capture_output=True, env={**env, "P12_TESTING": "1", **({"P12_PHOTOS": value} if value else {})})
+        assert out.stdout.strip() == expected
+    assert "\nP12_PHOTOS=0\n" in (Path(__file__).parents[1] / "deploy" / "project12.env.example").read_text()
+
+
+def test_with_the_switch_off_nobody_can_turn_photos_on(planned_user, client_for, settings):
+    settings.P12_PHOTOS = False
+    c = client_for(planned_user)
+    page = body(c.get(reverse("settings_features")))
+    assert 'value="photos"' not in page and 'value="measurements"' in page
+    assert "Progress photos" not in body(c.get(reverse("privacy")))
+    c.post(reverse("settings_features"), {"modules": ["photos", "measurements"]})  # a form that says it anyway
+    assert days.enabled(planned_user) == ["measurements"] and not ModuleSetting.objects.filter(module="photos").exists()
+    assert c.get(reverse("photos:journal")).status_code == 403
+
+
+def test_with_the_switch_off_photos_stop_everywhere_but_stay_the_members_own(member, client_for, settings, folder, commit):
+    p = photo(member)
+    days.set_reminders(member, ["photos"])
+    planned = check_in(member)
+    settings.P12_PHOTOS = False
+    c = client_for(member)
+    today = member.profile.today()
+    for name, args in (("journal", []), ("compare", []), ("schedule", []), ("checkin", [planned.pk]), ("image", [p.pk]), ("thumb", [p.pk])):
+        assert c.get(reverse(f"photos:{name}", args=args)).status_code == 403, name
+    c.post(reverse("photos:add", args=[planned.pk]), {"view": "Side", "photo": upload()})
+    c.post(reverse("wellness:record", args=[planned.pk]), {"status": "done"})
+    with pytest.raises(days.ModuleOff), transaction.atomic():
+        services.add_photo(member, planned.pk, "Side", upload())
+    planned.refresh_from_db()
+    assert planned.status == "planned" and ProgressPhoto.objects.count() == 1
+    for url in (reverse("today"), reverse("plan"), reverse("progress"), reverse("profile"), reverse("settings_reminders")):
+        assert "hoto" not in body(c.get(url)), url
+    assert days.agenda(member, today) is None and not days.planned_for_reminder(member, today)
+
+    c.post(reverse("settings_features"), {"modules": ["nutrition"]})  # saving the page without it changes nothing for later
+    assert ModuleSetting.objects.get(user=member, module="photos").enabled
+    data = body(c.get(reverse("data:home")))
+    assert "Progress photos" in data and c.get(reverse("photos_export", args=[1])).status_code == 200
+    with commit():
+        c.post(reverse("features_delete"), {"modules": ["photos"], "confirm": "delete"})
+    assert not ProgressPhoto.objects.exists() and not list(folder.glob("*.jpg"))

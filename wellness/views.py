@@ -68,7 +68,7 @@ def features(request):
         else:
             messages.info(request, "Saved.")
         return redirect("profile")
-    return render(request, "project12/app/settings/features.html", {"modules": MODULES, "on": services.enabled(user)})
+    return render(request, "project12/app/settings/features.html", {"modules": [m for m in MODULES if m.code in services.available()], "on": services.enabled(user)})
 
 
 @app_view()
