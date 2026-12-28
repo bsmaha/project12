@@ -129,9 +129,9 @@ def picked():
     return [p for p in json.loads(videos.PICKS.read_text())["videos"] if p.get("publish")]
 
 
-def test_picks_cover_the_pull_up_program_and_nothing_else():
-    from training.management.commands.publish_videos import PULL_UP_PROGRAM
-    assert {p["exercise"] for p in picked()} == set(PULL_UP_PROGRAM)
+def test_picks_cover_every_exercise():
+    from training.catalog import EXERCISES
+    assert {p["exercise"] for p in picked()} == {e["slug"] for e in EXERCISES}
     assert all(videos.ID_RE.match(p["video_id"]) and p["channel"] and p["title"] for p in picked())
     assert len({(p["exercise"], p["rank"]) for p in picked()}) == len(picked())
 
@@ -165,5 +165,5 @@ def test_publish_command_hides_what_youtube_no_longer_serves(catalog, capsys):
     with mock.patch.object(videos.requests, "get", get):
         call_command("publish_videos")
     out = capsys.readouterr().out
-    assert "1 unavailable" in out and "16 of 17; written steps only: Strict pull-up" in out
+    assert "1 unavailable" in out and "24 of 25; written steps only: Strict pull-up" in out
     assert video_queue(Exercise.objects.get(slug="pull-up")) == []

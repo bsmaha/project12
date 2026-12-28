@@ -60,10 +60,10 @@ Run a weekly job that checks oEmbed (`https://www.youtube.com/oembed?url=…`) o
 
 ## Second run (2026-12-28)
 
-- Every exercise in the pull-up program has one or two picks; the optional full-body exercises have none.
+- Every exercise, optional full-body training included, has one or two picks.
 - Candidates came from YouTube and web search. Picks were judged from titles, channels and lengths where search showed them. The descriptions of only four were read, because YouTube stopped serving video pages to automated requests. No transcripts or stills were available.
 - oEmbed confirmed on that day that each pick exists and can be embedded.
-- Known mismatch: both band external rotation picks also show internal rotation, which the app doesn't ask for.
+- Known mismatch: both band external rotation picks also show internal rotation, which the app doesn't ask for. The Romanian deadlift picks may use two dumbbells; the app asks for one weight.
 
 ## Implementation (Phase 1)
 

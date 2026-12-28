@@ -369,6 +369,182 @@
    "publish": true
   },
   {
+   "exercise": "goblet-squat",
+   "variant": "one weight",
+   "rank": 1,
+   "video_id": "6mf0oa2GGUc",
+   "start_seconds": 0,
+   "channel": "Runna",
+   "title": "Goblet Squat Tutorial - Proper Form and Technique",
+   "why": "Coaching app, form tutorial for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "goblet-squat",
+   "variant": "one weight",
+   "rank": 2,
+   "video_id": "Xjo_fY9Hl9w",
+   "start_seconds": 0,
+   "channel": "Live Lean TV Daily Exercises",
+   "title": "How To Do A DUMBBELL GOBLET SQUAT | Exercise Demonstration Video and Guide",
+   "why": "Demo with a dumbbell.",
+   "publish": true
+  },
+  {
+   "exercise": "split-squat",
+   "variant": "supported",
+   "rank": 1,
+   "video_id": "vUikQQsXCbg",
+   "start_seconds": 0,
+   "channel": "Rehab My Patient",
+   "title": "How to do a Split Squat Supported",
+   "why": "Physiotherapy exercise library, exact supported version.",
+   "publish": true
+  },
+  {
+   "exercise": "split-squat",
+   "variant": "supported",
+   "rank": 2,
+   "video_id": "SGHnCftrZkA",
+   "start_seconds": 0,
+   "channel": "SilverSneakers",
+   "title": "Beginner's Guide: Split Squat",
+   "why": "Fitness program for older adults, beginner guide.",
+   "publish": true
+  },
+  {
+   "exercise": "glute-bridge",
+   "variant": "floor",
+   "rank": 1,
+   "video_id": "PhTDzR0TpZs",
+   "start_seconds": 0,
+   "channel": "Hinge Health",
+   "title": "How to Do a Glute Bridge Exercise: A Guide from Physical Therapists",
+   "why": "Physical therapists, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "glute-bridge",
+   "variant": "floor",
+   "rank": 2,
+   "video_id": "0egdlgcgtUE",
+   "start_seconds": 0,
+   "channel": "Elite Performance Institute",
+   "title": "Glute Bridge Exercise",
+   "why": "Exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "romanian-deadlift",
+   "variant": "dumbbell",
+   "rank": 1,
+   "video_id": "IJdUtnxAmNo",
+   "start_seconds": 0,
+   "channel": "Dr. Jacob Goodin",
+   "title": "Dumbbell Romanian Deadlift | Exercise Technique Library",
+   "why": "Technique library. May use two dumbbells; the app asks for one.",
+   "publish": true
+  },
+  {
+   "exercise": "romanian-deadlift",
+   "variant": "dumbbell",
+   "rank": 2,
+   "video_id": "EVDcU5bAZSU",
+   "start_seconds": 0,
+   "channel": "Beyond Average – Ageless",
+   "title": "How to Do a Dumbbell Romanian Deadlift (RDL) | Proper Form",
+   "why": "Form tutorial. May use two dumbbells; the app asks for one.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-floor-press",
+   "variant": "pair",
+   "rank": 1,
+   "video_id": "T0Y3OBF1bNI",
+   "start_seconds": 0,
+   "channel": "PureGym",
+   "title": "How To Do A Dumbbell Floor Press",
+   "why": "Gym chain's exercise library, exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-floor-press",
+   "variant": "pair",
+   "rank": 2,
+   "video_id": "YLYyNgXP8_E",
+   "start_seconds": 0,
+   "channel": "LivingFit",
+   "title": "How to Do Dumbbell Floor Press | Proper Form & Technique",
+   "why": "Form tutorial for the exact movement.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-bench-press",
+   "variant": "flat bench",
+   "rank": 1,
+   "video_id": "sTYWWaunX8o",
+   "start_seconds": 0,
+   "channel": "Born Fitness",
+   "title": "Dumbbell Bench Press: How To (3 steps to proper form)",
+   "why": "Coaching company, form tutorial.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-bench-press",
+   "variant": "flat bench",
+   "rank": 2,
+   "video_id": "omGiL5h2R_I",
+   "start_seconds": 0,
+   "channel": "LIVESTRONG",
+   "title": "How to Do Flat Bench Dumbbell Press",
+   "why": "Exact movement on a flat bench.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-row",
+   "variant": "one arm, supported",
+   "rank": 1,
+   "video_id": "yA1E9DlA3Vc",
+   "start_seconds": 0,
+   "channel": "Fusion Sports Performance and Physical Therapy",
+   "title": "1 arm dumbbell row supported",
+   "why": "Physical therapy clinic, exact supported version.",
+   "publish": true
+  },
+  {
+   "exercise": "dumbbell-row",
+   "variant": "one arm, supported",
+   "rank": 2,
+   "video_id": "ZRSGpBUVcNw",
+   "start_seconds": 0,
+   "channel": "PureGym",
+   "title": "How To Do Single Arm Dumbbell Rows",
+   "why": "Gym chain's exercise library.",
+   "publish": true
+  },
+  {
+   "exercise": "band-row",
+   "variant": "standing",
+   "rank": 1,
+   "video_id": "fLl7HNH65M8",
+   "start_seconds": 0,
+   "channel": "Flint House Police Rehabilitation",
+   "title": "Standing Rows (Resistance Band)",
+   "why": "Rehabilitation center, exact standing version.",
+   "publish": true
+  },
+  {
+   "exercise": "band-row",
+   "variant": "standing",
+   "rank": 2,
+   "video_id": "ysAjxPSFC7M",
+   "start_seconds": 0,
+   "channel": "Horton Barbell",
+   "title": "Resistance Band Rows (Exercise Library)",
+   "why": "Strength coach's exercise library.",
+   "publish": true
+  },
+  {
    "exercise": "assisted-pull-up",
    "variant": "foot-supported",
    "rank": 1,
@@ -611,55 +787,6 @@
    "why": "Clear anatomy-focused demo."
   }
  ],
- "needs_candidates_note": "Optional full-body exercises (off, awaiting professional review) with no picked video yet. The app shows written instructions only.",
- "needs_candidates": [
-  {
-   "exercise": "goblet-squat",
-   "variant": "one weight",
-   "query": "goblet squat proper form beginner dumbbell",
-   "criteria": "One weight held at the chest, heels down, knees follow toes, controlled depth."
-  },
-  {
-   "exercise": "split-squat",
-   "variant": "supported",
-   "query": "supported split squat holding wall beginner form",
-   "criteria": "A hand on a wall or counter, straight up and down, bodyweight only."
-  },
-  {
-   "exercise": "glute-bridge",
-   "variant": "floor",
-   "query": "glute bridge proper form beginner",
-   "criteria": "On the floor, two legs, bodyweight, no arching of the low back at the top."
-  },
-  {
-   "exercise": "romanian-deadlift",
-   "variant": "one weight",
-   "query": "romanian deadlift one dumbbell or kettlebell beginner hip hinge",
-   "criteria": "One weight in both hands, soft knees, flat back, stops around knee height."
-  },
-  {
-   "exercise": "dumbbell-floor-press",
-   "variant": "pair",
-   "query": "dumbbell floor press proper form beginner",
-   "criteria": "Pair of dumbbells, upper arms touch the floor gently, elbows not flared."
-  },
-  {
-   "exercise": "dumbbell-bench-press",
-   "variant": "flat bench",
-   "query": "dumbbell bench press beginner form getting dumbbells into position",
-   "criteria": "Flat bench, shows picking up and putting down the dumbbells safely alone."
-  },
-  {
-   "exercise": "dumbbell-row",
-   "variant": "one arm, supported",
-   "query": "one arm dumbbell row supported proper form beginner",
-   "criteria": "Free hand on a sturdy support, flat back, no twisting."
-  },
-  {
-   "exercise": "band-row",
-   "variant": "standing",
-   "query": "standing resistance band row anchored form",
-   "criteria": "Band fixed at about waist height, upright body, slow return."
-  }
- ]
+ "needs_candidates_note": "Exercises with no fitting video go here; the app shows written instructions only.",
+ "needs_candidates": []
 }
