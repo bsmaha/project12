@@ -28,8 +28,6 @@ UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-# The one place the app writes: private progress photos (P12_PHOTOS_DIR). Create it first (mode 700, service account).
-ReadWritePaths=-/home/project12/project12-photos
 PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true

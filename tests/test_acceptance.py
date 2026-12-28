@@ -16,7 +16,7 @@ from django.utils import timezone
 from accounts.models import User
 from coach import context
 from conftest import make_user
-from tests.test_photos import upload
+from tests.test_photos import connect, google, sent  # noqa: F401 (google is a fixture)
 from training.exchange import EXPORT_CODES, build_export
 from training.models import ScheduledSession
 from wellness import services
@@ -33,13 +33,11 @@ USES = {"nutrition": "Lentil soup", "supplements": "Sample D", "measurements": "
 
 
 @pytest.fixture(autouse=True)
-def folder(settings, tmp_path):
-    settings.P12_PHOTOS_DIR = str(tmp_path / "photos")
+def full_body(settings):
     settings.P12_FULL_BODY = True
-    return tmp_path / "photos"
 
 
-def use(client, user, today):
+def use(client, user, today, google):  # noqa: F811
     """One day of everything, entered through the same forms a member uses."""
     def post(url, data, *args):
         r = client.post(reverse(url, args=args), data)
@@ -47,7 +45,8 @@ def use(client, user, today):
     for module, title in USES.items():
         DayEntry.objects.create(user=user, module=module, title=title, note=SECRET, date=today, time=dt.time(8))
     front = DayEntry.objects.get(module="photos")
-    client.post(reverse("photos:add", args=[front.pk]), {"view": "Front", "photo": upload()})
+    connect(user, google)
+    assert client.post(reverse("photos:add", args=[front.pk]), sent("Front", google.put("x.jpg", b"synthetic"))).status_code == 200
     for e in DayEntry.objects.exclude(module="photos"):
         post("wellness:record", {"status": "done"}, e.pk)
 
@@ -67,12 +66,12 @@ def pages(client, today):
     return {n: re.sub(r'csrfmiddlewaretoken" value="[^"]+', "", client.get(reverse(n)).content.decode()) for n in names}
 
 
-def test_off_for_new_and_existing_members_and_off_again_is_the_original_app(planned_user, client_for):
+def test_off_for_new_and_existing_members_and_off_again_is_the_original_app(planned_user, client_for, google):  # noqa: F811
     c, today = client_for(planned_user), planned_user.profile.today()
     assert not ModuleSetting.objects.exists()
     first, plan = pages(c, today), workouts(planned_user)
     services.set_enabled(planned_user, CODES)
-    use(c, planned_user, today)
+    use(c, planned_user, today, google)
     assert pages(c, today) != first
     services.set_enabled(planned_user, [])
     assert pages(c, today)["today"] == first["today"] and pages(c, today)["plan"] == first["plan"]
@@ -107,7 +106,7 @@ def _paths(patterns, prefix=""):
             yield from _paths(p.url_patterns, route)
 
 
-def test_no_private_address_answers_without_signing_in(client, folder):
+def test_no_private_address_answers_without_signing_in(client):
     """Every address under /app/, also ones added later."""
     fill = {"int": "1", "uuid": "7b0c8c0e-0000-4000-8000-000000000001", "slug": "x", "str": "x", "path": "x"}
     seen = 0
@@ -127,7 +126,7 @@ def test_no_private_address_answers_without_signing_in(client, folder):
     ("America/New_York", dt.datetime(2027, 3, 14, 6, 30, tzinfo=dt.UTC), dt.date(2027, 3, 14)),    # the 23-hour day
     ("Europe/Kyiv", dt.datetime(2027, 10, 30, 22, 30, tzinfo=dt.UTC), dt.date(2027, 10, 31)),      # the 25-hour day
 ])
-def test_every_feature_uses_the_members_own_day(catalog, client_for, zone, now, local):
+def test_every_feature_uses_the_members_own_day(catalog, client_for, google, zone, now, local):  # noqa: F811
     from training import planner
     u = make_user(timezone=zone, onboarded_at=now)
     with mock.patch("django.utils.timezone.now", return_value=now):
@@ -135,20 +134,20 @@ def test_every_feature_uses_the_members_own_day(catalog, client_for, zone, now, 
         services.set_enabled(u, CODES)
         assert u.profile.today() == local
         c = client_for(u)
-        use(c, u, local)
+        use(c, u, local, google)
         assert set(DayEntry.objects.values_list("date", "status")) == {(local, "done")}
         text = c.get(reverse("today")).content.decode()
         assert all(t in text for t in USES.values())
         assert c.get(reverse("wellness:day", args=[local.isoformat()])).status_code == 200
 
 
-def test_another_member_changes_nothing_and_private_words_reach_no_log_mail_or_ai(planned_user, client_for, caplog, folder):
+def test_another_member_changes_nothing_and_private_words_reach_no_log_mail_or_ai(planned_user, client_for, caplog, google):  # noqa: F811
     c, today = client_for(planned_user), planned_user.profile.today()
     services.set_enabled(planned_user, CODES)
     other = make_user("b@example.com", onboarded_at=timezone.now())
     services.set_enabled(other, CODES)
     with caplog.at_level(logging.DEBUG):
-        use(c, planned_user, today)
+        use(c, planned_user, today, google)
         stranger = client_for(other)
         for e in DayEntry.objects.all():
             assert stranger.get(reverse("wellness:edit", args=[e.pk])).status_code == 404
@@ -160,11 +159,10 @@ def test_another_member_changes_nothing_and_private_words_reach_no_log_mail_or_a
         with mock.patch("django.utils.timezone.now", return_value=noon):
             call_command("send_reminders")
     assert DayEntry.objects.filter(status="done").count() == 4
-    names = [p.name for p in folder.rglob("*") if p.is_file()]
-    assert len(names) == 2
+    names = [*google.photos, *google.live, google.address]
     ours = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith(("project12", "django.request")))
     sent = "\n".join(m.subject + m.body + str(m.alternatives) for m in mail.outbox)
-    assert mail.outbox and not any(w in ours + sent for w in [SECRET, *USES.values(), *names, *[n.split(".")[0] for n in names]])
+    assert mail.outbox and not any(w in ours + sent for w in [SECRET, *USES.values(), *names])
     assert SECRET not in json.dumps(context.build(planned_user, include_notes=True, include_health=True)[0])  # shared nothing yet
     assert SECRET not in json.dumps(build_export(planned_user, set()), default=str)  # and the export without extras
 
@@ -176,10 +174,10 @@ def test_private_pages_are_never_cached(planned_user, client_for):
         assert "no-store" in c.get(reverse(name))["Cache-Control"], name
 
 
-def test_export_covers_every_feature_and_deleting_the_account_leaves_no_row(planned_user, client_for, folder, django_capture_on_commit_callbacks):
+def test_export_covers_every_feature_and_deleting_the_account_leaves_no_row(planned_user, client_for, google, django_capture_on_commit_callbacks):  # noqa: F811
     c, today = client_for(planned_user), planned_user.profile.today()
     services.set_enabled(planned_user, CODES)
-    use(c, planned_user, today)
+    use(c, planned_user, today, google)
     data = json.dumps(build_export(planned_user, set(EXPORT_CODES)), default=str)
     assert all(t in data for t in USES.values())
     with django_capture_on_commit_callbacks(execute=True):
@@ -191,4 +189,4 @@ def test_export_covers_every_feature_and_deleting_the_account_leaves_no_row(plan
             if f.remote_field and f.remote_field.model is User and model.objects.filter(**{f.name: planned_user.pk}).exists():
                 left[model.__name__] = f.name
     assert not left and not DayEntry.objects.exists() and not ScheduledSession.objects.exists()
-    assert not [p for p in folder.rglob("*") if p.is_file()]
+    assert not google.live and all(f["trashed"] for f in google.folders.values())

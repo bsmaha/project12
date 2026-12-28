@@ -36,14 +36,9 @@
       <p class="p12-lede" style="margin:0">Optional: connect the Android companion to copy the health data you choose from Health Connect, and add your Project12 workouts to it. Disconnect or delete it at any time.</p>
       <a class="p12-btn" href="{% url 'health:overview' %}">Manage</a>
     </section>
-    {% if photo_parts %}<section class="p12-panel" style="padding:24px;gap:12px">
-      <h2 style="margin:0;font-size:1.5rem">Progress photos</h2>
-      <p class="p12-lede" style="margin:0">Your photos are never part of the export above. Download them here as a zip with their dates, views and notes. Anyone who has the file can open it.</p>
-      {% for part, first, last in photo_parts %}<a class="p12-btn" href="{% url 'photos_export' part %}">Download photo{% if first == last %} {{ first }}{% else %}s {{ first }} to {{ last }}{% endif %}</a>{% endfor %}
-    </section>{% endif %}
     {% if optional_stored %}<form class="p12-panel" method="post" action="{% url 'features_delete' %}" style="padding:24px;gap:12px">{% csrf_token %}
       <h2 style="margin:0;font-size:1.5rem">Optional features</h2>
-      <p class="p12-lede" style="margin:0">Entries stay here when you turn a feature off. Nutrition also counts your recipes, repeats, food preferences and shopping list. Export them first if you want a copy. Your workouts are not affected.{% if photo_parts %} Deleting progress photographs also deletes the photos.{% endif %}</p>
+      <p class="p12-lede" style="margin:0">Entries stay here when you turn a feature off. Nutrition also counts your recipes, repeats, food preferences and shopping list. Export them first if you want a copy. Your workouts are not affected.{% if photo_drive %} Your photos are not in the export: they are in your own Google Drive. Deleting progress photographs {% if photo_drive.connected %}moves the photo folder there to its trash and disconnects it.{% else %}here leaves them there, because it isn't connected.{% endif %}{% endif %}</p>
       <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Delete everything in</legend>
         {% for code, label, count in optional_stored %}<label class="p12-option"><input type="checkbox" name="modules" value="{{ code }}"><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title" style="font-size:1.0625rem">{{ label }}</span><span class="p12-option__note">{{ count }} saved item{{ count|pluralize }}</span></span></label>{% endfor %}
       </fieldset>

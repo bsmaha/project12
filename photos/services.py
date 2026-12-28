@@ -1,32 +1,23 @@
 """Progress photo check-ins on top of the shared day entries (docs/WELLNESS.md). Every query starts from the member,
 and every write first takes `days.require_on`: it refuses while the module is off and keeps it on until the write commits.
 
-Nothing here scores, measures or changes a photo, and nothing outside this app reads one: not the AI coach, not MCP
-apps, not emails, not the JSON export."""
+The pictures are in the member's own Google Drive (drive.py) and never on this server. Nothing here scores or measures
+one, and nothing outside this app knows about them: not the AI coach, not MCP apps, not emails, not the JSON export."""
 import datetime as dt
-import json
-import logging
-import tempfile
-import uuid
-import zipfile
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Q
-from django.utils.text import slugify
 
 from wellness import services as days
 from wellness.models import DayEntry
 
-from . import images, storage
-from .models import VIEWS, PhotoSchedule, ProgressPhoto
+from . import drive
+from .models import VIEWS, DriveConnection, PhotoSchedule, ProgressPhoto
 
-log = logging.getLogger("project12.photos")
 MODULE = "photos"
 TITLE = "Photo check-in"
-MAX_PHOTOS = 300  # per member: about 120 MB with thumbnails
-EXPORT_PART = 40  # photos per download, so one finishes well inside the server's 30-second limit
+MAX_VIEWS = 10  # photos in one check-in, so that deleting it is a few quick calls to Google
 HORIZON = dt.timedelta(weeks=26)
-UPLOAD_LOCK = 31  # any constant: one upload at a time, so decoding stays inside the memory limit
 
 
 class Refused(Exception):
@@ -77,18 +68,80 @@ def change(user, pk, data):
     entry.save(update_fields=["date", "title", "note", "updated_at"])
 
 
-@transaction.atomic
+def _access(user):
+    """An access token for deleting files, or None when Drive isn't connected: then only our own record goes. Raises
+    drive.Unavailable. Called before the transaction, so that access that ended is remembered."""
+    try:
+        return drive.token(connection(user))
+    except drive.NotConnected:
+        return None
+
+
 def delete_check_in(user, pk):
-    _lock(user, pk).delete()
+    """The check-in and its photos. True when the files are gone from Drive too."""
+    access = _access(user)
+    with transaction.atomic():
+        entry = _lock(user, pk)
+        found = list(entry.photos.values_list("drive_id", flat=True))
+        for drive_id in found if access else []:
+            drive.delete(access, drive_id)  # first: if Google fails, the rows stay and the member can try again
+        entry.delete()
+    return bool(access) or not found
+
+
+def delete_photo(user, pk):
+    """(check-in, view, True when the file is gone from Drive too)."""
+    access = _access(user)
+    with transaction.atomic():
+        days.require_on(user, MODULE)
+        photo = photos(user).select_for_update(of=["self"]).get(pk=pk)
+        if access:
+            drive.delete(access, photo.drive_id)
+        entry_pk, view = photo.entry_id, photo.view
+        photo.delete()
+    return entry_pk, view, bool(access)
+
+
+# ---- the member's Drive -------------------------------------------------------------------------------------------------
+
+def connection(user):
+    return DriveConnection.objects.filter(user=user).first()
 
 
 @transaction.atomic
-def delete_photo(user, pk):
+def connect(user, got, account_id, address):
+    """Keep the access a member just gave. Photos stay in one account: another one can't read them."""
     days.require_on(user, MODULE)
-    photo = photos(user).select_for_update(of=["self"]).get(pk=pk)
-    entry_pk, view = photo.entry_id, photo.view
-    photo.delete()
-    return entry_pk, view
+    old = DriveConnection.objects.select_for_update().filter(user=user).first()
+    same = old is not None and old.account_id == account_id
+    if old and not same and photos(user).exists():
+        raise Refused(f"Your photos are in the Google Drive of {old.address}. Connect that account, or delete the photos here first.")
+    DriveConnection.objects.update_or_create(user=user, defaults={
+        "account_id": account_id, "address": address, "folder_id": old.folder_id if same else "", **drive.fields(user.pk, got)})
+
+
+def disconnect(user):
+    """End our access. The photos stay in the member's Drive, and connecting the same account shows them again."""
+    with transaction.atomic():
+        days.require_on(user, MODULE)
+    conn = connection(user)
+    try:
+        access = drive.token(conn)
+    except drive.NotConnected:
+        return
+    drive.revoke(conn, access)
+    drive.forget(conn)
+
+
+def stored(user):
+    """What Your data counts besides the check-ins."""
+    return DriveConnection.objects.filter(user=user).count()
+
+
+def delete_all(user):
+    """Everything but the check-ins, which the caller deletes. signals.py then sees to the folder in Drive."""
+    PhotoSchedule.objects.filter(user=user).delete()
+    return DriveConnection.objects.filter(user=user).delete()[1].get(DriveConnection._meta.label, 0)
 
 
 # ---- adding a photo ---------------------------------------------------------------------------------------------------
@@ -100,38 +153,28 @@ def view_name(user, text):
     return next((v for v in known if v.lower() == text.lower()), text)
 
 
-def add_photo(user, entry_pk, view, upload):
-    """Store a clean copy and mark the check-in done. Nothing is kept when any step fails."""
-    pk = uuid.uuid4()
-    try:
-        with transaction.atomic():
-            with connection.cursor() as c:
-                c.execute("SELECT pg_advisory_xact_lock(%s)", [UPLOAD_LOCK])
-            entry = _lock(user, entry_pk)
-            view = view_name(user, view)
-            if not view:
-                raise Refused("Give the view a short name.")
-            if entry.date > user.profile.today():
-                raise Refused("That check-in is planned for a later day. Add photos on the day, or change its date.")
-            if entry.photos.filter(view=view).exists():
-                raise Refused(f"This check-in already has a {view} photo. Delete it first to use another.")
-            if photos(user).count() >= MAX_PHOTOS:
-                raise Refused(f"You've reached the limit of {MAX_PHOTOS} photos. Download and delete some to add more.")
-            files, (width, height) = images.clean(upload)
-            storage.save(pk, files)
-            photo = ProgressPhoto.objects.create(pk=pk, entry=entry, view=view, width=width, height=height)
-            if entry.status == "skipped":
-                days.record(user, entry.pk, "planned")
-            days.record(user, entry.pk, "done")
-            return photo
-    except images.BadImage as e:
-        raise Refused(str(e)) from e
-    except OSError as e:
-        log.exception("photo storage failed")
-        raise Refused("Photos can't be saved right now. Nothing was added. Try again later.") from e
-    except Exception:
-        storage.remove(pk)
-        raise
+@transaction.atomic
+def add_photo(user, entry_pk, view, drive_id, width, height):
+    """Record a photo the member's browser has just put in their Drive, and mark the check-in done. When this refuses,
+    the browser takes the file away again."""
+    entry = _lock(user, entry_pk)
+    conn = connection(user)
+    if conn is None or not conn.connected:
+        raise Refused("Connect Google Drive first.")
+    view = view_name(user, view)
+    if not view:
+        raise Refused("Give the view a short name.")
+    if entry.date > user.profile.today():
+        raise Refused("That check-in is planned for a later day. Add photos on the day, or change its date.")
+    if entry.photos.filter(view=view).exists():
+        raise Refused(f"This check-in already has a {view} photo. Delete it first to use another.")
+    if entry.photos.count() >= MAX_VIEWS:
+        raise Refused(f"A check-in can have {MAX_VIEWS} photos.")
+    photo = ProgressPhoto.objects.create(entry=entry, view=view, drive_id=drive_id, width=width, height=height)
+    if entry.status == "skipped":
+        days.record(user, entry.pk, "planned")
+    days.record(user, entry.pk, "done")
+    return photo
 
 
 # ---- repeating check-ins -----------------------------------------------------------------------------------------------
@@ -189,34 +232,3 @@ def comparison(user, view, first, second):
         entry = next((e for e in entries if str(e.pk) == chosen), fallback[0] if fallback else None)
         sides.append({"entry": entry, "photo": by_entry[entry.pk].get(view) if entry else None})
     return {"views": views, "view": view, "entries": entries, "sides": sides}
-
-
-# ---- the member's own copy: works while the module is off ------------------------------------------------------------------
-
-def export_parts(user):
-    """[(part number, first photo, last photo)] for the download links on Your data."""
-    n = photos(user).count()
-    return [(i // EXPORT_PART + 1, i + 1, min(i + EXPORT_PART, n)) for i in range(0, n, EXPORT_PART)]
-
-
-def export_zip(user, part):
-    """An open temporary file with one part of the member's photos and what they belong to, or None."""
-    start = (part - 1) * EXPORT_PART
-    chosen = photos(user).select_related("entry").order_by("entry__date", "entry_id", "created_at", "pk")[start:start + EXPORT_PART]
-    if not chosen:
-        return None
-    out = tempfile.TemporaryFile()
-    rows = []
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:  # JPEGs don't compress further
-        for p in chosen:
-            name = f"{p.entry.date}-{slugify(p.view) or 'photo'}-{p.pk.hex[:8]}.jpg"
-            try:
-                z.write(storage.path(p.pk), name)
-            except FileNotFoundError:
-                log.error("photo %s has no file", p.pk)
-                name = None
-            rows.append({"date": p.entry.date.isoformat(), "view": p.view, "check_in": p.entry.title,
-                         "note": p.entry.note or None, "file": name})
-        z.writestr("photos.json", json.dumps({"schema_version": "project12.photos.v1", "photos": rows}, indent=2))
-    out.seek(0)
-    return out

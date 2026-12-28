@@ -13,7 +13,6 @@ from coach import provider
 from measurements import services as measurements
 from nutrition import services as nutrition
 from nutrition.models import ShoppingItem
-from photos import services as photos
 from supplements import services as supplements
 from supplements.models import Supplement
 from training import planner
@@ -24,7 +23,7 @@ from wellness.modules import CODES
 
 from test_browser import no_overflow, trainee
 from test_coach_browser import Fake
-from test_photos_browser import figure
+from test_photos_browser import connect, drive_page, google, put  # noqa: F401 (two are fixtures)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 DESKTOP = {"viewport": {"width": 1280, "height": 900}, "is_mobile": False, "has_touch": False}
@@ -34,8 +33,7 @@ DAY = dt.timedelta(days=1)
 
 
 @pytest.fixture(autouse=True)
-def setup(settings, tmp_path):
-    settings.P12_PHOTOS_DIR = str(tmp_path / "photos")
+def setup(settings):
     settings.PROJECT12_COACH_ENABLED = True
     settings.COACH_SECRET = base64.b64encode(b"k" * 32).decode()
 
@@ -52,9 +50,8 @@ def view(size):
     return {**SIZES[size], **({"device_scale_factor": 2} if SHOTS else {})}
 
 
-def filled():
+def filled(google):  # noqa: F811
     """A member who uses all five features."""
-    from django.core.files.uploadedfile import SimpleUploadedFile
     u, _ = trainee()
     today = u.profile.today()
     services.set_enabled(u, CODES)
@@ -70,15 +67,16 @@ def filled():
                               {"date": today - ago * DAY, "time": None, "source": "", "note": ""})
     services.add(u, "measurements", title="Measure waist", date=today + DAY)
     check_in = DayEntry.objects.create(user=u, module="photos", title="Photo check-in", date=today)
-    photos.add_photo(u, check_in.pk, "Front", SimpleUploadedFile("x.jpg", figure("Front", (600, 800)), content_type="image/jpeg"))
+    connect(u, google)
+    put(u, google, check_in, "Front")
     return u
 
 
 @pytest.mark.parametrize("size", SIZES)
-def test_everything_on_works_on_every_screen_size(new_page, size, settings):
+def test_everything_on_works_on_every_screen_size(drive_page, google, size, settings):  # noqa: F811
     settings.P12_FULL_BODY = True
-    u = filled()
-    page = new_page(u, **view(size))
+    u = filled(google)
+    page = drive_page(u, **view(size))
     for name, url in (("today", "/app/"), ("plan", "/app/plan/"), ("day", f"/app/day/{u.profile.today()}/"), ("meals", "/app/meals/"),
                       ("supplements", "/app/supplements/"), ("measurements", "/app/progress/measurements/"), ("photos", "/app/photos/"),
                       ("full-body", "/app/profile/full-body/"), ("features", "/app/profile/features/"), ("reminders", "/app/profile/reminders/"),
@@ -125,8 +123,8 @@ def test_import_a_file_preview_and_approve(new_page, size, tmp_path):
     assert not page.errors
 
 
-def test_share_meals_ask_and_approve_a_draft(new_page, monkeypatch):
-    u = filled()
+def test_share_meals_ask_and_approve_a_draft(new_page, monkeypatch, google):  # noqa: F811
+    u = filled(google)
     in_two_days = u.profile.today() + 2 * DAY
     fake = Fake({"title": "Two easy dinners", "evidence": [], "went_well": [], "cant_tell": [], "suggestions": ["Cook once, eat twice."],
                  "safety_concern": False, "proposal": None,
@@ -163,8 +161,8 @@ def test_share_meals_ask_and_approve_a_draft(new_page, monkeypatch):
     assert not page.errors
 
 
-def test_refills_can_be_put_on_the_shopping_list(new_page):
-    u = filled()
+def test_refills_can_be_put_on_the_shopping_list(new_page, google):  # noqa: F811
+    u = filled(google)
     page = new_page(u, **view("phone"))
     page.goto("/app/meals/shopping/")
     assert "Sample D" in page.inner_text("main") and not ShoppingItem.objects.filter(name="Sample D").exists()

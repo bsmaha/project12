@@ -44,8 +44,8 @@ trap on_exit EXIT
 
 svc_stop  # no web worker writes while the snapshot is taken and the database is replaced
 if [[ $WITH_DB -eq 1 ]]; then
-  # Only the database is replaced, so only that is needed; the photo files stay as they are.
-  if P12_BACKUP_DB_ONLY=1 "$(dirname "$0")/backup.sh" "$P12_ENV_FILE" >/dev/null; then
+  # Told what it is for, so that it doesn't delete the pre-update copy this rollback is about to restore.
+  if P12_BACKUP_BEFORE_ROLLBACK=1 "$(dirname "$0")/backup.sh" "$P12_ENV_FILE" >/dev/null; then
     echo "rollback: took a backup of the current state first"
   else
     echo "rollback: WARNING the backup of the current state reported a failure (see above); continuing" >&2

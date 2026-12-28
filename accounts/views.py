@@ -178,7 +178,8 @@ def delete_account(request):
             delete_user(user)  # cascades to profile, plan, sessions, results, notes, imports
             messages.info(request, "Your account and all its data were deleted.")
             return redirect("home")
-    return render(request, "project12/app/settings/delete_account.html", {"form": form})
+    from photos.services import connection as photo_drive
+    return render(request, "project12/app/settings/delete_account.html", {"form": form, "photo_drive": photo_drive(request.user)})
 
 
 @csrf_exempt  # the signed token is the credential; mail clients' one-click POST (RFC 8058) carries no CSRF token

@@ -26,12 +26,22 @@ ANALYTICS_SRC = {
 }
 
 
-def csp_with_analytics():
+# Only on the progress photo pages (photos.views): the browser reads and saves photos in the member's own Drive itself.
+DRIVE_SRC = {"img-src": "blob:", "connect-src": "https://www.googleapis.com", "form-action": "https://accounts.google.com"}
+
+
+def csp_with(extra):
     parts = []
     for d in CSP.split("; "):
         name = d.split(" ", 1)[0]
-        parts.append(f"{d} {ANALYTICS_SRC[name]}" if name in ANALYTICS_SRC else d)
+        parts.append(f"{d} {extra[name]}" if name in extra else d)
     return "; ".join(parts)
+
+
+def csp_for(request):
+    if getattr(request, "p12_analytics", False):
+        return csp_with(ANALYTICS_SRC)
+    return csp_with(DRIVE_SRC) if getattr(request, "p12_drive", False) else CSP
 
 
 class SecurityHeadersMiddleware:
@@ -44,7 +54,7 @@ class SecurityHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         if not request.path.startswith("/admin/"):
-            response.setdefault("Content-Security-Policy", csp_with_analytics() if getattr(request, "p12_analytics", False) else CSP)
+            response.setdefault("Content-Security-Policy", csp_for(request))
         # Only the public marketing pages may be indexed. Not access control: private pages still require sign-in.
         from core.launch import is_public_page
         if "html" in response.get("Content-Type", "") and not is_public_page(request):

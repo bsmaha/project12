@@ -1,0 +1,3 @@
+{% load static %}{# What photos.js needs to read and save photos in the member's own Google Drive. #}
+<div hidden data-p12-drive="{% url 'photos:drive_token' %}">{% csrf_token %}</div>
+<script src="{% static 'project12/js/photos.js' %}" defer></script>

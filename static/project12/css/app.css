@@ -321,7 +321,7 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-photocmp__views { display: flex; flex-wrap: wrap; gap: 8px; }
 .p12-photocmp__views .p12-btn { min-height: var(--p12-tap); overflow-wrap: anywhere; }
 .p12-photocmp__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.p12-photocmp__pair p { margin: 0; aspect-ratio: 3 / 4; display: grid; place-items: center; text-align: center; padding: 8px; background: var(--p12-quiet); border-radius: 8px; }
+.p12-photocmp__pair p, .p12-photos figure p { margin: 0; aspect-ratio: 3 / 4; display: grid; place-items: center; text-align: center; padding: 8px; background: var(--p12-quiet); border-radius: 8px; }
 .p12-photocmp__dates .p12-btn { grid-column: 1 / -1; }
 
 /* Optional features: a day's entries on Today and the day page */
