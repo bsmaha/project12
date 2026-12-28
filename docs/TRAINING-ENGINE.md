@@ -387,10 +387,11 @@ same minutes. (With no bar and no band the pull-up plan is mostly empty, about 1
 Chin-ups are only on a pull-up day, so pulling from the bar stays on two days a week. They are extra practice: the stage exits and the goal
 still count strict pull-ups. A two-day plan has no one-leg slot, so of these it gets only the side plank and the carry.
 
-**Core work every week.** One core exercise is marked `weekly`: when a day runs over time, every other optional exercise goes before it. And
+**Core work every week, when the time allows.** One core exercise is marked `weekly`: when a day runs over time, every other optional exercise goes before it. And
 an optional exercise gets another set only if the whole day still fits with every exercise at the top of its range
-(`engine.room_for_set`); otherwise it moves to a harder version, if there is one, or stays. The exception is two days a week in 15 minutes or
-less, where the key lift can fill the time. Plans made before this rule keep their old behaviour until the member accepts a new stage or changes their settings.
+(`engine.room_for_set`); otherwise it moves to a harder version, if there is one, or stays. The key and required
+exercises may still grow, so in short weeks they can fill the time and push the core exercise out: three days of 10 minutes, two days of
+15 minutes or less, and two days of 20 minutes from Stage 3. Plans made before this rule keep their old behaviour until the member accepts a new stage or changes their settings.
 
 There is no overhead press: overhead loading is left out on purpose.
 
