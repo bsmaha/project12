@@ -22,6 +22,7 @@ WARMUP_S, SETUP_S, REP_S = 180, 30, 3  # session estimate: warm-up, moving betwe
 WINDOW_DAYS = 28  # evidence older than this is stale
 PAIN_LOOKBACK_DAYS = 14
 ABSENCE_DAYS = 14
+PULL = "Pull"
 EXERCISES = {e["slug"]: e for e in catalog.EXERCISES}
 ALTERNATIVES = {}
 for _a, _b, _note in catalog.ALTERNATIVES:
@@ -361,13 +362,16 @@ def prescription_since(versions, slug, sets, target, load=""):
 def comparable(user, slug, sets, target, since, today, load=""):
     """Finished attempts at exactly this prescription: same exercise (no swaps), same sets and target, not a shortened
     session, inside the observation window and the freshness window. Newest first. Once a working weight is set, only
-    attempts with every set at that weight count."""
+    attempts with every set at that weight count. Pulling work in an indoor alternative (#44) is never evidence of
+    pull-up ability, except that pain there still holds a step up."""
     from .models import SessionExercise
     found = list(SessionExercise.objects.filter(
         session__user=user, exercise__slug=slug, substituted_from__isnull=True, session__finished_at__isnull=False,
         session__short=False, session__kind="strength", sets_planned=sets, target=target,
         session__plan_version__number__gte=since or 0, session__date__gte=today - dt.timedelta(days=WINDOW_DAYS),
     ).select_related("session").prefetch_related("sets").order_by("-session__date", "-session__pk"))
+    if EXERCISES[slug]["pattern"] == PULL:
+        found = [a for a in found if not a.session.place or classify(a) == "pain"]
     return [a for a in found if all(s.load == load for s in a.sets.all() if not s.is_extra)] if load else found
 
 
@@ -509,11 +513,14 @@ def stage_status(user, today=None):
     out["next"] = {"stage": nxt, "name": S.stage(nxt)["name"]}
     checks = out["checks"]
     first = stage_started(versions, n)
-    # only sessions finished in full count: partial or abandoned ones are neither credit nor penalty
-    done = ScheduledSession.objects.filter(user=user, kind="strength", status="completed", finished_at__isnull=False,
-                                           short=False, plan_version__number__gte=first.number).count()
+    # only sessions finished in full count: partial or abandoned ones are neither credit nor penalty, and indoor
+    # alternatives (#44) count toward training done but not toward a stage
+    full = ScheduledSession.objects.filter(user=user, kind="strength", status="completed", finished_at__isnull=False,
+                                           short=False, plan_version__number__gte=first.number)
+    done, inside = full.filter(place="").count(), full.exclude(place="").count()
     checks.append({"code": "sessions", "status": "met" if done >= ex["sessions"] else "not_yet",
-                   "label": f"{min(done, ex['sessions'])} of {ex['sessions']} full strength sessions at this stage"})
+                   "label": f"{min(done, ex['sessions'])} of {ex['sessions']} full strength sessions at this stage"
+                   + (f" ({inside} indoor or bodyweight not counted)" if inside else "")})
     key = _key_lift(user, versions, ex, meta, today)
     test_or = ex.get("test_or")
     if test_or and test and test.count >= test_or:

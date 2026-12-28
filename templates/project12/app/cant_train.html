@@ -20,6 +20,7 @@
       <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-sr">What to do</legend>
         {% for value, title, note in options %}<label class="p12-option"><input type="radio" name="action" value="{{ value }}" {% if value == form.action.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ title }}</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
       </fieldset>
+      {% if can_switch %}<a href="{% url 'schedule:indoor' day.pk %}" style="font-weight:700;min-height:48px;display:flex;align-items:center">Bad weather or travelling? See an indoor alternative</a>{% endif %}
       {% if preview_days %}
       <section><h2 class="p12-legend">Your next days</h2>
         {% for d in preview_days %}<div style="display:flex;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--p12-line-soft)"><strong style="width:72px">{{ d.date|date:"D j" }}</strong><span style="flex:1">{{ d.label }}</span><span class="p12-tag {% if d.changed %}p12-tag--postponed{% endif %}">{% if d.changed %}Moved{% else %}Same{% endif %}</span></div>{% endfor %}

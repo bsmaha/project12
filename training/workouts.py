@@ -350,7 +350,7 @@ def _swap(user, attempt_pk, alternative, reason=""):
     if why:
         raise Refused(why)
     profile = Profile.objects.get(user=user)
-    if not alternative.usable_with(profile.has) or (profile.gentle_start and alternative.overhead):
+    if not alternative.usable_with(profile.has_at(a.session.place)) or (profile.gentle_start and alternative.overhead):
         raise Refused("That alternative needs equipment you haven't listed, or your safety answers rule it out.")
     original = a.substituted_from or a.exercise
     pending = list(a.sets.filter(status="pending").order_by("number"))

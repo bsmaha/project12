@@ -75,9 +75,10 @@ def new_version(user, template, source, effective_date, rationale="", stage=None
         source=source, template=template, rationale=rationale, effective_date=effective_date)
 
 
-def resolve_exercise(slug, profile, exercises, stage=1):
+def resolve_exercise(slug, profile, exercises, stage=1, place="", fits=None):
     """The prescribed exercise, or its first approved alternative the person can do safely, at an allowed stage and
-    measured in the same unit (so the dose carries over unchanged); None = omit, never improvise."""
+    measured in the same unit (so the dose carries over unchanged); None = omit, never improvise.
+    `place`: where the session is done (Profile.has_at). `fits(exercise)`: an extra condition on every candidate."""
     from . import safety
     ex = exercises.get(slug)
     if ex is None:
@@ -90,9 +91,25 @@ def resolve_exercise(slug, profile, exercises, stage=1):
             continue
         if profile.gentle_start and c.overhead:
             continue
-        if c.usable_with(profile.has):
+        if c.usable_with(profile.has_at(place)) and (fits is None or fits(c)):
             return c
     return None
+
+
+def within_limits(ex, it, kind, stage, profile):
+    """A stored item with its sets and target inside the exercise's limits: stored data never exceeds them."""
+    from . import engine
+    lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
+    lo_s = lim["min_sets"] if kind == "strength" else 1
+    return {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
+            "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}
+
+
+def add_attempt(session, order, ex, sets, target, rest_seconds, **kw):
+    a = SessionExercise.objects.create(session=session, order=order, exercise=ex, sets_planned=sets, target=target, unit=ex.unit,
+                                       rest_seconds=rest_seconds, **kw)
+    SetResult.objects.bulk_create([SetResult(attempt=a, number=n, target=target) for n in range(1, sets + 1)])
+    return a
 
 
 def build_session(user, version, profile, day, kind, seq, week, day_number, exercises):
@@ -109,11 +126,7 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         if ex is not None and kind == "mobility" and not safety.is_mobility(ex.slug):
             continue  # recovery days carry mobility work only, whatever a stored template says
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
-            lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
-            lo_s = lim["min_sets"] if kind == "strength" else 1
-            it = {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
-                  "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}  # stored data never exceeds the limits
-            resolved.append((ex, it))
+            resolved.append((ex, within_limits(ex, it, kind, stage, profile)))
     if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
         resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
     elif version.template.get("meta"):
@@ -136,11 +149,8 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         user=user, plan_version=version, date=day, kind=kind, title=spec.get("title", kind.title()), week=week,
         day_number=day_number, seq=seq, minutes=minutes)
     for order, (ex, it) in enumerate(resolved, start=1):
-        a = SessionExercise.objects.create(
-            session=s, order=order, exercise=ex, sets_planned=int(it["sets"]), target=int(it["target"]), unit=ex.unit,
-            rest_seconds=int(it.get("rest_seconds") or ex.default_rest_seconds),
-            load=loads.carry(ex.slug, it.get("load"), profile.strength_gear))
-        SetResult.objects.bulk_create([SetResult(attempt=a, number=n, target=a.target) for n in range(1, a.sets_planned + 1)])
+        add_attempt(s, order, ex, int(it["sets"]), int(it["target"]), int(it.get("rest_seconds") or ex.default_rest_seconds),
+                    load=loads.carry(ex.slug, it.get("load"), profile.strength_gear))
     return s
 
 
@@ -202,9 +212,14 @@ def start_plan(user, start_date):
 
 @transaction.atomic
 def regenerate(user, version, from_date):
-    """Replace future unstarted sessions (plan revision, settings change). History is untouched."""
-    future_unstarted(user, from_date).delete()
+    """Replace future unstarted sessions (plan revision, settings change). History is untouched. A day the member had
+    switched to an indoor alternative stays switched, worked out again from the new session."""
+    from . import indoor
+    future = future_unstarted(user, from_date)
+    places = dict(future.exclude(place="").values_list("date", "place"))
+    future.delete()
     extend(user, start=from_date)
+    indoor.reapply(user, places)
 
 
 def is_full_body(version):
@@ -445,8 +460,7 @@ def restart(user, reduced=False, reason="paused"):
     today = profile.today()
     ScheduledSession.objects.filter(user=user, date__lt=today, status="planned", started_at__isnull=True).update(
         status="skipped", status_reason=reason)
-    future_unstarted(user, today).delete()
-    extend(user, start=today)
+    regenerate(user, None, today)
     if reduced:
         for s in future_unstarted(user, today).filter(kind="strength").order_by("date")[:3]:
             shorten(s)

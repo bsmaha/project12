@@ -113,7 +113,7 @@ def _check(user, profile, op, today, suggestions):
     why = safety.swap_error(attempt, alt)
     if why:
         return None, why
-    if not alt.usable_with(profile.has):
+    if not alt.usable_with(profile.has_at(session.place)):
         return None, "You don't have the equipment for that alternative."
     if profile.gentle_start and alt.overhead:
         return None, "Gentle start excludes overhead and hanging exercises."

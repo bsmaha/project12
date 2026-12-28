@@ -1,0 +1,11 @@
+{% extends "project12/app/settings/_base.html" %}
+{# equipment_choices: [(code, label)], selected: [codes]; ask_weights: the member listed weights for full-body training #}
+{% block title %}Indoor equipment · Project12{% endblock %}
+{% block fields %}
+<h1 class="p12-h1">Indoor equipment</h1>
+<p class="p12-lede">Used only when you pick an indoor alternative for a session. Your plan doesn't change. Only a floor, a wall and a chair? Leave everything unticked and save.</p>
+<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-sr">Indoor equipment</legend>
+  {% for code, label in equipment_choices %}<label class="p12-option"><input type="checkbox" name="equipment" value="{{ code }}" {% if code in selected %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ label }}</span></span></label>{% endfor %}
+  {% if ask_weights %}<label class="p12-option"><input type="checkbox" name="weights" value="1" {% if weights %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">The weights and bench I listed</span><span class="p12-option__note">From Full-body training</span></span></label>{% endif %}
+</fieldset>
+{% endblock %}

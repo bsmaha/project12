@@ -7,6 +7,8 @@ Imports are checked with the same rules as the training engine (`training/safety
 
 Full-body training (#29), refused in imports unless the server has it released (`P12_FULL_BODY`), adds an optional `load` to an item, such as `"8 kg dumbbell"`. It must be one of the member's listed weights and no heavier than the current plan's weight for that exercise. Exports show `load` on exercises and sets only where a weight was used, and CSV gains a `load` column only then.
 
+Indoor alternatives (#44): the export adds `indoor_equipment` once the member has set it up. A switched session has `place` (`indoor` or `bodyweight`) and `planned`, its original prescription. CSV gains a `place` column only when such a session was started. A plan revision can't set either; importing one keeps the indoor list and the days already switched.
+
 ## Optional features (#27)
 Code: `wellness/exchange.py`. Nutrition, supplements, measurements and photo check-ins are four separate parts of `project12.export.v1`, each unticked by default and listed only when the member uses the feature. Photos are never in this file; they have their own download. `include=wellness` still means all four.
 

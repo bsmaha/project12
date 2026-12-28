@@ -7,7 +7,7 @@ Every response is scoped to the signed-in user and sent with `Cache-Control: no-
 | Method | Path | Notes |
 |---|---|---|
 | GET | `me` | Display name, timezone, local today, training days, plan version, pause state. The email address is never included. |
-| GET | `today` | Today's session with exercises and sets, or `null`. |
+| GET | `today` | Today's session with exercises and sets, or `null`. `place` is `indoor` or `bodyweight` for an indoor alternative, else `null`. |
 | GET | `sessions?from=&to=` | At most 92 days per request. |
 | GET | `sessions/<id>` | Another user's session answers 404. |
 | POST | `sets/<id>/log` | JSON body `{actual}` or `{status: "skipped"}`, plus a required `client_id`. The rules match the app: the result applies only to that exact set, a duplicate is acknowledged without logging twice, a different value for a recorded set answers 409 with what is `recorded`, and logging is refused while the plan is paused. |

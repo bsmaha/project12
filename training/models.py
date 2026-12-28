@@ -130,6 +130,7 @@ class ScheduledSession(models.Model):
                 ("completed", "Completed"), ("skipped", "Skipped")]
     DIFFICULTY = [("easy", "Easy"), ("moderate", "Moderate"), ("hard", "Hard")]
     DISCOMFORT = [("none", "None"), ("mild", "Mild"), ("stopped", "Had to stop")]
+    PLACES = [("indoor", "Indoor"), ("bodyweight", "Bodyweight only")]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sessions")
     plan_version = models.ForeignKey(PlanVersion, on_delete=models.PROTECT, related_name="sessions")
@@ -142,6 +143,9 @@ class ScheduledSession(models.Model):
     seq = models.PositiveIntegerField()  # order within the kind, so postponing keeps the sequence
     minutes = models.PositiveSmallIntegerField(default=15)
     short = models.BooleanField(default=False)
+    # Indoor alternative (training/indoor.py). Empty = as planned. `planned` keeps the original prescription, to switch back.
+    place = models.CharField(max_length=10, choices=PLACES, blank=True, default="")
+    planned = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=12, choices=STATUSES, default="planned")
     status_reason = models.CharField(max_length=20, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
@@ -173,6 +177,7 @@ class SessionExercise(models.Model):
     """One exercise in a session: an immutable snapshot of the prescription plus what was actually done."""
 
     REASONS = [("equipment", "Equipment"), ("comfort", "Not comfortable"), ("too_hard", "Too hard"), ("other", "Other")]
+    INDOOR = "indoor"  # substitution_reason set by an indoor alternative; not one of the reasons a member picks from
     STATUSES = [("pending", "To do"), ("completed", "Done"), ("partial", "Partial"), ("skipped", "Skipped"), ("stopped", "Stopped")]
     session = models.ForeignKey(ScheduledSession, on_delete=models.CASCADE, related_name="attempts")
     order = models.PositiveSmallIntegerField()

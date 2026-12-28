@@ -394,3 +394,42 @@ Changing focus keeps progress on shared exercises. Exercises that return within 
 
 **Design assumptions needing review:** the exercise selection, the 6–12 range with steps of 2, the 50% limit, and the
 1.5 times workload.
+
+## 13. Indoor and travel alternatives (#44)
+
+For a day when the member can't train at their usual place. They pick **Indoor alternative** on a strength session that hasn't
+started (Today, or a later day on Plan), choose *My indoor equipment* or *Bodyweight only*, and see the result before using it.
+There is no weather data and nothing switches by itself. Code: `training/indoor.py`.
+
+**Equipment.** `Profile.equipment` stays the list the plan is built from. `Profile.indoor_equipment` is separate and starts as not
+set up. Saving it never changes the plan or its stage; only sessions already switched to indoor follow the new list. Weights and the
+bench are listed once, for full-body training; one tick says whether they can be used indoors.
+
+**What the session becomes**
+1. Each exercise stays if it can be done there. Otherwise its first usable approved alternative takes over at the same sets and
+   target. Otherwise it is left out and shown as **No equivalent**.
+2. Nothing is added for what is left out. The session gets shorter, and the page says so. A shortened session stays at one set
+   of each exercise.
+3. When nothing in the session can be done there, the page offers to postpone or skip it.
+
+Every exercise passes the same checks as any other session: stage, release switch, overhead restriction, unit and limits. The catalog
+has **no alternative for pull-ups or scapular pulls**, and rows only swap between a low bar and rings, so bodyweight-only sessions
+have no pulling. The page says that too. New alternatives need the same professional review as other draft content.
+
+**One session only.** The session is changed in place and keeps its original prescription (`ScheduledSession.planned`), so the member
+can go back until it starts. No plan version is created. If the plan is rebuilt later, that day stays switched, worked out again from
+the new session. Postponing or shortening keeps the switch. Swaps during the workout, and swaps an AI drafts, use that session's equipment.
+
+**Evidence**
+
+| Counts | Doesn't count |
+|---|---|
+| history, sessions done, sets logged, time away | the 8 sessions a stage needs |
+| pain, illness and next-day feedback | pulling exercises: comparable evidence, key lift, best sets |
+| other exercises at exactly the plan's sets and target | exercises that replaced another one |
+
+**Design assumption needing review:** pull-ups on an indoor bar not counting.
+
+**Not included: filling the freed time** with exercises from the member's other strength days. Equal sets and time in one session
+don't bound the load over several indoor days, or the recovery before the day the exercise was borrowed from. It needs its own rules
+and a professional review first.
