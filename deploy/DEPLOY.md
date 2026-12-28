@@ -87,7 +87,7 @@ Use a reviewed full release SHA, not a moving branch. Make sure your actual path
 deploy/update.sh <full-release-sha>
 ```
 
-The update locks scheduled work, validates database ownership, stops the app, takes a pre-update dump, installs requirements, migrates, collects static files and checks health. Read the failure report before running a rollback. A code-only rollback uses `deploy/rollback.sh`; if migrations changed, the command refuses code-only rollback. `deploy/rollback.sh --with-db` restores the recorded backup after validating the database and taking another backup. Database rollback can lose post-release changes from the live database. Decide deliberately before restoring.
+The update locks scheduled work, validates database ownership, stops the app, takes a pre-update dump, installs requirements, migrates, loads the exercise catalog, collects static files and checks health. Read the failure report before running a rollback. A code-only rollback uses `deploy/rollback.sh`; if migrations changed, the command refuses code-only rollback. `deploy/rollback.sh --with-db` restores the recorded backup after validating the database and taking another backup. Database rollback can lose post-release changes from the live database. Decide deliberately before restoring.
 
 The pre-update dump is not encrypted and stays on the server. The nightly backup job deletes it 28 days after the update, because deleted accounts have to leave every copy within 30 days. After that, `--with-db` is refused, and going back that far means restoring a nightly backup.
 

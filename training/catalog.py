@@ -1,7 +1,7 @@
 """Exercise catalog, from docs/TRAINING.md. Stage templates and progression rules live in `training/stages.py`.
 
 General fitness, not treatment. `review_status`: "starter" = the owner's starter program; "draft" = later-stage
-content implemented and tested but awaiting qualified review (TRAINING-ENGINE.md); "reviewed" once signed off.
+and full-body content that no exercise professional has reviewed (TRAINING-ENGINE.md); "reviewed" = one has.
 `load_catalog()` is idempotent: it updates exercises by slug and never deletes one; it removes alternative links
 the catalog no longer lists.
 """

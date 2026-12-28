@@ -140,6 +140,13 @@ if engine:
     assert engine.stage_status(u)['decision'], 'no decision for an account made on the base release'
 print('an account made on the base release still plans and suggests')"
 "$D/manage.sh" shell -c "
+from training import catalog
+from training.models import Exercise, ExerciseAlternative
+missing = {e['slug'] for e in catalog.EXERCISES} - set(Exercise.objects.values_list('slug', flat=True))
+assert not missing, f'the update did not load {missing}'
+assert ExerciseAlternative.objects.count() == len(catalog.ALTERNATIVES), 'the update did not load the alternatives'
+print('the update loaded the exercises of this release')"
+"$D/manage.sh" shell -c "
 try:
     from wellness.models import ModuleSetting
 except ImportError:

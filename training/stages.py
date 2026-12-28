@@ -5,8 +5,8 @@ docs/TRAINING-ENGINE.md; none of it is clinical guidance.
 Review status (shown to staff and in the docs, and enforced by `active_stages()`):
 - Stage 1 comes from the owner's starter program (docs/TRAINING.md). It is the only stage active by default.
 - Stages 2–5 are DRAFT. They are implemented and tested end to end, but a member is only ever moved into them
-  when the server lists them in P12_ACTIVE_STAGES, which should happen only after a qualified exercise
-  professional has reviewed the prescriptions (especially the overhead work).
+  when the server lists them in P12_ACTIVE_STAGES. That is the site owner's decision. No exercise professional
+  has reviewed any stage, and the app says so where a draft is shown.
 
 Bump RULES_VERSION whenever a number or rule below changes; it is stored with every plan version.
 """
@@ -245,13 +245,13 @@ def full_body_released():
 
 
 def active_stages():
-    """Stages members may be moved into. Stage 1 is always active; later ones need P12_ACTIVE_STAGES after review."""
+    """Stages members may be moved into. Stage 1 is always active; later ones need P12_ACTIVE_STAGES."""
     raw = getattr(settings, "P12_ACTIVE_STAGES", "1")
     out = {1}
     for part in str(raw).replace(" ", "").split(","):
         if part.isdigit() and 1 <= int(part) <= 5:
             out.add(int(part))
-    # a stage is only usable if every stage below it is too: no jumping over an unreviewed one
+    # a stage is only usable if every stage below it is too: no jumping over an inactive one
     n = 1
     while n + 1 in out:
         n += 1

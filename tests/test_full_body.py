@@ -4,6 +4,7 @@ import datetime as dt
 import itertools
 import json
 import pathlib
+import re
 import threading
 
 import pytest
@@ -117,7 +118,7 @@ def test_equipment_decides_the_version(settings):
     none = engine.build(inp(equipment=[]))
     assert {"squat", "glute-bridge", "incline-push-up", "split-squat"} <= set(slugs(none)) and not set(slugs(none)) & set(cat.LOADED)
     assert any("No weights are listed" in r for r in none["meta"]["reasons"])
-    assert "awaiting review" in " ".join(engine.rationale(t))
+    assert "no exercise professional has reviewed them" in " ".join(engine.rationale(t))
 
 
 def test_the_catalog_backs_every_new_exercise(catalog):
@@ -349,8 +350,12 @@ def test_choosing_it_previews_first_and_turning_it_off_restores_pull_ups(planned
     url, before = reverse("settings_full_body"), planner.latest_version(u)
     assert c.get(url).status_code == c.post(url, {"focus": "full_body"}).status_code == 403
     assert "Full-body training" not in c.get(reverse("profile")).content.decode()
-    c.post(reverse("settings_features"), {"modules": ["strength"]})
+    on = c.post(reverse("settings_features"), {"modules": ["strength"]})
+    assert on.url == url + "?focus=full_body"  # straight to the choice
+    page = c.get(on.url).content.decode()
+    assert re.search(r'value="full_body" checked', page) and "No exercise professional has reviewed these exercises" in page
     assert planner.latest_version(u).pk == before.pk  # the switch alone changes nothing
+    assert c.post(reverse("settings_features"), {"modules": ["strength"]}).url == reverse("profile")  # it was on already
     bad = c.post(url, {"focus": "full_body", "unit": "kg", "pairs": "7,5"})
     assert bad.status_code == 200 and "dot for halves" in bad.content.decode() and 'value="7,5"' in bad.content.decode()
     r = c.post(url, {"focus": "full_body", "unit": "kg", "pairs": "5 8", "kettlebells": "12"}, follow=True)
@@ -612,7 +617,7 @@ def test_unreleased_choices_are_saved_and_the_plan_stays(planned_user, client_fo
     settings.P12_FULL_BODY = False
     u, c, url = planned_user, client_for(planned_user), reverse("settings_full_body")
     before = planner.latest_version(u)
-    c.post(reverse("settings_features"), {"modules": ["strength"]})
+    assert c.post(reverse("settings_features"), {"modules": ["strength"]}).url == reverse("profile")
     assert "Not available yet" in c.get(url).content.decode()
     form = {"focus": "full_body", "unit": "kg", "pairs": "5 8"}
     c.post(url, form)

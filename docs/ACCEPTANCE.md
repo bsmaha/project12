@@ -1,5 +1,5 @@
 # Optional features: acceptance
-For parent [#25](https://github.com/bsmaha/project12/issues/25). Nothing here has been deployed. All evidence comes from local tests with made-up data.
+For parent [#25](https://github.com/bsmaha/project12/issues/25). The evidence below comes from local tests with made-up data.
 
 ## Evidence
 | Issue | Merged | Rules | Tests |
@@ -43,7 +43,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). Nothing here ha
 ## Owner checklist
 **Before deployment**
 - [ ] Every step of [Before the first release with encrypted backups](../deploy/DEPLOY.md#before-the-first-release-with-encrypted-backups) is seen to work on the server, including an encrypted backup restored in isolation.
-- [ ] `P12_FULL_BODY` stays `0` until a qualified professional has reviewed the exercises.
+- [ ] `P12_FULL_BODY` is set as the owner decided. No exercise professional has reviewed the exercises, and the app says so.
 - [ ] `deploy/rehearse.sh <the deployed commit> <the new commit>` passes.
 - [ ] After the first nightly backup, no `predeploy-*.dump` older than 28 days is left in the backup folder ([#40](https://github.com/bsmaha/project12/issues/40)).
 

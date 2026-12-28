@@ -111,7 +111,7 @@ def test_equipment_and_overhead_restriction_gate_stages(settings):
 def test_unreviewed_stages_stay_inactive_by_default():
     assert S.active_stages() == {1}
     t = engine.build(inp(baseline=8))
-    assert t["meta"]["stage"] == 1 and any("awaiting a qualified program review" in r for r in t["meta"]["reasons"])
+    assert t["meta"]["stage"] == 1 and any("aren't available on this site" in r for r in t["meta"]["reasons"])
 
 
 def test_active_stages_cannot_skip_an_unreviewed_one(settings):

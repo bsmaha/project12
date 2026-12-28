@@ -28,7 +28,7 @@ class Exercise(models.Model):
     stop_if = models.CharField(max_length=200, blank=True)
     default_rest_seconds = models.PositiveSmallIntegerField(default=75)
     published = models.BooleanField(default=True)
-    # starter = the owner's starter program; draft = implemented, awaiting qualified review; reviewed = signed off
+    # starter = the owner's starter program; draft = no exercise professional has reviewed it; reviewed = one has
     review_status = models.CharField(max_length=10, default="starter",
                                      choices=[("starter", "Starter"), ("draft", "Draft"), ("reviewed", "Reviewed")])
 

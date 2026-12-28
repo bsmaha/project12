@@ -2,7 +2,7 @@
 preview and apply, rollback, settings rebuilds, session materialization, manual swaps and AI drafts.
 
 A path may be stricter, never looser. Rules: docs/TRAINING-ENGINE.md.
-- Stage gate: an exercise is prescribable only if its stage is active (P12_ACTIVE_STAGES, reviewed stages only)
+- Stage gate: an exercise is prescribable only if its stage is active (P12_ACTIVE_STAGES)
   and no higher than the member's own stage. Draft movements stay off while their stage is inactive.
 - Bounds: sets and target within the exercise's limits for that stage.
 - Units: an alternative is measured the same way as the exercise it replaces, so the dose carries over as is.
