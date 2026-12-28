@@ -75,7 +75,7 @@ def disconnect(request, pk):
 @app_view()
 def delete_data(request):
     if request.POST.get("confirm") != "delete":
-        messages.info(request, "Nothing deleted: tick the box to confirm.")
+        messages.error(request, "Nothing deleted: tick the box to confirm.")
         return redirect("health:overview")
     n = services.delete_all(request.user)
     messages.info(request, f"Deleted {n} imported record{'s' if n != 1 else ''}.")

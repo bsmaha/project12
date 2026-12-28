@@ -132,7 +132,7 @@ def review_decide(request):
     try:
         version = planner.apply_settings(user, pending["changes"], pending["base"], pending["reason"], pending.get("gear"))
     except planner.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("profile")
     if version is None:
         messages.info(request, "Saved. Your plan stays as it is.")

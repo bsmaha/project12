@@ -431,3 +431,20 @@ the new session. Postponing or shortening keeps the switch. Swaps during the wor
 **Not included: filling the freed time** with exercises from the member's other strength days. Equal sets and time in one session
 don't bound the load over several indoor days, or the recovery before the day the exercise was borrowed from. It needs its own rules
 first.
+
+## 14. Your year
+
+Plan → **See your whole year** (`/app/plan/year/`) shows the stages and the next twelve months: main lift, what is new, when a
+pull-up check makes sense, photo and measurement days, and the workouts of a week. Code: `training/year.py`. It is read-only: it
+stores nothing and changes no plan. Everyone with a plan can open it.
+
+**How.** The member's current plan is played forward with the rules above: `decide_item`, the stage exits and gates, and
+`engine.build` for each new stage. It starts from the results already logged, so it moves with them on every visit.
+
+**What it has to guess**
+- *Pace.* Each step takes twice as many good sessions as the rules ask for (`PACE`), because some days are hard or missed.
+- *Pull-up checks.* Twice the reps that are comfortable in a set, the reverse of the half-the-count starting rule.
+
+Both are design assumptions, not predictions about a person. The page calls the dates estimates, says early, mid or late instead of a
+day, and shows the weighted exercises as sets and a rep range, never a weight. A stage that is closed (equipment, safety answers, not
+switched on) gets no date, and the page says why. Months never move anyone up: suggestions and approval are unchanged.

@@ -381,7 +381,7 @@ def ai_key_test(request):
     elif problem == "key_rejected":
         messages.error(request, "OpenAI didn't accept this key. Replace it, or remove it.")
     else:
-        messages.info(request, "OpenAI couldn't confirm the key just now. Try again later.")
+        messages.error(request, "OpenAI couldn't confirm the key just now. Try again later.")
     return redirect("ai:key")
 
 

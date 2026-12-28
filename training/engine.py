@@ -478,6 +478,14 @@ def stage_started(versions, n):
     return first
 
 
+def stage_sessions(user, versions, n):
+    """Strength sessions finished in full since stage n began. Partial or abandoned ones are neither credit nor penalty;
+    indoor alternatives (#44) count toward training done but not toward a stage (filter on `place`)."""
+    from .models import ScheduledSession
+    return ScheduledSession.objects.filter(user=user, kind="strength", status="completed", finished_at__isnull=False,
+                                           short=False, plan_version__number__gte=stage_started(versions, n).number)
+
+
 def stage_status(user, today=None):
     """{stage, name, review, mode, decision, checks:[{code, status, label}], next}. Read-only.
     decision: paused | time_away | goal_reached | ready | not_yet | top | adjust | keep."""
@@ -512,11 +520,7 @@ def stage_status(user, today=None):
     nxt = n + 1
     out["next"] = {"stage": nxt, "name": S.stage(nxt)["name"]}
     checks = out["checks"]
-    first = stage_started(versions, n)
-    # only sessions finished in full count: partial or abandoned ones are neither credit nor penalty, and indoor
-    # alternatives (#44) count toward training done but not toward a stage
-    full = ScheduledSession.objects.filter(user=user, kind="strength", status="completed", finished_at__isnull=False,
-                                           short=False, plan_version__number__gte=first.number)
+    full = stage_sessions(user, versions, n)
     done, inside = full.filter(place="").count(), full.exclude(place="").count()
     checks.append({"code": "sessions", "status": "met" if done >= ex["sessions"] else "not_yet",
                    "label": f"{min(done, ex['sessions'])} of {ex['sessions']} full strength sessions at this stage"

@@ -257,6 +257,13 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-banner { background: var(--p12-ink); color: #fff; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
 .p12-banner[hidden] { display: none; }
 .p12-alert { border: 2px solid var(--p12-stop); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+.p12-note { border: 2px solid var(--p12-blue); border-radius: 14px; padding: 16px; background: var(--p12-blue-tint); }
+/* Messages after an action (base.html): red only when something didn't work. As wide as the page under them. */
+.p12-messages { max-width: 1000px; margin: 0 auto; padding: 12px 20px 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.p12-messages p { margin: 0; }
+body:has(.p12-screen) .p12-messages { max-width: 480px; padding-inline: 16px; }
+body:has(.p12-screen--wide) .p12-messages { max-width: 1120px; }
+body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; }
 .p12-alert strong { color: var(--p12-stop); font-size: 1.25rem; }
 .p12-drop { position: relative; border: 2px dashed #8A8F96; border-radius: 14px; min-height: 150px; display: grid; place-items: center; text-align: center; padding: 16px; cursor: pointer; }
 .p12-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -399,3 +406,20 @@ body.p12.p12-site, .p12-site { background: var(--p12-calm); }
 .p12-supp-form:has([name="repeat"] option[value="weekdays"]:checked) [data-repeat]:not([data-repeat~="weekdays"]),
 .p12-supp-form:has([name="repeat"] option[value="interval"]:checked) [data-repeat]:not([data-repeat~="interval"]),
 .p12-supp-form:has([name="repeat"] option[value="once"]:checked) [data-repeat]:not([data-repeat~="once"]) { display: none; }
+
+/* Your year: stages on one line from now to a year ahead, then a card per month */
+.p12-year { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.p12-year li { display: grid; gap: 6px; }
+.p12-year li > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.p12-year__track { position: relative; height: 10px; border-radius: 5px; background: var(--p12-quiet); overflow: hidden; }
+.p12-year__track i { position: absolute; inset-block: 0; border-radius: 5px; background: var(--p12-blue); }
+.p12-year__track .is-now { background: var(--p12-yellow); box-shadow: inset 0 0 0 1px var(--p12-yellow-edge); }
+.p12-year__track .is-goal { background: var(--p12-done); }
+.p12-year__months { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; align-items: start; }
+.p12-year__facts { margin: 0; display: grid; gap: 6px; }
+.p12-year__facts dt { font-size: var(--p12-small); font-weight: 700; color: var(--p12-muted); }
+.p12-year__facts dd { margin: 0; }
+.p12-year__months summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; cursor: pointer; }
+.p12-year__months ul { margin: 0; padding-left: 1.2em; }
+.p12-year__months summary::before { content: "+"; width: 1.2em; color: var(--p12-blue); font-weight: 800; }
+.p12-year__months details[open] > summary::before { content: "−"; }

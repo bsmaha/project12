@@ -12,7 +12,7 @@
   <p class="p12-lede" style="margin:0">If you're interested in sponsoring Project12 or exploring a partnership that could help the project grow while keeping it free and accessible, I'd be happy to hear from you. Choose “Sponsorship or partnership” below.</p>
 
   {% if closed %}<p class="p12-alert" role="status">The contact form isn't open yet. Please check back soon.</p>
-  {% elif state == "sent" %}<p class="p12-alert" role="status" style="font-weight:700">Thanks, your message was sent. I read every one; replies go to the email you gave.</p>
+  {% elif state == "sent" %}<p class="p12-note" role="status" style="font-weight:700">Thanks, your message was sent. I read every one; replies go to the email you gave.</p>
   {% else %}
   {% if state == "failed" %}<p class="p12-alert" role="alert">Your message couldn't be sent just now. Nothing was lost: it's still below. Please try again in a few minutes.</p>{% endif %}
   <form method="post" class="p12-panel" style="padding:24px;gap:14px" novalidate>{% csrf_token %}

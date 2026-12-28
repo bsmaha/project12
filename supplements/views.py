@@ -65,7 +65,7 @@ def edit(request, pk=None):
                 first, "Saved. You already recorded this today, so the new schedule starts tomorrow. Your log is unchanged.")
             messages.info(request, when)
         elif Supplement.objects.filter(user=user).count() >= services.MAX_SUPPLEMENTS:
-            messages.info(request, f"You can keep up to {services.MAX_SUPPLEMENTS} supplements. Delete one you no longer take first.")
+            messages.error(request, f"You can keep up to {services.MAX_SUPPLEMENTS} supplements. Delete one you no longer take first.")
         else:
             services.create(user, key, data)
         return redirect("supplements:home")
@@ -122,7 +122,7 @@ def log(request, pk):
                 services.log(user, e.pk, e.status, d["status"], d["done_at"], d["taken"], d["note"])
                 return redirect(_back_url(request, e.date))
         except services.Changed:
-            messages.info(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
+            messages.error(request, "That entry changed in the meantime. Nothing was saved; check it and try again.")
             return redirect("supplements:log", e.pk)
     return render(request, "project12/app/supplements/log.html", {
         "form": form, "entry": e, "row": wellness.row(e, profile, profile.today()), "back": _back_url(request, e.date),

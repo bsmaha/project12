@@ -92,7 +92,7 @@ def week(request, day=None):
 def copy_week(request):
     form = CopyWeekForm(request.user.profile.today(), request.POST)
     if not form.is_valid():
-        messages.info(request, "Nothing was copied. " + " ".join(e for errors in form.errors.values() for e in errors))
+        messages.error(request, "Nothing was copied. " + " ".join(e for errors in form.errors.values() for e in errors))
         day = _date(request.POST.get("start"))
         return redirect(_week_url(request, day) if day else "nutrition:week")
     d = form.cleaned_data
@@ -150,7 +150,7 @@ def edit(request, pk):
         entry = _entry(request, pk)
         back = reverse("nutrition:meal", args=[pk])
         if request.method == "POST" and request.POST.get("status") != entry.status:
-            messages.info(request, CHANGED)
+            messages.error(request, CHANGED)
             return redirect(back)
         if entry.status != "planned":
             form = EatenForm(user.profile, entry, request.POST or None)
@@ -165,7 +165,7 @@ def edit(request, pk):
             try:
                 services.edit_meal(user, pk, _plan(form), form.cleaned_data["every"], later)
             except wellness.Refused as err:  # midnight passed since the check above
-                messages.info(request, str(err))
+                messages.error(request, str(err))
             return redirect(back)
         return _meal_form(request, form, back, entry)
 
@@ -179,12 +179,12 @@ def record(request, pk):
         return HttpResponseBadRequest("Unknown status.")
     instead = " ".join(request.POST.get("instead", "").replace("\x00", "").split())[:80]
     if status == "done" and "instead" in request.POST and not instead:
-        messages.info(request, "Say what you had instead.")
+        messages.error(request, "Say what you had instead.")
     else:
         try:
             services.record_meal(request.user, entry.pk, status, instead)
         except wellness.Refused as err:
-            messages.info(request, str(err))
+            messages.error(request, str(err))
     return redirect("nutrition:meal", pk)
 
 
@@ -196,7 +196,7 @@ def delete(request, pk):
     try:
         services.delete_meal(request.user, pk, later)
     except wellness.Refused as err:
-        messages.info(request, str(err))
+        messages.error(request, str(err))
         return redirect("nutrition:meal", pk)
     messages.info(request, "Deleted this and the later days. Days you recorded or changed on their own stay." if later else "Deleted.")
     return redirect(_week_url(request, entry.date))
@@ -264,11 +264,11 @@ def item_add(request):
     user = request.user
     line = ingredients.parse_line(request.POST.get("item", "").replace("\x00", "")[:200])
     if line is None or not line.key:
-        messages.info(request, "Say what to add.")
+        messages.error(request, "Say what to add.")
         return redirect("nutrition:shopping")
     item = services.add_item(user, line)
     if item is None:
-        messages.info(request, "The list is full. Remove something first.")
+        messages.error(request, "The list is full. Remove something first.")
         return redirect("nutrition:shopping")
     return redirect(f"{reverse('nutrition:shopping')}#i{item.pk}")
 

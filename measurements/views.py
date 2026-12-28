@@ -168,9 +168,9 @@ def custom_rename(request, pk):
     s = _custom(request, pk)
     form = RenameForm(request.POST)
     if not form.is_valid():
-        messages.info(request, "Not renamed. Use a name of up to 60 characters.")
+        messages.error(request, "Not renamed. Use a name of up to 60 characters.")
     elif not services.rename_custom(request.user, pk, form.cleaned_data["name"]):
-        messages.info(request, "Not renamed. You already have one with that name and unit.")
+        messages.error(request, "Not renamed. You already have one with that name and unit.")
     return redirect(_series_url(s))
 
 
@@ -179,7 +179,7 @@ def custom_rename(request, pk):
 def custom_remove(request, pk):
     s = _custom(request, pk)
     if not services.remove_custom(request.user, pk):
-        messages.info(request, "It still has values. Delete them first.")
+        messages.error(request, "It still has values. Delete them first.")
         return redirect(_series_url(s))
     return redirect("measurements:home")
 

@@ -63,7 +63,7 @@ def journal(request):
 def new(request):
     form = DayForm(request.user.profile.today(), request.POST)
     if not form.is_valid():
-        messages.info(request, form.errors["date"][0])
+        messages.error(request, form.errors["date"][0])
         return redirect("photos:journal")
     return redirect("photos:checkin", services.open_day(request.user, form.cleaned_data["date"]).pk)
 
@@ -84,7 +84,7 @@ def checkin(request, pk):
             services.change(user, entry.pk, form.cleaned_data)
             messages.info(request, "Saved.")
         except services.Refused as e:  # recorded somewhere else since this page was opened
-            messages.info(request, str(e))
+            messages.error(request, str(e))
         return redirect("photos:checkin", entry.pk)
     have = {p.view for p in shots}
     return render(request, "project12/app/photos/checkin.html", {
@@ -138,14 +138,14 @@ def delete_checkin(request, pk):
     try:
         how = services.delete_check_in(request.user, pk)
     except services.PartlyDeleted as e:
-        messages.info(request, f"Only {e.done} photo{'' if e.done == 1 else 's'} removed. " + NOT_DELETED.format(
+        messages.error(request, f"Only {e.done} photo{'' if e.done == 1 else 's'} removed. " + NOT_DELETED.format(
             "the other one is" if e.left == 1 else f"the other {e.left} are") + (SOME_LEFT if e.how == services.NOT_FOUND else ""))
         return redirect("photos:checkin", pk)
     except services.Refused as e:
-        messages.info(request, str(e))
+        messages.error(request, str(e))
         return redirect("photos:checkin", pk)
     except drive.Unavailable:
-        messages.info(request, NOT_DELETED.format("the check-in is"))
+        messages.error(request, NOT_DELETED.format("the check-in is"))
         return redirect("photos:checkin", pk)
     messages.info(request, CHECKIN_REMOVED[how])
     return redirect("photos:journal")
@@ -157,7 +157,7 @@ def delete_photo(request, pk):
     try:
         entry_pk, view, how = services.delete_photo(request.user, pk)
     except drive.Unavailable:
-        messages.info(request, NOT_DELETED.format("the photo is"))
+        messages.error(request, NOT_DELETED.format("the photo is"))
         return redirect("photos:checkin", get_object_or_404(services.photos(request.user), pk=pk).entry_id)
     messages.info(request, f"{view} {PHOTO_REMOVED[how]}")
     return redirect("photos:checkin", entry_pk)
@@ -179,11 +179,11 @@ def drive_callback(request):
     """Where Google sends the member back to. Only an answer to a consent this very session started is used, once."""
     asked = request.session.pop("photo_drive", None)
     if not asked or time.time() - asked["at"] > CONSENT_S or not secrets.compare_digest(request.GET.get("state", "").encode(), asked["state"].encode()):
-        messages.info(request, "That took too long or was started somewhere else. Connect Google Drive again.")
+        messages.error(request, "That took too long or was started somewhere else. Connect Google Drive again.")
     elif not request.GET.get("code"):
-        messages.info(request, "Google Drive wasn't connected.")
+        messages.error(request, "Google Drive wasn't connected.")
     elif rate_limited("photo_drive", request.user.pk, 20, 3600):
-        messages.info(request, "Too many attempts. Try again in an hour.")
+        messages.error(request, "Too many attempts. Try again in an hour.")
     else:
         try:
             got, account_id, address = drive.exchange(request.GET["code"], asked["verifier"])
@@ -193,9 +193,9 @@ def drive_callback(request):
             if words := drive.parting_words():
                 messages.info(request, f"About the Google account you used before: {words}")
         except services.Refused as e:
-            messages.info(request, str(e))
+            messages.error(request, str(e))
         except drive.Unavailable:
-            messages.info(request, "Google Drive wasn't connected. Try again, and allow access when Google asks.")
+            messages.error(request, "Google Drive wasn't connected. Try again, and allow access when Google asks.")
     return redirect("photos:journal")
 
 
@@ -206,7 +206,7 @@ def drive_disconnect(request):
         services.disconnect(request.user)
         messages.info(request, "Google Drive disconnected. Your photos are still there.")
     except drive.Unavailable:
-        messages.info(request, "Google didn't confirm that our access has ended, so Google Drive is still connected here. "
+        messages.error(request, "Google didn't confirm that our access has ended, so Google Drive is still connected here. "
                                f"Try again in a few minutes. You can also end it at Google: {drive.BY_HAND[0].lower() + drive.BY_HAND[1:]}.")
     return redirect("photos:journal")
 
