@@ -4,6 +4,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
+from core import features
 from training import catalog
 from training.models import Exercise, ExerciseVideo
 from training.presenters import video_queue
@@ -37,7 +38,8 @@ RULES = [("A session felt comfortable and the next day you had no symptoms", "In
 
 
 def home(request):
-    return render(request, "project12/public/home.html", {"equipment_rows": EQUIPMENT_ROWS, "ladder_middle": range(9, 1, -1)})
+    return render(request, "project12/public/home.html", {"equipment_rows": EQUIPMENT_ROWS, "ladder_middle": range(9, 1, -1),
+                                                          "groups": features.groups()})
 
 
 def program(request):

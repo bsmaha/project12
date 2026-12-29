@@ -9,14 +9,15 @@
 <main>
 <section class="p12-band"><div class="p12-wrap p12-hero">
   <div style="display:grid;gap:28px">
-    <p class="p12-eyebrow">Free strength program · built for 45+</p>
+    <p class="p12-eyebrow">Free fitness and wellness app · built for 45+</p>
     <h1>From zero to twelve.</h1>
-    <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Rebuild your strength, one day at a time. Short sessions, honest logging, and a pull-up goal you set yourself.</p>
+    <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Rebuild your strength, one day at a time. Start with short sessions and a pull-up goal you set yourself. Add meals, supplements and health tracking when you want them.</p>
     <ul class="p12-facts"><li>10–20 minutes a session</li><li>Free to use, public source code</li><li>Works with the gear you have</li><li>Rest days built in</li></ul>
     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
       <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
       <a href="{% url 'login' %}" style="color:var(--p12-ink);padding:12px 8px">I have an account — Sign in</a>
     </div>
+    <a href="#features" style="font-weight:700">See all features →</a>
   </div>
   <figure class="p12-ladder" aria-label="A ladder of pull-up counts from 0 to 12">
     <ol reversed>
@@ -43,8 +44,23 @@
   </ol>
 </div></section>
 
+{# What you get. groups: core.features.groups(); a feature this server hasn't switched on reads "Coming soon". #}
+<section id="features"><div class="p12-wrap p12-section p12-feats-wrap">
+  <h2 style="margin:0;font-size:2.5rem">What you get</h2>
+  <p class="p12-lede" style="font-size:1.3125rem;max-width:760px"><strong>Start with the basics. Enable the optional features you need in Settings.</strong> Everything marked Optional is off until you turn it on, and your pull-up plan works the same either way. In the app, Settings are under Profile.</p>
+  <nav class="p12-chip-row" aria-label="Features">{% for g in groups %}<a href="#{{ g.code }}">{{ g.title }}</a>{% endfor %}</nav>
+  {% for g in groups %}<section class="p12-feature" id="{{ g.code }}" aria-labelledby="{{ g.code }}-title">
+    <div><h3 id="{{ g.code }}-title">{{ g.title }}</h3><p class="p12-lede">{{ g.intro }}</p></div>
+    <ul>{% for i in g.items %}
+      <li><h4>{{ i.name }} <span class="p12-tag p12-tag--{{ i.style }}">{{ i.tag }}</span></h4><p>{{ i.text }}</p></li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}<p style="margin:0;color:var(--p12-muted);max-width:760px">Project12 is general fitness, not a medical service, and results aren't promised. No exercise professional has reviewed the exercises. AI can be wrong, and it can't assess an injury.</p>
+  <p style="margin:0;font-size:1.1875rem;font-weight:700">Free to use. Public source code. Train at your own pace.</p>
+</div></section>
+
 <section class="p12-band" id="program"><div class="p12-wrap p12-section">
-  <div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">The path, in stages</h2><a href="{% url 'program' %}" style="font-weight:700">See the full program →</a></div>
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">The pull-up path, in stages</h2><a href="{% url 'program' %}" style="font-weight:700">See the full program →</a></div>
   <ol class="p12-phases">
     <li class="is-current"><span class="p12-meta">Stage 1 · about 4 weeks</span><h3 style="margin:0">Foundations</h3><p class="p12-lede">Easy rows, incline push-ups, planks, shoulder care.</p></li>
     <li><span class="p12-meta">Stage 2</span><h3 style="margin:0">Assisted pull-ups</h3><p class="p12-lede">Feet-supported reps, if comfortable. Rows progress.</p></li>
@@ -63,25 +79,6 @@
     <thead><tr style="text-align:left;color:var(--p12-muted);font-size:.9375rem"><th style="padding:18px 24px">If the program says</th><th style="padding:18px 24px">You can use</th></tr></thead>
     <tbody>{% for row in equipment_rows %}<tr style="border-top:1px solid var(--p12-line-soft)"><td style="padding:18px 24px;font-weight:700">{{ row.0 }}</td><td style="padding:18px 24px">{{ row.1 }}</td></tr>{% endfor %}</tbody>
   </table>
-</div></section>
-
-{% comment %}
-What you get: full launch feature overview, including the Android and ChatGPT integrations.
-{% endcomment %}
-<section id="features"><div class="p12-wrap p12-section p12-feats-wrap">
-  <h2 style="margin:0;font-size:2.5rem">What you get</h2>
-  <ul class="p12-feats">
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg><span>Your own plan</span></h3><p>Tailored to your starting level, pull-up goal, available equipment and time. Five stages, with progress based on how you train.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg><span>Workouts you can follow outside</span></h3><p>Step-by-step demos, big buttons, rest and hold timers, and set-by-set logging, even when your connection drops.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 7v12h16V7M8 3v4M16 3v4M9 14h6M13 12l2 2-2 2"/></svg><span>A plan that moves with you</span></h3><p>The plan responds to completed sets, partial reps, missed workouts and how you feel. Shorten, swap or reschedule without losing your progress.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V7M17 17v-8"/></svg><span>Progress you can see</span></h3><p>Track your pull-up tests, best sets and workout history. See your progress from your first session to your goal.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>Stay on track</span></h3><p>Optional workout reminders and weekly progress summaries by email, on your schedule.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg><span>Your data, your choice</span></h3><p>Export your progress and workout records as JSON or CSV. Import plan updates for review and delete your account whenever you choose.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15a8 8 0 1 1-9-11 6 6 0 0 0 9 11z"/></svg><span>Recovery next to training</span></h3><p>Connect Android Health Connect to see sleep, heart rate, HRV, weight, steps and other activity beside your training. Sync Project12 workouts back to your health apps.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Optional AI coaching</span></h3><p>Review your training and recovery, ask questions and get personalized suggestions using your own OpenAI API key. You approve every plan change.</p></li>
-    <li><h3><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(2 2) scale(.83)"/></svg><span>Connect your AI</span></h3><p>Use ChatGPT or a compatible MCP client as your personal training coach. Review your own workout and recovery data and suggested plan changes.</p></li>
-  </ul>
-  <p style="margin:0;font-size:1.1875rem;font-weight:700">Free to use. Public source code. Train at your own pace.</p>
 </div></section>
 
 <section class="p12-band"><div class="p12-wrap p12-section p12-story">
