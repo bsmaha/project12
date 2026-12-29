@@ -464,6 +464,7 @@ def own_limits(it, meta):
     return {**lim, "restart": min(target, it.get("start", target)), "weights": rule == "add_weight", "ladder": False}
 
 
+OWN_MAX_MINUTES = 240  # no workout of an own program is ever longer, whatever its numbers grow to
 OWN_TIME = 1.1  # a workout of an own program gets no extra set that takes it further than this over the chosen length
 
 
@@ -479,6 +480,15 @@ def own_groups(template):
     return list(dict.fromkeys((i["exercise"], int(i["sets"]), int(i["target"]), i.get("load", "")) for i in items_of(template)))
 
 
+def own_first_load(template, group, attempts, inp):
+    """`decide_load` for one group that has no weight yet, only for the days in that group: another day keeps the weight it has."""
+    kind, change, reason = decide_load(group[0], [a for a in attempts if not a.load], inp, ladder=False)
+    if not change:
+        return kind, None, reason
+    return kind, {"steps": [(d, n, change) for d, day in enumerate(template["strength"]) for n, it in enumerate(day["items"])
+                            if (it["exercise"], int(it["sets"]), int(it["target"]), it.get("load", "")) == group]}, reason
+
+
 def decide_own(template, group, kinds, meta, minutes):
     """The next step of one group. Days may have different rules for it, so each day follows its own.
     Returns (kind, {"steps": [(day, item, change)]} or None, reason) like `decide_item`."""
@@ -489,7 +499,7 @@ def decide_own(template, group, kinds, meta, minutes):
             if (it["exercise"], int(it["sets"]), int(it["target"]), it.get("load", "")) != group:
                 continue
             # a file may be longer than the chosen time from the start; the sets its stage is left with always have their place
-            room = fullest(day["items"], it) <= max(int(minutes) * 60 * OWN_TIME, fullest(day["items"]))
+            room = fullest(day["items"], it) <= min(OWN_MAX_MINUTES * 60, max(int(minutes) * 60 * OWN_TIME, fullest(day["items"])))
             kind, change, reason = decide_item(slug, EXERCISES[slug].get("unit", "reps"), sets, target, kinds, meta, load, room, own_limits(it, meta))
             if change:
                 found.append((kind, (d, n, change)))

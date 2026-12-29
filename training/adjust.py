@@ -59,8 +59,11 @@ def _item_suggestions(user, versions, meta, today):
         since = engine.prescription_since(versions, slug, sets, target, load)
         attempts = engine.comparable(user, slug, sets, target, since, today, load)
         kinds = [engine.classify(a) for a in attempts]
-        if library.takes(slug) and not load:
-            kind, change, why = engine.decide_load(slug, attempts, meta["inputs"], ladder=not own)
+        if library.takes(slug) and not load and own:
+            attempts = [a for a in attempts if not a.load]  # a day that already has its weight says nothing about this one
+            kind, change, why = engine.own_first_load(template, (slug, sets, target, load), attempts, meta["inputs"])
+        elif library.takes(slug) and not load:
+            kind, change, why = engine.decide_load(slug, attempts, meta["inputs"])
         elif own:
             kind, change, why = engine.decide_own(template, (slug, sets, target, load), kinds, meta, user.profile.session_minutes)
         else:
@@ -81,12 +84,14 @@ def _item_suggestions(user, versions, meta, today):
         if own and "steps" in change:
             days = {}
             for d, _, c in change["steps"]:
-                after = f"{c.get('sets', sets)} × {c.get('target', target)}{sfx}" + (f" with {c.get('load', load)}" if load else "")
+                after = f"{c.get('sets', sets)} × {c.get('target', target)}{sfx}" + (f" with {c.get('load', load)}" if c.get("load", load) else "")
                 days.setdefault(after, []).append(template["strength"][d]["day"].capitalize())
             next_up = next(iter(days)) if len(days) == 1 else "; ".join(f"{', '.join(v)}: {k}" for k, v in days.items())
-            text = (f"Your last {need} {name.lower()} sessions at {now} felt comfortable, with every set at target. Next, by your program's "
+            text = ((f"Your last {name.lower()} session without a set weight felt comfortable. Keep that as your working weight: {next_up}." if why == "comfortable" else
+                     f"Your last {name.lower()} session was {'hard' if why == 'hard' else 'under target'}. Start lighter: {next_up}.") if kind == "load" else
+                    f"Your last {need} {name.lower()} sessions at {now} felt comfortable, with every set at target. Next, by your program's "
                     f"rule: {next_up}." if kind == "progress" else f"The last two {name.lower()} sessions at {now} came in under target. Next: {next_up}.")
-            out.append({"key": f"{kind}:{slug}:{sets}x{target}:{evidence}", "kind": kind, "title": name, "text": text,
+            out.append({"key": f"{kind}:{slug}:{sets}x{target}:{load.replace(' ', '') or '-'}:{evidence}", "kind": kind, "title": name, "text": text,
                         "direction": "up" if kind == "progress" else "down", "slug": slug, "sets": sets, "target": target, "change": change,
                         "base": versions[0].number})
             continue
@@ -170,7 +175,8 @@ def suggestions(user):
         out.append({"key": f"stage_up:own{own['id']}.{nxt['stage']}:v{version.number}", "kind": "stage_up",
                     "title": f"Stage {nxt['stage']} · {nxt['name']}",
                     "text": "Every check for the next stage of your program is met: " + "; ".join(c["label"] for c in status["checks"]) +
-                            ". Preview below; nothing changes until you accept.", "stage": nxt["stage"], "base": version.number})
+                            ". Preview below; nothing changes until you accept." + "".join(f" {x}" for x in status["notes"]),
+                    "stage": nxt["stage"], "base": version.number})
     elif status and status["decision"] == "ready":
         nxt = n + 1
         out.append({"key": f"stage_up:{nxt}:v{version.number}", "kind": "stage_up", "title": f"Stage {nxt} · {S.stage(nxt)['name']}",

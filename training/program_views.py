@@ -11,7 +11,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.models import EQUIPMENT_CHOICES, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
+from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
 
 from . import library, loads, programs, stages, year
 from . import program_file as F
@@ -71,7 +71,7 @@ def questions(request):
                  bench=bool(gear.get("bench")), **{k: loads.show(gear.get(k)) for k in loads.KINDS})
     if request.method == "POST":
         p = request.POST
-        text = {k: " ".join(p.get(k, "").replace("\x00", "").split()) for k in ("goal", "notes")}
+        text = {k: " ".join(p.get(k, "").split()) for k in ("goal", "notes")}
         new = {"goal": text["goal"][:GOAL_CHARS], "notes": text["notes"][:NOTE_CHARS],
                "age": p.get("age") if p.get("age") in F.AGES else "", "sex": p.get("sex") if p.get("sex") in F.SEX else "",
                "experience": p.get("experience") if p.get("experience") in dict(EXPERIENCE_CHOICES) else "new",
@@ -80,6 +80,9 @@ def questions(request):
         unit = p.get("unit") if p.get("unit") in loads.UNITS else "kg"
         form = Bound(**new, unit=unit, bench=bool(p.get("bench")), **{k: p.get(k, "")[:200] for k in loads.KINDS})
         new_gear = {"unit": unit, "bench": bool(p.get("bench"))}
+        for k in ("goal", "notes"):
+            if F.bad_text(p.get(k, "")):
+                form[k]["errors"] = ["This has characters that can't be saved. Type it again without them."]
         if not new["goal"]:
             form["goal"]["errors"] = ["Say in a few words what you want from your program."]
         if not new["days"]:
@@ -133,9 +136,8 @@ def preview(request):
         changes = []
         if p.session_minutes != new.session_minutes:
             changes.append(f"Workouts are up to {new.session_minutes} minutes instead of {p.session_minutes}.")
-        if set(p.equipment or []) != set(listed.equipment or []) or (p.strength_gear or {}) != (listed.strength_gear or {}):
-            changes.append("Your equipment and weights are saved as you answered in the questions.")
-        ctx.update(data=data, warnings=warnings, changes=changes, shorter=F.shorter_message(warnings), seen=programs.digest(d), today=today,
+        changes += _equipment_changes(p, listed)
+        ctx.update(data=data, warnings=warnings, changes=changes, shorter=F.shorter_message(warnings), seen=programs.token(d, p), today=today,
                    latest=today + dt.timedelta(days=programs.START_WITHIN_DAYS), paused=bool(p.paused_at), replaces=programs.current(user),
                    weeks=sum(s["weeks"] for s in data["stages"]), own=own)
         with library.using(own):
@@ -143,6 +145,23 @@ def preview(request):
                        {"day": F.DAY_NAMES[w["day"]], "title": w["title"], "rows": [year.own_row(x) for x in w["exercises"]]} for w in s["workouts"]],
                        "done": _done_text(s.get("move_on_when"))} for n, s in enumerate(data["stages"], start=1)])
     return render(request, "project12/app/program/preview.html", ctx)
+
+
+def _equipment_changes(p, new):
+    """What approving would change in the member's own equipment list, item by item."""
+    was, now, out = set(p.equipment or []), set(new.equipment or []), []
+    for codes, words in ((now - was, "added to"), (was - now, "taken off")):
+        if codes:
+            out.append(f"As you answered in the questions, this is {words} your equipment: {', '.join(EQUIPMENT_LABELS.get(c, c) for c in sorted(codes))}.")
+
+    def weights(gear):
+        unit = (gear or {}).get("unit", "kg")
+        found = [f"{word} {loads.show(gear[k])} {unit}" for k, word in zip(loads.KINDS, ("dumbbell pairs", "single dumbbells", "kettlebells"), strict=True)
+                 if (gear or {}).get(k)] + (["bench"] if (gear or {}).get("bench") else [])
+        return ", ".join(found) or "none"
+    if weights(p.strength_gear) != weights(new.strength_gear):
+        out.append(f"As you answered in the questions, your weights become: {weights(new.strength_gear)}. Now: {weights(p.strength_gear)}.")
+    return out
 
 
 def _done_text(done):
