@@ -467,6 +467,7 @@ def ai_consent(request):
     return render(request, "project12/app/settings/ai/consent.html", {
         "sharing": {"training": hooks.consent_current(cs), "notes": bool(cs.consent_notes_at),
                     "health": bool(cs.consent_health_at)},
+        "alcohol_notes_off": ai.ALCOHOL_NOTES not in cs.features and "alcohol" in enabled(user),
         "feature_groups": _feature_groups(user, cs), "health_available": health_available, "first_time": not hooks.consent_current(cs), "next": nxt,
         "provider_privacy_url": PROVIDER_PRIVACY_URL})
 

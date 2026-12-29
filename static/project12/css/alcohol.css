@@ -102,7 +102,7 @@
 .p12-alc-daycount { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .p12-alc-daycount strong { font-family: var(--p12-mono); }
 .p12-alc-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 150px; padding-top: 8px; border-bottom: 2px solid var(--p12-line); }
-.p12-alc-bars > div { height: 100%; display: grid; grid-template-rows: 1fr auto; align-items: end; justify-items: center; gap: 4px; }
+.p12-alc-bars > div { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: end; justify-items: center; gap: 4px; }
 .p12-alc-bars__bar { width: 100%; max-width: 28px; min-height: 2px; background: var(--p12-blue); border-radius: 4px 4px 0 0; align-self: end; }
 .p12-alc-bars small { font-size: .75rem; color: var(--p12-muted); white-space: nowrap; }
 .p12-alc-bars > div:not(:nth-child(4n+1)) small { visibility: hidden; }

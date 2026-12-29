@@ -1,7 +1,7 @@
 {% extends "project12/app/alcohol/_layout.html" %}
 {% comment %}
 Alcohol tracking settings. Reached from the journal's "Settings" and from Profile → Optional features.
-Context: reminder (bool), unit ("ml" | "fl_oz"), favorites: [{pk, label, detail, url}], full (30), counts: {episodes, free_days}
+Context: reminder (bool), unit ("ml" | "fl_oz"), favorites: [{pk, label, detail, url}], full (30), counts: {episodes, free_days}, ai_offered, ai_on
 Forms: POST alcohol:settings (reminder, unit). Turning the feature off is on the shared Optional features page; deleting and
 exporting are under Your data and also work while it's off.
 {% endcomment %}
@@ -32,7 +32,7 @@ exporting are under Your data and also work while it's off.
       <p style="margin:0">{{ counts.episodes }} drink{{ counts.episodes|pluralize }} and {{ counts.free_days }} day{{ counts.free_days|pluralize }} with no alcohol recorded.</p>
       <a class="p12-rowlink" href="{% url 'data:home' %}"><span><strong>Download or delete</strong><small>Under Your data. Works also while tracking is off.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
       <a class="p12-rowlink" href="{% url 'settings_features' %}"><span><strong>Turn alcohol tracking off</strong><small>Hides it and stops the reminder. Your entries are kept until you delete them.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
-      <a class="p12-rowlink" href="{% url 'ai:consent' %}"><span><strong>What AI can see</strong><small>{% if ai_on %}Alcohol summary is shared{% else %}Not shared{% endif %}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+      {% if ai_offered %}<a class="p12-rowlink" href="{% url 'ai:consent' %}"><span><strong>What AI can see</strong><small>{% if ai_on %}Alcohol summary is shared{% else %}Not shared{% endif %}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% endif %}
     </section>
   </main>
 </div>

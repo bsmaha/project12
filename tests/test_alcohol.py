@@ -50,7 +50,7 @@ def change(user, e, **data):
     local = {"start_time": f"{e.started_at.astimezone(services.tz(e)):%H:%M}", "date": e.date.isoformat(), "kind": e.kind, "unit": e.unit}
     f = form(user, episode=e, **{**local, "revision": e.revision, **data})
     assert f.is_valid(), f.errors
-    return services.update(user, e.pk, f.cleaned_data["revision"], f.values(), f.cleaned_data["replace_free"])
+    return services.update(user, e.pk, f.cleaned_data["revision"], f.values(), f.replaces)
 
 
 def state(user, date=DAY):
@@ -91,8 +91,10 @@ def test_every_write_is_refused_while_it_is_off_and_nothing_is_lost(member):
 
 
 def test_other_features_are_unaffected(member):
-    assert wellness.day_modules(member) == [] and wellness.agenda(member, DAY) is None
+    assert wellness.day_modules(member) == [] and wellness.calendar_notes(member, DAY, DAY) is None
     drink(member)
+    agenda = wellness.agenda(member, DAY)  # only the way to the journal, nothing it holds
+    assert (agenda["rows"], agenda["can_add"], [x["tile"] for x in agenda["links"]]) == ([], False, ["Alcohol"])
     assert not DayEntry.objects.exists()
 
 
@@ -131,7 +133,7 @@ def test_a_day_is_never_both(member):
     services.declare_free(member, yesterday)
     with pytest.raises(services.NeedsConfirmation):  # moving one onto it asks too
         change(member, e, date=yesterday.isoformat())
-    e = change(member, e, date=yesterday.isoformat(), replace_free="on")
+    e = change(member, e, date=yesterday.isoformat(), replace_free=yesterday.isoformat())
     assert (state(member, yesterday), state(member)) == ("recorded", "not_recorded")
 
 
@@ -216,7 +218,7 @@ def test_past_days_and_midnight(member):
     assert state(member, past) == "recorded" and state(member, past + dt.timedelta(days=1)) == "not_recorded"
     assert services.summary(member, past, past + dt.timedelta(days=1))["totals"].episodes == 1
     page = EpisodeForm(member, episode=e)
-    assert page["finish_date"].value() == past + dt.timedelta(days=1)
+    assert page["finish_date"].value() is None  # the time alone says it
     same = drink(member, date=past.isoformat(), start_time="22:30", finish_date=(past + dt.timedelta(days=1)).isoformat(), finish_time="01:15")
     assert same.finished_at == e.finished_at
 

@@ -72,7 +72,7 @@ SCOPES = [
           "your Google Drive for that and don't keep it. This doesn't share progress photos, and the coach in Project12 gets neither. No notes."),
     Scope("meal_photos:draft", "meal_photos", "Draft what you ate",
           "Those apps can suggest what was on the plate, with estimated portions and nutrition. You check and correct it before anything is saved."),
-    Scope("alcohol:read", "alcohol", "Alcohol records",
+    Scope("alcohol:read", "alcohol", "Alcohol summary",
           "Your drinks of the last 28 days: type, amount, strength, start and finish, with estimates, and which days you marked as alcohol-free or "
           "recorded nothing for. No names, notes or context.", since=5),
     Scope("alcohol_notes:read", "alcohol", "Alcohol notes and context",

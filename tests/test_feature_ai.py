@@ -108,7 +108,7 @@ def test_shared_text_leaves_out_notes_photos_and_ids_of_the_account(full, client
     assert SECRET_NOTE not in text and "Front pose" not in text and "photo" not in text.lower() and full.email not in text
     assert set(ctx["optional_features"]) == {"nutrition", "supplements", "measurements", "screenings", "alcohol", "alcohol_notes", "note"}
     assert ctx["optional_features"]["nutrition"]["avoid"] == "celery, peanut"
-    assert used["features"] == ["Meals and recipes", "Supplements", "Body measurements", "Screening results", "Alcohol records", "Alcohol notes and context"]
+    assert used["features"] == ["Meals and recipes", "Supplements", "Body measurements", "Screening results", "Alcohol summary", "Alcohol notes and context"]
 
 
 def test_unknown_avoided_foods_are_said_to_be_unknown(full):

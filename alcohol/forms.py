@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 from django import forms
 from django.utils import timezone
 
+from supplements import units
+
 from . import services
 from .estimates import ML
 from .models import Episode
@@ -29,6 +31,16 @@ class DrinkForm(forms.Form):
     energy_kcal = forms.IntegerField(required=False, min_value=0, max_value=20000, error_messages={
         "invalid": "Enter a whole number.", "min_value": "Enter 0 or more.", "max_value": "Enter 20000 or less."})
 
+    def __init__(self, *args, energy=True, saved=None, **kwargs):
+        """`energy`: nutrition is on. Without it the field is gone and a value that was `saved` stays as it is."""
+        super().__init__(*args, **kwargs)
+        self.saved = saved
+        for f in ("amount", "abv"):  # 330, not 330.00
+            if self.initial.get(f) is not None:
+                self.initial[f] = units.number(self.initial[f])
+        if not energy:
+            del self.fields["energy_kcal"]
+
     def clean(self):
         data = super().clean()
         amount, unit = data.get("amount"), data.get("unit")
@@ -39,7 +51,8 @@ class DrinkForm(forms.Form):
         return data
 
     def drink(self):
-        return {f: self.cleaned_data[f] for f in services.DRINK}
+        kept = getattr(self.saved, "energy_kcal", None)
+        return {f: self.cleaned_data.get(f, kept) if f == "energy_kcal" else self.cleaned_data[f] for f in services.DRINK}
 
 
 class EpisodeRow(DrinkForm):
@@ -52,7 +65,8 @@ class EpisodeRow(DrinkForm):
 class EpisodeForm(DrinkForm):
     """Add an episode, or correct one (`episode`). Times are wall clock where the member was when they entered it.
 
-    `form_key` and `revision` go back as the page had them; `replace_free` is the member's yes to replacing an alcohol-free mark."""
+    `form_key` and `revision` go back as the page had them; `replace_free` is the member's yes to replacing an alcohol-free mark: the day the page named, so
+    that it never counts for another day chosen afterwards."""
 
     date = forms.DateField(error_messages={"required": "Choose a day.", "invalid": "Choose a day."})
     start_time = forms.TimeField(error_messages={"required": "Choose a time.", "invalid": "Choose a time."})
@@ -61,19 +75,22 @@ class EpisodeForm(DrinkForm):
     notes = forms.CharField(max_length=500, required=False)
     tags = forms.MultipleChoiceField(choices=Episode.TAGS, required=False, error_messages={"invalid_choice": "Choose from the ones shown."})
     meal = forms.ModelChoiceField(queryset=None, required=False, error_messages={"invalid_choice": "Choose one of the meals shown."})
-    replace_free = forms.BooleanField(required=False)
+    replace_free = forms.DateField(required=False)
     form_key = forms.UUIDField(widget=forms.HiddenInput)
     revision = forms.IntegerField(widget=forms.HiddenInput)
 
     def __init__(self, user, *args, episode=None, meals=None, **kwargs):
-        """`meals`: the ones to choose from (services.linkable) while nutrition is on; without it there is no such field."""
+        """`meals`: the ones that can be sent while nutrition is on; without it there is no such field. The service decides whether one fits."""
         self.episode, self.profile = episode, user.profile
         self.zone = services.tz(episode) if episode else user.profile.tz
         if episode:
             start, end = episode.started_at.astimezone(self.zone), episode.finished_at and episode.finished_at.astimezone(self.zone)
             kwargs["initial"] = {**{f: getattr(episode, f) for f in (*services.DRINK, "date", "notes", "tags", "meal", "revision")},
                                  "start_time": start.time(), "finish_date": end and end.date(), "finish_time": end and end.time(), **kwargs.get("initial", {})}
-        super().__init__(*args, **kwargs)
+            # Left empty where the time alone says it, so that a drink can move to another day without a second change
+            if end and self._finish(episode.started_at, episode.date, end.time(), None) == episode.finished_at:
+                kwargs["initial"]["finish_date"] = None
+        super().__init__(*args, saved=episode, **kwargs)
         del self.fields["form_key" if episode else "revision"]
         if meals is None:
             del self.fields["meal"]
@@ -130,6 +147,10 @@ class EpisodeForm(DrinkForm):
                 self.add_error("finish_time", "It has to finish after it started, within 24 hours.")
         data["started_at"], data["finished_at"] = start, end
         return data
+
+    @property
+    def replaces(self):
+        return self.cleaned_data["replace_free"] is not None and self.cleaned_data["replace_free"] == self.cleaned_data["date"]
 
     def values(self):
         d = self.cleaned_data

@@ -56,7 +56,7 @@ An empty day is "not recorded" and is never shown or counted as alcohol-free. De
     {% endif %}
 
     <a class="p12-rowlink p12-alc-more" href="{% url 'alcohol:history' %}"><span><strong>Look back</strong><small>Calendar and totals by week or month</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
-    <p class="p12-alc-fine">Only you see this journal. It's a record, not advice. If you're worried about your drinking or want to change it, a doctor or a support service can help you do that safely.</p>
+    <p class="p12-alc-fine">Only you see this journal{% if ai_on %}, and the AI you allowed to{% endif %}. It's a record, not advice. If you're worried about your drinking or want to change it, a doctor or a support service can help you do that safely.</p>
   </main>
   {% include "project12/includes/_tabbar.html" with active="today" %}
 </div>

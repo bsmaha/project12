@@ -190,7 +190,7 @@ def test_the_coach_gets_each_part_only_with_its_own_switch(full, client_for, fak
     c = client_for(full)
     connect(c)
     page = c.get(reverse("ai:consent")).content.decode()
-    assert "Alcohol records" in page and "Alcohol notes and context" in page
+    assert "Alcohol summary" in page and "Alcohol notes and context" in page
     share(c, "nutrition:read", notes="on")
     ask(c)
     assert "lcohol" not in json.dumps(fake.sent_context())

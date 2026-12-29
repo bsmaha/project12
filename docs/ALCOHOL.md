@@ -1,7 +1,7 @@
 # Alcohol journal
 Optional feature [#79](https://github.com/bsmaha/project12/issues/79), design [#78](https://github.com/bsmaha/project12/issues/78). Code: `alcohol/`, on the shared [optional features](WELLNESS.md).
 
-Off for everyone until they turn it on, and not offered at all until the server has `P12_ALCOHOL=1`. **Its pages wait for the design, so leave the switch off.** A tracking tool only: no limits, targets, scores, streaks or advice, and it never calls an amount safe.
+Off for everyone until they turn it on, and not offered at all until the server has `P12_ALCOHOL=1`. It is released with its own update: until then the switch stays off in production. A tracking tool only: no limits, targets, scores, streaks or advice, and it never calls an amount safe.
 
 ## What is stored
 A local day is one of three things:
@@ -16,6 +16,7 @@ A local day is one of three things:
 - **The day** is the local day an episode started, also when it ended after midnight, so nothing is counted twice. The next day can still be alcohol-free. Moments are stored in UTC with the timezone they were entered in, so moving later moves no day.
 - Nothing can be planned, so none of it is a `DayEntry` and the calendar rows of other features don't change.
 - `Favorite` fills in the form. It never records anything.
+- `Preferences` holds the unit a new form starts with. Pages: `alcohol/views.py` under `/app/alcohol/`, reached from Today, Plan and Profile. Today shows only the way there, never what is recorded.
 - At most 24 episodes a day and 30 favorites. These are technical limits.
 
 ## Rules the services keep (`alcohol/services.py`)
@@ -44,4 +45,4 @@ Two switches under What AI can see and two permissions for a connected app, all 
 Export (part `alcohol`, unticked, never part of `wellness` or another part) and deletion under Your data also work while the feature or the server switch is off. `counted_in_meal` says that a drink was linked; the meal itself isn't named. Deleting the account deletes everything. Import: [DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27).
 
 ## Not built yet
-The pages, and the comparison with sleep, recovery and workouts. That comparison needs enough days on both sides to say anything, and is left for later.
+The comparison with sleep, recovery and workouts. It needs enough days on both sides to say anything, and is left for later.
