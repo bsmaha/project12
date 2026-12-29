@@ -49,3 +49,21 @@ def test_consent_banner_and_contact_form(new_page, settings):
     assert page.get_by_text("your message was sent").is_visible()
     assert len(mail.outbox) == 1
     assert no_overflow(page) and not page.errors
+
+
+@pytest.mark.parametrize("width", [320, 412, 1280])
+def test_home_features_fit_and_the_links_reach_them(new_page, settings, width, tmp_path):
+    settings.P12_FULL_BODY = settings.PROJECT12_COACH_ENABLED = settings.P12_MCP_ENABLED = True
+    (tmp_path / "project12-companion-1.0.0.apk").write_bytes(b"apk")
+    (tmp_path / "companion.json").write_text('{"version": "1.0.0", "version_code": 1, "file": "project12-companion-1.0.0.apk", "size": 3, "sha256": "%s"}' % ("0" * 64))
+    settings.P12_DOWNLOADS_DIR = str(tmp_path)
+    page = new_page(viewport={"width": width, "height": 846})
+    page.goto("/")
+    assert no_overflow(page)
+    page.evaluate("() => Promise.all([...document.images].map(i => { i.loading = 'eager'; return i.decode(); }))")  # fails if one is missing
+    shot(page, f"home-{width}")
+    for name in ["Training", "Nutrition", "Supplements", "Health and progress", "AI coaching"]:
+        page.get_by_role("navigation", name="Features").get_by_role("link", name=name).click()
+        page.wait_for_function("name => { const r = [...document.querySelectorAll('.p12-feature h3')].find(h => h.textContent === name)"
+                               ".getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight }", arg=name)
+    assert not page.errors

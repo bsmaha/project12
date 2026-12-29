@@ -100,9 +100,12 @@ organization and website.
 
 ## Example launch copy
 
-- **Home description:** "A free, gradual pull-up program for adults 45 and over: short sessions at home, a clear
-  ladder from supported rows to your first strict pull-ups, and a plan that slows down when your body says so."
+- **Home description:** "A free fitness and wellness app for adults 45 and over. Start with a gradual pull-up program,
+  then add meals, supplements and health tracking if you want them."
 - **Possible announcement line:** "Project12 is a free strength program for men and women over 45 who want to work
   toward strict pull-ups at a sustainable pace. Twelve is the goal, not a promise or a deadline."
 
-Do not mention the AI Coach, the ChatGPT connection or the Android companion until each is deployed and checked.
+The home page lists every feature in five groups (`core/features.py`, #49). A feature behind a server switch reads "Coming
+soon" there until this installation turns it on. When a feature is added, add it there with its switch.
+
+In announcements, only mention what the live home page doesn't mark "Coming soon".

@@ -192,3 +192,62 @@ def test_contact_provider_failure_keeps_the_message(monkeypatch, catalog):
 @pytest.mark.django_db
 def test_signed_in_footer_still_offers_contact(planned_user, client_for):
     assert reverse("contact").encode() in client_for(planned_user).get(reverse("home")).content
+
+
+# ---- the features on the home page (#49) ------------------------------------------------------------------------------------
+
+def tags():
+    from core import features
+    return {i["name"]: i["tag"] for g in features.groups() for i in g["items"]}
+
+
+BEHIND_A_SWITCH = {"Full-body strength", "Meal photos", "AI-assisted food logging", "Progress photos", "Health Connect", "ChatGPT and Claude",
+                   "Coach in the app", "Personalized suggestions", "Privacy controls"}
+
+
+@pytest.fixture
+def released(settings, tmp_path):
+    """Every server switch on, with an Android release to download."""
+    import json
+    settings.P12_FULL_BODY = settings.P12_PHOTOS = settings.PROJECT12_COACH_ENABLED = settings.P12_MCP_ENABLED = True
+    settings.P12_DOWNLOADS_DIR = str(tmp_path)
+    (tmp_path / "project12-companion-1.0.0.apk").write_bytes(b"apk")
+    (tmp_path / "companion.json").write_text(json.dumps({"version": "1.0.0", "version_code": 1, "file": "project12-companion-1.0.0.apk",
+                                                         "size": 3, "sha256": "0" * 64}))
+    return settings
+
+
+@pytest.mark.django_db
+def test_home_shows_every_group_and_how_to_turn_options_on(released, catalog):
+    html = Client().get(reverse("home")).content.decode()
+    for code in ["training", "nutrition", "supplements", "health", "ai"]:
+        assert f'id="{code}"' in html and f'href="#{code}"' in html
+    assert "Start with the basics. Enable the optional features you need in Settings." in html
+    assert "From zero to twelve." in html and "Coming soon" not in html
+    assert all(name in html for name in tags())
+
+
+def test_every_optional_module_is_on_the_home_page_as_optional(released):
+    from wellness.modules import CODES
+    shown = {"nutrition": "Meal planning", "supplements": "Schedules", "measurements": "Body measurements", "photos": "Progress photos",
+             "meal_photos": "Meal photos", "strength": "Full-body strength"}
+    assert set(shown) == set(CODES)  # a new module needs a place on the home page
+    assert {tags()[name] for name in shown.values()} == {"Optional"}
+
+
+@pytest.mark.django_db
+def test_what_the_server_has_not_released_is_coming_soon(settings, tmp_path, catalog):
+    settings.P12_FULL_BODY = settings.P12_PHOTOS = settings.PROJECT12_COACH_ENABLED = False
+    settings.P12_MCP_ENABLED = True  # does nothing without AI
+    settings.P12_DOWNLOADS_DIR = str(tmp_path)
+    assert {name for name, tag in tags().items() if tag == "Coming soon"} == BEHIND_A_SWITCH
+    assert Client().get(reverse("home")).content.decode().count("Coming soon") == len(BEHIND_A_SWITCH)
+
+
+@pytest.mark.parametrize("switch, soon", [
+    ("P12_FULL_BODY", {"Full-body strength"}),
+    ("P12_PHOTOS", {"Meal photos", "Progress photos", "AI-assisted food logging"}),
+    ("P12_MCP_ENABLED", {"ChatGPT and Claude", "AI-assisted food logging"})])
+def test_each_switch_marks_only_its_own_features(released, switch, soon):
+    setattr(released, switch, False)
+    assert {name for name, tag in tags().items() if tag == "Coming soon"} == soon

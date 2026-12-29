@@ -29,8 +29,8 @@ GA4_RE = re.compile(r"^G-[A-Z0-9]{4,15}$")
 # url name -> meta description. These pages are indexable, carry a canonical URL and Open Graph tags, and are the only
 # pages analytics may ever load on (after consent). Everything else is noindex.
 PUBLIC_PAGES = {
-    "home": "A free, gradual pull-up program for adults 45 and over: short sessions at home, a clear ladder from "
-            "supported rows to your first strict pull-ups, and a plan that slows down when your body says so.",
+    "home": "A free fitness and wellness app for adults 45 and over. Start with a gradual pull-up program, then add meals, "
+            "supplements and health tracking if you want them.",
     "program": "How the Project12 program works: three short strength days a week, gentle mobility, and progress "
                "only after sessions feel comfortable. No streaks, no punishment for missed days.",
     "exercises": "The Project12 exercise library: rows, push-ups, hangs, holds and mobility, each with steps, cues, "
@@ -43,7 +43,7 @@ PUBLIC_PAGES = {
     "contact": "Contact Project12 with feedback, a technical problem or a sponsorship or partnership inquiry.",
 }
 # Social card titles. A view may override og_title / meta_description in its own context (the exercise page does).
-OG_TITLES = {"home": "Project12 · From zero to twelve pull-ups", "program": "The Project12 program",
+OG_TITLES = {"home": "Project12 · From zero to twelve", "program": "The Project12 program",
              "exercises": "Exercise library · Project12", "equipment": "Equipment · Project12",
              "privacy": "Privacy · Project12", "safety": "Safety · Project12", "contact": "Contact · Project12"}
 NO_ANALYTICS = {"contact"}  # public but holds a form: never loads a tag
