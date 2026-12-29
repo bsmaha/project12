@@ -178,8 +178,12 @@ PROJECT12_WELLNESS_IMPORT_MAX_BYTES = 2 * 1024 * 1024  # optional features: year
 P12_ACTIVE_STAGES = env("P12_ACTIVE_STAGES", "1")
 # Full-body training (#29) is a draft that no exercise professional has reviewed: the owner decides whether to offer it (docs/TRAINING-ENGINE.md, section 12)
 P12_FULL_BODY = env_bool("P12_FULL_BODY", False)
+# Build your own program (#66, docs/OWN-PROGRAM.md): off until the owner opens it. Programs already started keep running when it is off.
+P12_OWN_PROGRAM = env_bool("P12_OWN_PROGRAM", False)
 # Closed unless explicitly opened. Personal testing creates the owner with `manage.py create_owner` instead.
 PROJECT12_SIGNUP_OPEN = env_bool("P12_SIGNUP_OPEN", DEBUG or TESTING)
+# Programs members share publicly (#66). Needs P12_OWN_PROGRAM as well; until then the home page says "Coming soon".
+P12_SHARED_PROGRAMS = P12_OWN_PROGRAM and env_bool("P12_SHARED_PROGRAMS", False)
 # Optional AI Coach (bring your own key). Off unless enabled; saving a key also needs the encryption secret, which
 # lives only in the env file (never in the database or Git): 32 random bytes, base64. See docs/AI-COACH.md.
 PROJECT12_COACH_ENABLED = env_bool("P12_COACH_ENABLED", False)
