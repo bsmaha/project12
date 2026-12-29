@@ -9,6 +9,7 @@ from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import WEEKDAY_CODES
 from coach import context, proposals
 from conftest import due, make_user
 from training import adjust, engine, exchange, indoor, planner, safety, workouts
@@ -28,7 +29,10 @@ def stages(settings):
 
 def member(pullups=0, email="a@example.com", indoors=None, **kw):
     c.load_catalog(Exercise, ExerciseAlternative)
-    u = make_user(email, **{"equipment": OUTDOOR, "current_pullups": pullups, "session_minutes": 20, "indoor_equipment": indoors, **kw})
+    today = timezone.now().weekday()  # a strength day whatever the date: a rebuilt plan switches only strength days again
+    days = ",".join(WEEKDAY_CODES[d] for d in sorted((today + n) % 7 for n in (0, 2, 4)))
+    u = make_user(email, **{"equipment": OUTDOOR, "current_pullups": pullups, "session_minutes": 20, "indoor_equipment": indoors,
+                            "strength_days": days, **kw})
     planner.start_plan(u, u.profile.today())
     return u
 

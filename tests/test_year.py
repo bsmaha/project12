@@ -5,7 +5,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from conftest import make_user
+from conftest import due, make_user
 from training import engine, planner, year
 from training import stages as S
 from training.models import PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult
@@ -105,9 +105,9 @@ def test_good_results_bring_the_dates_closer(catalog):
     u = member()
     today = u.profile.today()
     f = year._Forecast(u, today)
-    s = ScheduledSession.objects.filter(user=u, kind="strength", seq=0).get()
+    s = due(ScheduledSession.objects.filter(user=u, kind="strength", seq=0).get())
     now = timezone.now()
-    ScheduledSession.objects.filter(pk=s.pk).update(status="completed", started_at=now, finished_at=now, difficulty="easy", date=today)
+    ScheduledSession.objects.filter(pk=s.pk).update(status="completed", started_at=now, finished_at=now, difficulty="easy")
     for a in s.attempts.all():
         a.sets.update(status="completed", actual=a.target, logged_at=now)
     g = year._Forecast(u, today)

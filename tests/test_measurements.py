@@ -410,7 +410,7 @@ def test_export_and_delete_work_while_off(member, c, filled):
     synced(member, 82)
     wellness.set_enabled(member, [])
     export = reverse("data:export") + "?format=json&include="
-    assert "128" not in json.dumps(json.loads(c.get(export + "profile").content))
+    assert '"128"' not in c.get(export + "profile").content.decode()  # in quotes: a time can hold 128 in its microseconds
     data = json.loads(c.get(export + "wellness").content)["wellness"]["measurements"]
     rows = {r["name"]: r for r in data["readings"]}
     assert rows["Blood pressure"]["value"] == "128" and rows["Blood pressure"]["diastolic"] is None
