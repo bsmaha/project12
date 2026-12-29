@@ -20,7 +20,7 @@ def test_plan_repeat_eat_change_and_shop(new_page):
     services.set_enabled(u, ["nutrition"])
     page = new_page(u)
     page.goto("/app/")
-    page.click("text=Meals, recipes and shopping list")
+    page.click("text=Meals & recipes")
     page.click("nav[aria-label=Meals] >> text=Recipes")
     page.click("text=Add recipe")
     page.fill("[name=title]", "Lentil soup")

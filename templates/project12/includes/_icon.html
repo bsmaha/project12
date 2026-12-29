@@ -1,0 +1,6 @@
+{# name: camera | utensils | pill | ruler | image. Decorative: the text beside it says what it is. #}
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if name == "camera" %}<path d="M4 7h3.5L9 4.5h6L16.5 7H20a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.8"/>
+{% elif name == "utensils" %}<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M19 21V3c-2.8 1-4 4-4 7.5V14h4"/>
+{% elif name == "pill" %}<g transform="rotate(-45 12 12)"><rect x="2.5" y="7.75" width="19" height="8.5" rx="4.25"/><path d="M12 7.75v8.5"/></g>
+{% elif name == "ruler" %}<g transform="rotate(45 12 12)"><rect x="1.5" y="8" width="21" height="8" rx="1.5"/><path d="M6 8v3M10 8v4M14 8v3M18 8v4"/></g>
+{% elif name == "image" %}<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 3.5 3.5L16 12l5 5"/>{% endif %}</svg>

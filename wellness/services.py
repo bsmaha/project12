@@ -196,8 +196,8 @@ def row(e, profile, today):
 def links(user):
     """Each module's own page, for the modules that are on and have one."""
     on = enabled(user)
-    extra = [{"label": "Photo of a meal", "url": reverse("nutrition:log")}] if "meal_photos" in on else []
-    return extra + [{"label": BY_CODE[c].home_label, "url": reverse(BY_CODE[c].home)} for c in on if BY_CODE[c].home]
+    extra = [{"label": "Photo of a meal", "tile": "Photo of a meal", "icon": "camera", "url": reverse("nutrition:log")}] if "meal_photos" in on else []
+    return extra + [{"label": m.home_label, "tile": m.tile, "icon": m.icon, "url": reverse(m.home)} for m in (BY_CODE[c] for c in on) if m.home]
 
 
 def agenda(user, day):

@@ -26,7 +26,7 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 `services.record` is the one write for done, skipped and undo. Repeating it changes nothing. After an entry is recorded, only its note and actual time can be corrected; undo it first to change the plan.
 
 ## Where it shows
-- **Today**: "Also today" under the workout card, ordered by time, with any-time entries last. It also shows on rest days and while the plan is paused.
+- **Today**: "Also today" under the workout card, ordered by time, with any-time entries last. It also shows on rest days and while the plan is paused. Below it, one button per optional page that is on (`tile` and `icon` in `modules.py`), two to a row.
 - **Plan**: the same calendar, with an entry count per day. When a module is on, a day opens `/app/day/<date>/`: that day's workout or rest, then its entries.
 
 ## Reminders

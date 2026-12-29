@@ -1,4 +1,4 @@
-{# agenda: {date, rows: [{pk, time, title, kind_label, note, status, status_label, done_label, open, can_finish, takes_values, url, detail?, warning?, photo_url?, photos?}], links: [{label, url}]}, heading. Workouts are never in here. #}
+{# agenda: {date, rows: [{pk, time, title, kind_label, note, status, status_label, done_label, open, can_finish, takes_values, url, detail?, warning?, photo_url?, photos?}], links: [{tile, icon, url}]}, heading. Workouts are never in here. #}
 <section aria-labelledby="p12-agenda" style="display:grid;gap:8px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="p12-agenda" style="margin:0;font-size:1.1875rem">{{ heading }}</h2><a class="p12-agenda__add" href="{% url 'wellness:add' %}?date={{ agenda.date|date:'Y-m-d' }}">Add entry</a></div>
   {% if agenda.rows %}<ol class="p12-agenda">
@@ -14,5 +14,5 @@
       </form>
     </li>{% endfor %}
   </ol>{% else %}<p style="margin:0;color:var(--p12-muted)">Nothing else planned.</p>{% endif %}
-  {% if agenda.links %}<nav aria-label="Optional features" style="display:flex;flex-wrap:wrap;gap:0 20px">{% for l in agenda.links %}<a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</nav>{% endif %}
+  {% if agenda.links %}<nav class="p12-tiles" aria-label="Optional features">{% for l in agenda.links %}<a href="{{ l.url }}">{% include "project12/includes/_icon.html" with name=l.icon only %}{{ l.tile }}</a>{% endfor %}</nav>{% endif %}
 </section>
