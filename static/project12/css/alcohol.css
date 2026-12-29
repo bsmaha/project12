@@ -116,3 +116,13 @@
 
 .p12-alert .p12-kv strong { color: var(--p12-ink); font-size: 1rem; }
 .p12-alert .p12-kv li { border-top-color: var(--p12-line); }
+
+/* Incomplete totals and who sees the journal (MA, #78) */
+.p12-alc-totals dd small.p12-alc-part { display: block; width: fit-content; margin-top: 6px; padding: 2px 8px; border: 1.5px dashed #8A8F96; border-radius: 8px; line-height: 1.3; font-size: .8125rem; font-weight: 700; color: var(--p12-ink-2); }
+.p12-alc-privacy { display: grid; gap: 6px; padding: 14px 16px; border-radius: 14px; background: var(--p12-ground); font-size: var(--p12-small); }
+.p12-alc-privacy h2 { margin: 0; font-size: 1rem; }
+.p12-alc-privacy p { margin: 0; }
+.p12-alc-privacy ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+.p12-alc-totals > div { align-content: start; }
+.p12-alc-state { white-space: nowrap; }

@@ -1,11 +1,16 @@
-{% comment %}t: estimates.Totals.shown(energy) for a day or period. Empty means not known, never 0. energy: nutrition is on.{% endcomment %}
+{% comment %}
+t: estimates.Totals.shown(energy) for a day or period. energy: nutrition is on.
+Counts are "recorded drinks" (entries). Estimates are "US standard drinks". Never call both "drinks".
+A total that leaves some recorded drinks out says so in its own box: "at least" for volume, "Incomplete" for estimates.
+Nothing known at all is "Not known", never 0.
+{% endcomment %}
 <dl class="p12-alc-totals">
-  <div><dt>Drinks recorded</dt><dd>{{ t.episodes }}</dd></div>
-  <div><dt>Volume</dt><dd>{% if t.volume_ml is not None %}{{ t.volume_ml }} ml{% else %}Not known{% endif %}</dd></div>
-  <div><dt>US standard drinks</dt><dd>{% if t.standard_drinks is not None %}about {{ t.standard_drinks }}{% else %}Not known{% endif %}</dd></div>
-  <div><dt>Pure alcohol</dt><dd>{% if t.alcohol_g is not None %}about {{ t.alcohol_g }} g{% else %}Not known{% endif %}</dd></div>
-  {% if energy %}<div class="is-wide"><dt>Energy</dt><dd>{% if t.kcal is not None %}about {{ t.kcal }} kcal{% else %}Not known{% endif %}
-    <small>{% if t.kcal_entered %}{{ t.kcal_entered }} kcal you entered{% endif %}{% if t.kcal_entered and t.kcal_alcohol_only %} + {% endif %}{% if t.kcal_alcohol_only %}about {{ t.kcal_alcohol_only }} kcal from the alcohol alone, without sugar or mixers{% endif %}{% if t.in_meals %}. {{ t.in_meals }} already counted in a meal{% endif %}{% if t.energy_unknown %}. {{ t.energy_unknown }} not known{% endif %}</small></dd></div>{% endif %}
+  <div><dt>Recorded drinks</dt><dd>{{ t.episodes }}</dd></div>
+  <div><dt>Volume</dt><dd>{% if t.volume_ml is None %}Not known{% elif t.amount_unknown %}at least {{ t.volume_ml }} ml<small class="p12-alc-part">Incomplete: {{ t.amount_unknown }} without an amount</small>{% else %}{{ t.volume_ml }} ml{% endif %}</dd></div>
+  <div><dt>US standard drinks</dt><dd>{% if t.standard_drinks is None %}Not known{% else %}about {{ t.standard_drinks }}{% if t.alcohol_unknown %}<small class="p12-alc-part">Incomplete: {{ t.alcohol_unknown }} not counted</small>{% endif %}{% endif %}</dd></div>
+  <div><dt>Pure alcohol</dt><dd>{% if t.alcohol_g is None %}Not known{% else %}about {{ t.alcohol_g }} g{% if t.alcohol_unknown %}<small class="p12-alc-part">Incomplete: {{ t.alcohol_unknown }} not counted</small>{% endif %}{% endif %}</dd></div>
+  {% if energy %}<div class="is-wide"><dt>Energy</dt><dd>{% if t.kcal is None %}Not known{% else %}about {{ t.kcal }} kcal{% if t.energy_unknown %}<small class="p12-alc-part">Incomplete: {{ t.energy_unknown }} not counted</small>{% endif %}{% endif %}
+    <small>{% if t.kcal_entered %}{{ t.kcal_entered }} kcal you entered{% endif %}{% if t.kcal_entered and t.kcal_alcohol_only %} + {% endif %}{% if t.kcal_alcohol_only %}about {{ t.kcal_alcohol_only }} kcal from the alcohol alone, without sugar or mixers{% endif %}{% if t.in_meals %}. {{ t.in_meals }} recorded drink{{ t.in_meals|pluralize }} already counted in a meal, not added again{% endif %}</small></dd></div>{% endif %}
 </dl>
-{% if t.amount_unknown or t.alcohol_unknown %}<p class="p12-alc-fine">{% if t.alcohol_unknown %}{{ t.alcohol_unknown }} drink{{ t.alcohol_unknown|pluralize }} without an amount or strength {{ t.alcohol_unknown|pluralize:"is,are" }} left out of the estimates.{% endif %}{% if t.amount_unknown and t.amount_unknown != t.alcohol_unknown %} {{ t.amount_unknown }} without an amount {{ t.amount_unknown|pluralize:"is,are" }} left out of the volume.{% endif %}</p>{% endif %}
+{% if t.amount_unknown or t.alcohol_unknown %}<p class="p12-alc-fine">{% if t.alcohol_unknown %}{{ t.alcohol_unknown }} recorded drink{{ t.alcohol_unknown|pluralize }} without an amount or strength {{ t.alcohol_unknown|pluralize:"isn't,aren't" }} in the estimates, so they're lower than the real total.{% endif %}{% if t.amount_unknown and t.amount_unknown != t.alcohol_unknown %} {{ t.amount_unknown }} without an amount {{ t.amount_unknown|pluralize:"isn't,aren't" }} in the volume.{% endif %}</p>{% endif %}
 <p class="p12-alc-fine">Estimates from what you entered. A US standard drink is 14 g of pure alcohol; other countries count differently. Not medical advice.</p>

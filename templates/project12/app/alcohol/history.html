@@ -26,25 +26,25 @@ Nothing here is a limit, goal, streak or score. A day without a record is shown 
 
     <div class="p12-alc-split">
     <section class="p12-panel" aria-labelledby="p12-alc-cal"><h2 id="p12-alc-cal" class="p12-sr">Days</h2>
-      {% if kind %}<p class="p12-alc-fine" style="margin:0">The days show drinks of any type{% if by == "week" %}. The estimates beside them count only the type you chose{% endif %}.</p>{% endif %}
+      {% if kind %}<p class="p12-alc-fine" style="margin:0">The days show recorded drinks of any type{% if by == "week" %}. The estimates beside them count only the type you chose{% endif %}.</p>{% endif %}
       {% if by == "month" %}
       <table class="p12-alc-cal"><thead><tr>{% for d in "MTWTFSS" %}<th scope="col"><abbr title="{% cycle 'Monday' 'Tuesday' 'Wednesday' 'Thursday' 'Friday' 'Saturday' 'Sunday' %}">{{ d }}</abbr></th>{% endfor %}</tr></thead>
-        <tbody>{% for w in weeks %}<tr>{% for d in w %}<td>{% if d.outside %}{% elif d.future %}<span class="p12-alc-cell is-future">{{ d.num }}</span>{% else %}<a class="p12-alc-cell is-{{ d.state }}{% if d.today %} is-today{% endif %}" href="{{ d.url }}"><span>{{ d.num }}</span><b>{% if d.state == "recorded" %}{{ d.n }}<span class="p12-sr"> drink{{ d.n|pluralize }}</span>{% elif d.state == "alcohol_free" %}0<span class="p12-sr"> no alcohol</span>{% else %}<span class="p12-sr">not recorded</span>{% endif %}</b></a>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
-      <ul class="p12-alc-key"><li><i class="is-recorded">2</i>Drinks recorded (the number)</li><li><i class="is-alcohol_free">0</i>No alcohol</li><li><i class="is-not_recorded"></i>Not recorded</li></ul>
+        <tbody>{% for w in weeks %}<tr>{% for d in w %}<td>{% if d.outside %}{% elif d.future %}<span class="p12-alc-cell is-future">{{ d.num }}</span>{% else %}<a class="p12-alc-cell is-{{ d.state }}{% if d.today %} is-today{% endif %}" href="{{ d.url }}"><span>{{ d.num }}</span><b>{% if d.state == "recorded" %}{{ d.n }}<span class="p12-sr"> recorded drink{{ d.n|pluralize }}</span>{% elif d.state == "alcohol_free" %}0<span class="p12-sr"> no alcohol</span>{% else %}<span class="p12-sr">not recorded</span>{% endif %}</b></a>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+      <ul class="p12-alc-key"><li><i class="is-recorded">2</i>Number of recorded drinks</li><li><i class="is-alcohol_free">0</i>No alcohol</li><li><i class="is-not_recorded"></i>Not recorded</li></ul>
       {% else %}
       <ul class="p12-alc-weekrows">{% for r in rows %}<li>{% if r.future %}<span class="p12-alc-weekrow is-future"><span>{{ r.label }}</span></span>{% else %}<a class="p12-alc-weekrow{% if r.today %} is-today{% endif %}" href="{{ r.url }}"><span>{{ r.label }}</span>{% include "project12/app/alcohol/_state.html" with state=r.state n=r.n today=r.today %}<small>{% if r.totals.episodes %}{% if r.totals.standard_drinks is not None %}about {{ r.totals.standard_drinks }} US std{% else %}not known{% endif %}{% endif %}</small></a>{% endif %}</li>{% endfor %}</ul>
       {% endif %}
     </section>
 
     <section class="p12-panel" aria-labelledby="p12-alc-tot"><h2 id="p12-alc-tot">{% if kind %}{% for v, l in kinds %}{% if v == kind %}{{ l }}{% endif %}{% endfor %}, {% endif %}{{ period.label }}</h2>
-      <ul class="p12-alc-daycount"><li><strong>{{ counts.recorded }}</strong> day{{ counts.recorded|pluralize }} with drinks{% if kind %} of any type{% endif %}</li><li><strong>{{ counts.alcohol_free }}</strong> day{{ counts.alcohol_free|pluralize }} with no alcohol</li><li><strong>{{ counts.not_recorded }}</strong> not recorded</li></ul>
+      <ul class="p12-alc-daycount"><li><strong>{{ counts.recorded }}</strong> day{{ counts.recorded|pluralize }} with recorded drinks{% if kind %} of any type{% endif %}</li><li><strong>{{ counts.alcohol_free }}</strong> day{{ counts.alcohol_free|pluralize }} with no alcohol</li><li><strong>{{ counts.not_recorded }}</strong> not recorded</li></ul>
       {% if kind %}<p class="p12-alc-fine" style="margin:0">The totals below count only {% for v, l in kinds %}{% if v == kind %}{{ l|lower }}{% endif %}{% endfor %}.</p>{% endif %}
       {% include "project12/app/alcohol/_totals.html" with t=totals %}
     </section>
     </div>
 
     <section class="p12-panel" aria-labelledby="p12-alc-trend"><h2 id="p12-alc-trend">US standard drinks by week</h2>
-      <p class="p12-alc-fine" style="margin:0">Last 12 weeks, from drinks with an amount and strength. A week marked * has drinks that couldn't be counted.</p>
+      <p class="p12-alc-fine" style="margin:0">Last 12 weeks, from recorded drinks with an amount and strength. A week marked * is incomplete: it has recorded drinks that couldn't be counted, so its bar is lower than the real total.</p>
       <div class="p12-alc-bars" role="img" aria-label="Bar chart. The same numbers are in the table below.">{% for r in trend.rows %}<div><span class="p12-alc-bars__bar" style="height:{{ r.pct }}%"></span><small>{{ r.label }}{% if r.unknown %}*{% endif %}</small></div>{% endfor %}</div>
       <details class="p12-more"><summary>Show as a table</summary><table class="p12-alc-table"><thead><tr><th scope="col">Week of</th><th scope="col">US standard drinks</th><th scope="col">Not counted</th></tr></thead>
         <tbody>{% for r in trend.rows %}<tr><td>{{ r.label }}</td><td>{% if r.value is not None %}{{ r.value }}{% elif r.unknown %}Not known{% else %}Nothing recorded{% endif %}</td><td>{{ r.unknown|default:"" }}</td></tr>{% endfor %}</tbody></table></details>

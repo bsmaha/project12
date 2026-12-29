@@ -1,0 +1,12 @@
+{% comment %}
+Who sees this journal now: read from the current permissions on every page load, never a blanket promise.
+privacy: {ai: None | "summary" | "summary_notes", people: [{name, what ("summary" | "summary_notes"), url}], ai_url}
+`people` is filled only where someone else can be given access (a coach, in the coach version); empty in the free app.
+{% endcomment %}
+<section class="p12-alc-privacy" aria-labelledby="p12-alc-who"><h2 id="p12-alc-who">Who sees this</h2>
+  {% if not privacy.ai and not privacy.people %}<p>Private. You haven't shared this journal with anyone or any AI. It stays private unless you turn sharing on.</p>
+  {% else %}<p>Shared now, because you turned it on:</p>
+  <ul>{% if privacy.ai %}<li><a href="{{ privacy.ai_url }}">AI</a> sees your alcohol summary{% if privacy.ai == "summary_notes" %}, notes and context{% else %}, not your notes{% endif %}.</li>{% endif %}
+    {% for p in privacy.people %}<li><a href="{{ p.url }}">{{ p.name }}</a> sees your alcohol summary{% if p.what == "summary_notes" %}, notes and context{% else %}, not your notes{% endif %}, from the day you turned it on.</li>{% endfor %}</ul>
+  <p>You can turn each off at any time. What was already seen can't be taken back.</p>{% endif %}
+</section>

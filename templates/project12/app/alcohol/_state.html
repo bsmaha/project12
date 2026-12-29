@@ -1,2 +1,2 @@
-{# The word for a day's state, never a colour alone. state: not_recorded | alcohol_free | recorded; n: episodes; today: bool #}
-{% if state == "recorded" %}<span class="p12-alc-state is-recorded">{{ n }} drink{{ n|pluralize }}</span>{% elif state == "alcohol_free" %}<span class="p12-alc-state is-free">No alcohol{% if today %} so far{% endif %}</span>{% else %}<span class="p12-alc-state is-none">Not recorded</span>{% endif %}
+{# The word for a day's state, never a colour alone. state: not_recorded | alcohol_free | recorded; n: recorded drinks (entries), not standard drinks; today: bool #}
+{% if state == "recorded" %}<span class="p12-alc-state is-recorded">{{ n }} recorded drink{{ n|pluralize }}</span>{% elif state == "alcohol_free" %}<span class="p12-alc-state is-free">No alcohol{% if today %} so far{% endif %}</span>{% else %}<span class="p12-alc-state is-none">Not recorded</span>{% endif %}

@@ -136,19 +136,23 @@ def _trend():
 
 def contexts():
     """name → context. Names are template paths, with #state for variants."""
-    day_base = dict(prev_url="/x/alcohol/day/2027-04-08/", next_url=None, favorites=FAVORITES, energy=False, full=False, today=TODAY)
+    private = NS(ai=None, people=[], ai_url="/x/ai/consent/", notes_with=[])
+    shared_ai = NS(ai="summary", people=[], ai_url="/x/ai/consent/", notes_with=[])
+    shared_coach = NS(ai="summary", people=[NS(name="Dana Reyes", what="summary_notes", url="/x/my-coach/")], ai_url="/x/ai/consent/", notes_with=["Dana Reyes"])
+    day_base = dict(prev_url="/x/alcohol/day/2027-04-08/", next_url=None, favorites=FAVORITES, energy=False, full=False, today=TODAY, privacy=private)
     back = "/x/alcohol/"
     c = {
         "project12/app/alcohol/day.html#not_recorded": dict(day_base, day=_day(TODAY, "not_recorded"), episodes=[]),
         "project12/app/alcohol/day.html#alcohol_free": dict(day_base, day=_day(TODAY, "alcohol_free", declared=dt.datetime(2027, 4, 9, 21, 4)), episodes=[]),
-        "project12/app/alcohol/day.html#recorded": dict(day_base, day=_day(TODAY, "recorded", EPISODES_MORE), episodes=EPISODES_MORE),
+        "project12/app/alcohol/day.html#recorded": dict(day_base, day=_day(TODAY, "recorded", EPISODES_MORE), episodes=EPISODES_MORE, privacy=shared_ai),
+        "project12/app/alcohol/day.html#shared_coach": dict(day_base, day=_day(TODAY, "recorded", EPISODES), episodes=EPISODES, privacy=shared_coach),
         "project12/app/alcohol/day.html#energy": dict(day_base, energy=True, day=_day(TODAY - dt.timedelta(days=1), "recorded", EPISODES_ENERGY, energy=True),
                                                      episodes=EPISODES_ENERGY, next_url="/x/alcohol/"),
         "project12/app/alcohol/day.html#past_empty": dict(day_base, day=_day(TODAY - dt.timedelta(days=6), "not_recorded"), episodes=[], next_url="/x/alcohol/day/2027-04-04/"),
-        "project12/app/alcohol/episode.html#add": dict(form=_form(start_time=dt.time(22, 10)), episode=None, back=back, day_label="Today", favorites=FAVORITES, energy=False, today=TODAY, problem=None),
+        "project12/app/alcohol/episode.html#add": dict(form=_form(start_time=dt.time(22, 10)), episode=None, back=back, day_label="Today", favorites=FAVORITES, energy=False, today=TODAY, problem=None, privacy=private),
         "project12/app/alcohol/episode.html#filled": dict(form=_form(kind="wine", name="Rioja", amount="250", abv="13.5", start_time=dt.time(17, 40), finish_time=dt.time(19, 0),
                                                                    notes="Dinner with friends at Marta's", tags=["social", "dinner"]),
-                                                       episode=None, back=back, day_label="Today", favorites=FAVORITES, energy=False, today=TODAY, problem=None),
+                                                       episode=None, back=back, day_label="Today", favorites=FAVORITES, energy=False, today=TODAY, problem=None, privacy=shared_coach),
         "project12/app/alcohol/episode.html#edit_energy": dict(form=_form(kind="mixed", name="Gin and tonic", amount="250", abv="6", start_time=dt.time(23, 30), finish_time=dt.time(0, 40),
                                                                         energy_kcal=160, revision=3), episode=NS(pk=3), back=back, day_label="Thu 8 Apr", favorites=[], energy=True, today=TODAY, problem=None),
         "project12/app/alcohol/episode.html#errors": dict(form=_form(errors={"kind": ["Choose a type."], "amount": ["Enter more than 0, or leave it empty if you don't know."],

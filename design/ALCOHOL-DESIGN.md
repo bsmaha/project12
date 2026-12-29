@@ -52,3 +52,27 @@ Each template's comment lists its context and forms.
   and context" (names, notes and tags too), the second only usable with the first. Wording is in `design/alcohol_samples.py`. While the second
   is off, "Never sent" should also name drink notes.
 - **Later:** the comparison with sleep and recovery is a placeholder sentence on Look back until there are enough days on both sides.
+
+## Corrections from MA's review (29 Dec 2026)
+
+- **Who sees this.** No blanket "only you see this". The day page has a "Who sees this" box (`_privacy.html`), built from
+  the current permissions on every load. It reads "Private. You haven't shared this journal with anyone or any AI…" when
+  nothing is shared, and otherwise lists exactly who sees what now: AI (summary, or summary with notes and context) and, in
+  the coach version, the coach by name. Each entry links to where it's switched off. The notes field says "Private…" or
+  "Shared now with Dana Reyes…" the same way.
+- **Recorded drinks vs standard drinks.** The count is always "recorded drinks": the day chip ("3 recorded drinks"), the
+  totals, the calendar key ("Number of recorded drinks"), Look back ("days with recorded drinks"), the confirmation and
+  settings. "US standard drinks" is only ever the estimate.
+- **Incomplete totals.** When some recorded drinks have no amount, Volume reads "at least 300 ml" with an "Incomplete: 1
+  without an amount" tag. When some have no amount or strength, the standard drinks, pure alcohol and energy estimates carry
+  "Incomplete: N not counted", and the note under them says they're lower than the real total. In the 12-week chart a
+  week marked * is incomplete.
+- **Replacing drinks with a no-alcohol mark.** The confirmation names exactly the recorded drinks that go, and the button
+  says what it does: "Delete 2 recorded drinks". The page posts the `seen` mark, so a stale page deletes nothing and shows
+  "Nothing was deleted: the recorded drinks for this day changed since you looked."
+
+New context key for the views (engineering):
+- `privacy` on `day` and on the add and change form: `{ai: None | "summary" | "summary_notes", ai_url,
+  people: [{name, what: "summary" | "summary_notes", url}], notes_with: [names, plus "AI" when notes are shared]}`.
+  Read the current permissions on each request (`hooks.feature_scopes`) and leave it uncached. In the free app `people`
+  is empty; the coach overlay fills it from current coach sharing. Nothing else in the templates' contract changes.

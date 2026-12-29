@@ -29,7 +29,7 @@ exporting are under Your data and also work while it's off.
     </section>
 
     <section class="p12-panel" aria-labelledby="p12-alc-data"><h2 id="p12-alc-data">Your entries</h2>
-      <p style="margin:0">{{ counts.episodes }} drink{{ counts.episodes|pluralize }} and {{ counts.free_days }} day{{ counts.free_days|pluralize }} with no alcohol recorded.</p>
+      <p style="margin:0">{{ counts.episodes }} recorded drink{{ counts.episodes|pluralize }} and {{ counts.free_days }} day{{ counts.free_days|pluralize }} with no alcohol recorded.</p>
       <a class="p12-rowlink" href="{% url 'data:home' %}"><span><strong>Download or delete</strong><small>Under Your data. Works also while tracking is off.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
       <a class="p12-rowlink" href="{% url 'settings_features' %}"><span><strong>Turn alcohol tracking off</strong><small>Hides it and stops the reminder. Your entries are kept until you delete them.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
       {% if ai_offered %}<a class="p12-rowlink" href="{% url 'ai:consent' %}"><span><strong>What AI can see</strong><small>{% if ai_on %}Alcohol summary is shared{% else %}Not shared{% endif %}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% endif %}
