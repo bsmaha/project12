@@ -81,7 +81,11 @@ only shown while its feature is on.
 | `photos:read` | Look at progress photos, one at a time. Connected apps only |
 | `meal_photos:read` | Look at photos of meals, one at a time, with what was recorded for the meal, figures included. Connected apps only |
 | `meal_photos:draft` | Suggest what was eaten at a meal with a photo. Connected apps only |
+| `alcohol:read` | Each of the last 28 days as recorded, alcohol-free or not recorded, and the drinks: type, amount, strength, times and estimates |
+| `alcohol_notes:read` | Names, notes (240 characters) and context of those drinks. Does nothing without `alcohol:read` |
 
+- **Alcohol** has no draft. AI is told to describe without judging, to suggest no limit, target or way to cut down, and to send
+  signs of withdrawal to medical help. No other summary mentions these records.
 - **Never shared:** notes on meals, supplements, measurements and photos. Progress and meal photos only go to connected
   apps, never to the coach: [MCP.md](MCP.md#progress-photos).
 - **A draft needs its read switch too.** Without it the draft switch does nothing.
@@ -102,9 +106,10 @@ only shown while its feature is on.
   notes changes. Times that go against directions the app recognises ("with breakfast", "with food", "before bed") are
   refused, and so is any move when the directions have other words about timing ("empty stomach", "in the morning", "2 hours
   after"). It knows common English words only, so the page shows the directions beside the new times and says to check them.
-- **The notice version** (`NOTICE_VERSION`, now 4) goes up when a kind of sharing is added. Members who agreed to an older one are
+- **The notice version** (`NOTICE_VERSION`, now 5) goes up when a kind of sharing is added. Members who agreed to an older one are
   asked again before anything is sent, also to an app that is already connected. Version 2 added these switches, 3 progress photos
-  and 4 meal photos.
+  and 4 meal photos. Version 5 only added the two alcohol switches, so an agreement to version 4 stays valid for what it named
+  (`VALID_VERSIONS`). It can't cover alcohol: a switch counts only when the page that was agreed to had it (`Scope.since`).
 
 ## Provider call
 

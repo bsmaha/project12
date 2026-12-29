@@ -37,8 +37,11 @@ Energy is only shown while nutrition is on. A drink can be linked to an eaten me
 ## Reminder
 Off by default, in Reminders. It adds one to the count in the shared daily email while the day has nothing recorded. The email never says what it is about.
 
+## AI
+Two switches under What AI can see and two permissions for a connected app, all off by default: `alcohol:read`, and `alcohol_notes:read`, which needs the first. What each one covers is in [AI-COACH.md](AI-COACH.md#optional-features-27). AI can only read. Energy and linked meals are in neither.
+
 ## The member's own data
-Export (part `alcohol`, unticked, never part of `wellness` or another part) and deletion under Your data also work while the feature or the server switch is off. `counted_in_meal` says that a drink was linked; the meal itself isn't named. Deleting the account deletes everything.
+Export (part `alcohol`, unticked, never part of `wellness` or another part) and deletion under Your data also work while the feature or the server switch is off. `counted_in_meal` says that a drink was linked; the meal itself isn't named. Deleting the account deletes everything. Import: [DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27).
 
 ## Not built yet
 The pages, and the comparison with sleep, recovery and workouts. That comparison needs enough days on both sides to say anything, and is left for later.

@@ -171,7 +171,7 @@ def test_consent_is_recorded_and_required_before_anything_is_sent(planned_user, 
     cs = CoachSettings.objects.get(user=planned_user)
     rec = ConsentRecord.objects.filter(user=planned_user).latest("at")
     assert cs.consent_training_at and not cs.consent_health_at
-    assert rec.training and not rec.health and rec.notice_version == "4" and rec.provider == "openai"
+    assert rec.training and not rec.health and rec.notice_version == "5" and rec.provider == "openai"
     # a new notice version asks again
     CoachSettings.objects.filter(pk=cs.pk).update(consent_version="0")
     assert state_of(c.get(reverse("coach:home"))) == "consent"

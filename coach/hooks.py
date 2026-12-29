@@ -6,7 +6,10 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 
-NOTICE_VERSION = "4"  # bump when the consent page's wording or scope changes: members are asked again
+NOTICE_VERSION = "5"  # bump when the consent page's wording or scope changes: members are asked again
+# Version 5 only added the two alcohol switches. Whoever agreed to 4 keeps what they chose there, and shares nothing about alcohol until
+# they save the page as it is now (`since` in wellness.ai.SCOPES). Start again from one entry when what is already shared changes.
+VALID_VERSIONS = ("4", NOTICE_VERSION)
 
 
 def flag():
@@ -20,14 +23,16 @@ def _settings(user):
 
 def consent_current(cs):
     return bool(cs and cs.consent_training_at and cs.consent_provider == cs.provider
-                and cs.consent_version == NOTICE_VERSION)
+                and cs.consent_version in VALID_VERSIONS)
 
 
 def feature_scopes(user, cs=None):
     """What the member shares of their optional features, now: agreed to under the current notice, and the feature is on."""
     from wellness import ai, services
     cs = cs or _settings(user)
-    return ai.usable(cs.features, services.enabled(user)) if consent_current(cs) and cs.features else []
+    if not cs or not cs.features or not consent_current(cs):
+        return []
+    return ai.usable([c for c in cs.features if ai.BY_SCOPE[c].since <= int(cs.consent_version)], services.enabled(user))
 
 
 def lock_settings(user):
@@ -99,7 +104,7 @@ def feature_deleted(user, module):
 def record_consent(cs):
     from .models import ConsentRecord
     ConsentRecord.objects.create(user=cs.user, training=bool(cs.consent_training_at), notes=bool(cs.consent_notes_at),
-                                 health=bool(cs.consent_health_at), features=cs.features, notice_version=NOTICE_VERSION, provider=cs.provider)
+                                 health=bool(cs.consent_health_at), features=cs.features, notice_version=cs.consent_version or NOTICE_VERSION, provider=cs.provider)
 
 
 def coach_ready(user):

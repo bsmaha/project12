@@ -46,7 +46,7 @@ The consent page is shown every time, to a signed-in, verified, onboarded member
 | `training:read` | profile, today, summary, plan rules and stage | needed to connect |
 | `plan:draft` | `draft_plan_adjustment` | optional switch, on by default |
 | `health:read` | `get_recovery_summary` | optional switch. It **also** needs "Health Connect data" on under *What AI can see*, so turning that off stops sharing at once even for a connected app |
-| `nutrition:read`, `supplements:read`, `measurements:read`, `screenings:read`, `photos:read`, `meal_photos:read` | the summary of that optional feature (#27) | optional switches, **off** by default and only listed while the feature is on. Each **also** needs its switch under *What AI can see* |
+| `nutrition:read`, `supplements:read`, `measurements:read`, `screenings:read`, `photos:read`, `meal_photos:read`, `alcohol:read`, `alcohol_notes:read` | the summary of that optional feature (#27) | optional switches, **off** by default and only listed while the feature is on. Each **also** needs its switch under *What AI can see* |
 | `nutrition:draft`, `supplements:draft`, `meal_photos:draft` | `draft_meals`, `draft_supplement_times`, `draft_meal_log` | the same, and the read switch of that feature |
 
 Session notes are never shared with connected apps.
@@ -70,6 +70,8 @@ What revokes access, at once:
 | `get_recovery_summary` | health:read + sharing on | `days` 1–28: daily summaries of only the categories the member ticked for AI under Your data → Health Connect (sleep, resting HR, HRV, weight, steps, daily heart rate, other workouts), one source per measure, `null` for nothing recorded, units, and a no-causation, no-diet-advice note. No record ids or raw readings. |
 | `draft_plan_adjustment` | plan:draft | Up to 5 operations, each one of: shorten, postpone, swap to an approved alternative, or accept an open suggestion marked `ai_may_accept` (reduce, easier variant, restart, previous stage, fewer days, maintenance). Each draft needs a new `idempotency_key`; the same key returns the same draft. Returns a review link with what was accepted and what was refused. **Never applies anything.** |
 | `get_nutrition_summary`, `get_supplement_summary`, `get_measurement_summary`, `get_screening_summary` | the matching `:read` scope + sharing on | The same summaries the coach gets ([AI-COACH.md](AI-COACH.md#optional-features-27)), without notes or photos. `not_shared` while the feature or its switch is off. |
+| `get_alcohol_summary` | alcohol:read + sharing on | The last 28 days and their drinks, without names, notes or context. There is no draft for alcohol. |
+| `get_alcohol_notes` | alcohol_notes:read **and** alcohol:read + both switches on | Names, notes and context of those drinks. |
 | `list_progress_photos` | photos:read + sharing on | The days with photos, each photo's view and `photo_id`. |
 | `get_progress_photo` | photos:read + sharing on | One photo as an image, at most 1024 px and 66 KB. See below. |
 | `list_meal_photos` | meal_photos:read + sharing on | Meals with photos of the last 14 days (`days` up to 56, or one `date`): name, day, what was recorded, whether its figures are an estimate, and each `photo_id`. At most 60 meals. No notes. |

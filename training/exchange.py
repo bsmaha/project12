@@ -343,7 +343,7 @@ def data_home(request, upload_errors=None):
     saved = stored(request.user)
     hidden = set(MODULE_PARTS) - set(enabled(request.user)) - {c for c, _label, _n in saved}  # nothing to export and nothing to explain
     return render(request, "project12/app/data.html", {"optional_stored": saved, "photo_drive": photo_drive(request.user),
-        "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "can_import_optional": hidden != set(MODULE_PARTS),
+        "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "can_import_optional": hidden != set(MODULE_PARTS), "with_alcohol": "alcohol" not in hidden,
         "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
         "wellness_max_mb": settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES // 1024 // 1024,
         "schema_url": reverse("data:schema"), "recent_imports": recent, "upload_errors": upload_errors or []},

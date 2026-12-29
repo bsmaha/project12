@@ -28,6 +28,7 @@ from oauth2_provider.oauth2_validators import OAuth2Validator
 from oauthlib.oauth2.rfc6749 import errors as oauth_errors
 
 from accounts import terms
+from wellness import ai
 
 from . import tools
 
@@ -98,6 +99,7 @@ class ConsentView(dot.AuthorizationView):
             requested = set((form.cleaned_data.get("scope") or "").split()) - tools.not_offered(self.request.user)
             ticked = set(self.request.POST.getlist("grant"))
             granted = (requested - tools.OPTIONAL_SCOPES) | (requested & tools.OPTIONAL_SCOPES & ticked)
+            granted -= {s for s in granted & tools.FEATURE_SCOPES if ai.BY_SCOPE[s].also and ai.BY_SCOPE[s].also not in granted}
             form.cleaned_data["scope"] = " ".join(sorted(granted | {"training:read"}))
         return super().form_valid(form)
 
@@ -112,6 +114,7 @@ class ConsentView(dot.AuthorizationView):
         ctx["permissions"] = [{"scope": s, "text": tools.SCOPES[s], "optional": s in tools.OPTIONAL_SCOPES, "ticked": s not in tools.FEATURE_SCOPES}
                               for s in sorted(asked, key=lambda s: (s in tools.OPTIONAL_SCOPES, s in tools.FEATURE_SCOPES, s))
                               if s in tools.SCOPES and s not in hidden]
+        ctx["alcohol_notes"] = any(p["scope"] == ai.ALCOHOL_NOTES for p in ctx["permissions"])
         return ctx
 
 

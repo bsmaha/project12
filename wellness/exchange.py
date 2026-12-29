@@ -1,4 +1,4 @@
-"""Reading meals, supplements, measurements, equipment and goals back from a file (#27, docs/DATA-EXCHANGE.md).
+"""Reading meals, supplements, measurements, alcohol records, equipment and goals back from a file (#27, docs/DATA-EXCHANGE.md).
 
 Two files are read: an export of this app that includes them, and a `project12.wellness.v1` file someone wrote by hand or
 with an AI. `check` turns one into rows to add; it only reads. The preview shows every value those rows would store. `apply`
@@ -20,11 +20,15 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django import forms
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Model, Q
 from django.utils import timezone
 
 from accounts.models import EQUIPMENT_LABELS
+from alcohol import estimates, services as alcohol
+from alcohol.forms import DrinkForm, EpisodeRow, zone
+from alcohol.models import AlcoholFreeDay, Episode, Favorite
 from measurements import catalog, services as measurements
 from measurements.forms import CadenceForm, CustomForm, ValuesForm
 from measurements.models import Cadence, CustomMeasure, DisplayUnits, Reading
@@ -46,11 +50,12 @@ SCHEMA = "project12.wellness.v1"
 EXPORT_SCHEMA = "project12.export.v1"
 MAX_DEPTH = 12
 LIMITS = {"entries": 5000, "recipes": 500, "repeats": 100, "supplements": supplements.MAX_SUPPLEMENTS, "readings": 5000, "reminders": 50}
+ALCOHOL_LIMITS = {"episodes": 5000, "alcohol_free_days": 5000, "favorites": alcohol.MAX_FAVORITES}
 KEEP_PREVIEW = dt.timedelta(days=1)  # what an unanswered preview holds is deleted after this
 SHOWN_ROWS = 60  # per section; the rest are on the preview too, folded
 MAX_ERRORS = 12
 SETTINGS = "settings"
-SECTIONS = ["nutrition", "supplements", "measurements"]  # the order services.set_enabled locks in
+SECTIONS = ["nutrition", "supplements", "measurements", "alcohol"]  # the order services.set_enabled locks in
 EARLIEST = dt.date(2000, 1, 1)
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
 
@@ -211,7 +216,8 @@ LABELS = {
     "carbs_g": "Carbs (g)", "fat_g": "Fat (g)", "done_at": "Recorded at", "minutes": "Minutes", "servings": "Servings", "ingredients": "Ingredients",
     "instructions": "Directions", "strength": "Strength", "quantity": "Amount", "taken": "Amount taken", "slot": "When", "notes": "Notes",
     "stock": "Left in stock", "stock_at": "Stock counted at", "refill": "On your refill list", "from_tomorrow": "Starts tomorrow",
-    "source": "Source", "fasting": "Fasting", "reported_range": "Range on the report", "group": "Kind", "time": "Time", "skips": "Days left out"}
+    "source": "Source", "fasting": "Fasting", "reported_range": "Range on the report", "group": "Kind", "time": "Time", "skips": "Days left out", "context": "Context",
+    "finished": "Finished", "drink_kcal": "Energy of the whole drink (kcal)", "timezone": "Timezone"}
 
 
 def _plural(n, one, many=None):
@@ -328,7 +334,7 @@ class Check:
         self.known(self.wellness, {"modules", "entries", *SECTIONS}, "wellness")
         entries = self.entries()
         found = [self.nutrition(entries["nutrition"]), self.supplements(entries["supplements"]), self.measurements(entries["measurements"]),
-                 self.settings()]
+                 self.alcohol(), self.settings()]
         if entries["photos"]:
             self.notes.append("Photo check-ins are not imported. Photos are never part of these files.")
         if not self.revision:
@@ -852,6 +858,142 @@ class Check:
         form = self.clean(CadenceForm, row, path, instance=Cadence(user=self.user, start=start))
         return form and form.instance
 
+    # -- alcohol. Only what was drunk, so there is nothing planned here. What the member recorded for a day wins over the file
+
+    def alcohol(self):
+        given = self.section(self.wellness, "alcohol", "alcohol")
+        if not given:
+            return None
+        self.known(given, {"episodes", "alcohol_free_days", "favorites"}, "alcohol")
+        s, user = self.new_section("alcohol"), self.user
+        kinds = dict(Episode.KINDS)
+        mine = list(Episode.objects.filter(user=user))
+        there = Counter(self.episode_says({f: getattr(e, f) for f in alcohol.FIELDS}) for e in mine)
+        per_day = Counter(e.date for e in mine)
+        my_free = set(AlcoholFreeDay.objects.filter(user=user).values_list("date", flat=True))
+        rest, same, in_meals = [], 0, 0
+        for i, row in enumerate(self.rows(given, "episodes", "alcohol.episodes", ALCOHOL_LIMITS["episodes"]), start=1):
+            e = self.episode(row, f"alcohol.episodes {i}")
+            if e is None:
+                continue
+            if there[self.episode_says(e)] > 0:
+                there[self.episode_says(e)] -= 1
+                same += 1
+            else:
+                rest.append((e, row.get("counted_in_meal") is True))
+        left = Counter()  # mine that the file has nothing equal to, by when and what
+        for says, n in there.items():
+            left[says[:2]] += n
+        new, differs, on_free = [], 0, 0
+        for e, in_meal in rest:
+            if left[(e["started_at"], e["kind"])] > 0:  # corrected since the export: a second one would count it twice
+                left[(e["started_at"], e["kind"])] -= 1
+                differs += 1
+            elif e["date"] in my_free:
+                on_free += 1
+            else:
+                new.append(e)
+                in_meals += in_meal
+        for date, n in sorted(Counter(e["date"] for e in new).items()):
+            if n + per_day[date] > alcohol.MAX_PER_DAY:
+                self.error("alcohol.episodes", f"{_day(date)} would have more than {alcohol.MAX_PER_DAY} entries.")
+        days = self.free_days(given, {e["date"] for e, _in_meal in rest})
+        recorded = {d for d in days if per_day[d]}
+        free = sorted(days - my_free - recorded)
+        for e in sorted(new, key=lambda e: e["started_at"]):
+            tz = zone(e["timezone"])
+            start, end = e["started_at"].astimezone(tz), e["finished_at"] and e["finished_at"].astimezone(tz)
+            finished = end and (f"{end:%H:%M}" if end.date() == e["date"] else f"{_day(end.date())}, {end:%H:%M}")
+            s.add(f"{_day(e['date'])}, {start:%H:%M}: {e['name'] or kinds[e['kind']]}", self.drink_text(e), more=self.more(
+                finished=finished, drink_kcal=e["energy_kcal"], context=", ".join(label for c, label in Episode.TAGS if c in e["tags"]), note=e["notes"],
+                timezone=e["timezone"] if e["timezone"] != str(self.profile.tz) else ""))
+        for d in free:
+            s.add(_day(d), "No alcohol")
+        favorites, have = [], [{f: getattr(x, f) for f in alcohol.DRINK} for x in Favorite.objects.filter(user=user)]
+        for i, row in enumerate(self.rows(given, "favorites", "alcohol.favorites", ALCOHOL_LIMITS["favorites"]), start=1):
+            path = f"alcohol.favorites {i}"
+            form = self.clean(DrinkForm, row, path, names=self.DRINK_NAMES) if self.known(row, self.DRINK_FIELDS, path) else None
+            if form and form.drink() not in have + favorites:
+                favorites.append(form.drink())
+                s.add(f"Favorite: {form.drink()['name'] or kinds[form.drink()['kind']]}", self.drink_text(form.drink()), more=self.more(drink_kcal=form.drink()["energy_kcal"]))
+        if favorites and len(have) + len(favorites) > alcohol.MAX_FAVORITES:
+            self.error("alcohol.favorites", f"your account can have at most {alcohol.MAX_FAVORITES}, and has {len(have)}.")
+        if same or days & my_free:
+            s.notes.append(f"{_plural(same + len(days & my_free), 'record')} already in your account.")
+        if differs or on_free or recorded:
+            s.notes.append(f"{_plural(differs + on_free + len(recorded), 'record')} left out: you recorded something else for that day or time, which stays as it is.")
+        if in_meals:
+            s.notes.append(f"{_plural(in_meals, 'drink')} counted in a meal in the file. That link isn't imported: choose the meal again if you still want it.")
+        s.todo = {"episodes": new, "free": free, "favorites": favorites}
+        return s
+
+    DRINK_NAMES = {"kind": "type", "abv": "abv_percent", "tags": "context"}
+    DRINK_FIELDS = {"type", "name", "amount", "unit", "abv_percent", "energy_kcal"}
+
+    @staticmethod
+    def episode_says(e):
+        return (e["started_at"], e["kind"], *(tuple(e[f]) if f == "tags" else e[f] for f in alcohol.FIELDS if f not in ("started_at", "kind")))
+
+    def drink_text(self, d):
+        unit = dict(Episode.UNITS)[d["unit"]]
+        return " · ".join([dict(Episode.KINDS)[d["kind"]], f"{units.number(d['amount'])} {unit}" if d["amount"] is not None else "amount not known",
+                           f"{units.number(d['abv'])}% ABV" if d["abv"] is not None else "strength not known"])
+
+    def moment(self, row, key, path):
+        """An ISO moment with its offset, or None with an error noted."""
+        try:
+            at = dt.datetime.fromisoformat(row[key])
+            if at.tzinfo is None or not EARLIEST.year <= at.year <= self.today.year + 1:
+                raise ValueError
+            return at.astimezone(dt.UTC)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            self.error(f"{path}.{key}", "must be a moment with its offset, like 2027-01-11T19:00:00+00:00, that isn't too far away.")
+
+    def episode(self, row, path):
+        if not self.known(row, self.DRINK_FIELDS | {"date", "timezone", "started_at", "finished_at", "notes", "context", "counted_in_meal"}, path):
+            return None
+        tz = zone(row.get("timezone") or str(self.profile.tz))
+        if tz is None:
+            self.error(f"{path}.timezone", "isn't a timezone this app knows.")
+            return None
+        if row.get("counted_in_meal") not in (True, False, None):
+            self.error(f"{path}.counted_in_meal", "must be true or false.")
+            return None
+        form = self.clean(EpisodeRow, row, path, names=self.DRINK_NAMES)
+        start = self.moment(row, "started_at", path)
+        end = self.moment(row, "finished_at", path) if row.get("finished_at") is not None else None
+        if form is None or start is None or (end is None and row.get("finished_at") is not None):
+            return None
+        date = start.astimezone(tz).date()
+        if row.get("date") not in (None, date.isoformat()):
+            self.error(f"{path}.date", "isn't the day it started in its timezone.")
+            return None
+        e = {**form.drink(), "date": date, "timezone": str(tz), "started_at": start, "finished_at": end, "notes": form.cleaned_data["notes"],
+             "tags": [c for c, _label in Episode.TAGS if c in form.cleaned_data["tags"]]}
+        if why := alcohol.problem(self.user, e):
+            self.error(path, why)
+            return None
+        return e
+
+    def free_days(self, given, drinking):
+        """The file's alcohol-free days. One that also has a drink in the file is a mistake only the member can settle."""
+        value, days = given.get("alcohol_free_days") or [], set()
+        if not isinstance(value, list) or len(value) > ALCOHOL_LIMITS["alcohol_free_days"]:
+            self.error("alcohol.alcohol_free_days", f"must be a list of at most {ALCOHOL_LIMITS['alcohol_free_days']} days.")
+            return days
+        for i, d in enumerate(value, start=1):
+            try:
+                day = dt.date.fromisoformat(d)
+            except (TypeError, ValueError):
+                day = None
+            if day is None or not EARLIEST <= day <= self.today:
+                self.error(f"alcohol.alcohol_free_days {i}", "must be a day like 2027-01-11, not later than today.")
+            elif day in drinking:
+                self.error(f"alcohol.alcohol_free_days {i}", "also has a drink in this file. A day can't be both.")
+            else:
+                days.add(day)
+        return days
+
     # -- equipment and goals: checked here, then previewed and approved on the existing settings page
 
     def settings(self):
@@ -1031,10 +1173,19 @@ def _write_measurements(user, todo):
         measurements.set_display_unit(user, key, unit)
 
 
-WRITE = {"nutrition": _write_nutrition, "supplements": _write_supplements, "measurements": _write_measurements}
+WRITE = {"nutrition": _write_nutrition, "supplements": _write_supplements, "measurements": _write_measurements, "alcohol": alcohol.restore}
 
 
 # ---- the format, for people and AI assistants -----------------------------------------------------------------------------
+
+ALCOHOL_RULES = [  # in the schema only where the feature is offered
+    "wellness.alcohol.episodes: only what the member really drank, never a plan. type (" + ", ".join(c for c, _label in Episode.KINDS) + "), started_at "
+    "and finished_at (ISO moments with their offset, finished_at may be left out), timezone, amount with unit (" + ", ".join(estimates.ML) + "), abv_percent, "
+    "energy_kcal of the whole drink, name, notes, context (" + ", ".join(c for c, _label in Episode.TAGS) + "). Leave out what isn't known; never guess it.",
+    "wellness.alcohol.alcohol_free_days: days the member says were without alcohol. A day without a record is unknown and must not be listed.",
+    "wellness.alcohol.favorites: type, name, amount, unit, abv_percent, energy_kcal.",
+]
+
 
 def schema():
     return {
@@ -1054,6 +1205,7 @@ def schema():
             "List a supplement once per strength, with all its times. A planned dose its schedule already covers is left out.",
             "Supplement times: up to 3 clock times like 08:00, or " + ", ".join(c for c, _label in units.LABELS) + ".",
             "wellness.measurements.readings: metric and unit from the lists below, or a name and unit of the member's own; value, date.",
+            *(ALCOHOL_RULES if settings.P12_ALCOHOL else []),
             "equipment, goals and full_body.weights are shown with what they do to the plan, and approved separately.",
             "Plain text only, no HTML. Photos are never included.",
             "Unknown fields are refused.",
@@ -1061,7 +1213,7 @@ def schema():
         "metrics": {m.code: {"name": m.label, "units": m.units} for m in catalog.METRICS},
         "supplement_forms": [c for c, _label in units.FORMS],
         "equipment_ids": list(EQUIPMENT_LABELS),
-        "limits": LIMITS,
+        "limits": {**LIMITS, **(ALCOHOL_LIMITS if settings.P12_ALCOHOL else {})},
         "example": example(dt.date(2027, 1, 11)),
     }
 

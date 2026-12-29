@@ -231,7 +231,8 @@ def test_every_optional_module_is_on_the_home_page_as_optional(released):
     from wellness.modules import CODES
     shown = {"nutrition": "Meal planning", "supplements": "Schedules", "measurements": "Body measurements", "photos": "Progress photos",
              "meal_photos": "Meal photos", "strength": "Full-body strength"}
-    assert set(shown) == set(CODES)  # a new module needs a place on the home page
+    assert set(shown) == set(CODES) - {"alcohol"}  # a new module needs a place on the home page. Alcohol tracking (#79) gets one when it is released
+    assert "alcohol" not in Client().get(reverse("home")).content.decode().lower()
     assert {tags()[name] for name in shown.values()} == {"Optional"}
 
 

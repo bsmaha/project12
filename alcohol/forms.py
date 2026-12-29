@@ -42,6 +42,13 @@ class DrinkForm(forms.Form):
         return {f: self.cleaned_data[f] for f in services.DRINK}
 
 
+class EpisodeRow(DrinkForm):
+    """An episode in a file, without its moments, which are exact there (wellness.exchange)."""
+
+    notes = forms.CharField(max_length=500, required=False)
+    tags = forms.MultipleChoiceField(choices=Episode.TAGS, required=False, error_messages={"invalid_choice": "Use only the ones listed."})
+
+
 class EpisodeForm(DrinkForm):
     """Add an episode, or correct one (`episode`). Times are wall clock where the member was when they entered it.
 

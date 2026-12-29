@@ -17,6 +17,7 @@ Code: `wellness/exchange.py`. Nutrition, supplements, measurements and photo che
 **Steps.** The upload is checked and stored, and the preview lists every change and every value it would store, with a tick box per feature. The preview only reads, also for coming days that a repeat hasn't written yet. Import checks the file again. If the rows to write, or the member's own rows they build on, are no longer exactly the same, it writes nothing and says so, even when the preview would look the same. All of it is written or none of it.
 
 **Rules**
+- Alcohol records: only what happened, never a plan. A drink that was corrected since the export is recognised by its start and type and stays as it is. A day the member marked alcohol-free, or recorded drinks for, wins over the file. A day that is both in the file is refused. The link to a meal isn't imported.
 - An import adds. What is already there is recognised and left alone, so the same file twice changes nothing.
 - What the member recorded always wins, and is never changed or removed.
 - Two things can change what is planned, both only from a `project12.wellness.v1` file: `replace_planned_meals` takes still-planned meals in a date range off the plan, and a supplement that is already there can get new times, as many a day as before.
