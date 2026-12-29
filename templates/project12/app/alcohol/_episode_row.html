@@ -1,0 +1,9 @@
+{# e: {pk, url, time, kind_label, name, amount, strength, drinks, notes, tags, in_meal, next_day} — `drinks` is None when amount or strength isn't known #}
+<a class="p12-alc-ep" href="{{ e.url }}" aria-label="Change: {{ e.kind_label }}{% if e.name %}, {{ e.name }}{% endif %}, {{ e.time }}">
+  <span class="p12-alc-ep__time">{{ e.time }}{% if e.next_day %}<small>ended next day</small>{% endif %}</span>
+  <span class="p12-alc-ep__what"><strong>{{ e.kind_label }}{% if e.name %} · {{ e.name }}{% endif %}</strong>
+    <small>{{ e.amount|default:"Amount not known" }} · {{ e.strength|default:"strength not known" }}{% if e.drinks is not None %} · about {{ e.drinks }} US standard drink{{ e.drinks|pluralize }}{% endif %}</small>
+    {% if e.notes %}<small class="p12-alc-ep__note">{{ e.notes }}</small>{% endif %}
+    {% if e.tags or e.in_meal %}<span class="p12-alc-ep__tags">{% for t in e.tags %}<span class="p12-tag">{{ t }}</span>{% endfor %}{% if e.in_meal %}<span class="p12-tag">Counted in a meal</span>{% endif %}</span>{% endif %}</span>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+</a>

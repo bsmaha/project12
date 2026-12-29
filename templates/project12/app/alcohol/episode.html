@@ -1,0 +1,73 @@
+{% extends "project12/app/alcohol/_layout.html" %}
+{% comment %}
+Add a drink, or change one (forms.EpisodeForm). Only type, day and start are needed; anything left empty is saved as not known.
+Context:
+  form, episode (when changing), day_label (of form's day), favorites (add only), energy (nutrition on: energy and meal fields),
+  problem: None | "replace_free" | "changed" | "saved"
+    replace_free: the day is marked as no alcohol (services.NeedsConfirmation). The bar becomes "Save and remove the mark",
+                  which posts replace_free=1 with everything typed.
+    changed: services.Stale, the drink changed elsewhere since this page opened. Nothing saved; form shows the latest values,
+             `mine` lists what this page tried to save so nothing typed is lost.
+    saved: this form was already sent (form_key). Nothing saved twice; link to the day.
+  mine: [{label, value}] for "changed"
+Forms: POST alcohol:add (form_key) or alcohol:edit pk (revision); POST alcohol:delete pk (revision).
+{% endcomment %}
+{% block title %}{% if episode %}Change drink{% else %}Add a drink{% endif %} · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" novalidate>{% csrf_token %}
+  {% if form.form_key %}<input type="hidden" name="form_key" value="{{ form.form_key.value }}">{% endif %}{% if form.revision %}<input type="hidden" name="revision" value="{{ form.revision.value }}">{% endif %}
+  {% if problem == "replace_free" %}<input type="hidden" name="replace_free" value="1">{% endif %}
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label=day_label %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{% if episode %}Change drink{% else %}Add a drink{% endif %}</h1>
+
+    {% if problem == "replace_free" %}<div class="p12-alc-confirm" role="alert"><strong>{{ day_label }} is marked as no alcohol</strong>
+      <span>Saving this drink removes that mark. Nothing else changes.</span></div>
+    {% elif problem == "changed" %}<div class="p12-alert" role="alert"><strong>Not saved</strong>
+      <span>This drink was changed somewhere else after you opened it. Below is the latest version. What you tried to save:</span>
+      <ul class="p12-kv">{% for m in mine %}<li><span>{{ m.label }}</span><strong>{{ m.value }}</strong></li>{% endfor %}</ul>
+      <span>Make your change again and save.</span></div>
+    {% elif problem == "saved" %}<div class="p12-note" role="status"><strong>Already saved</strong><br>This drink was saved the first time you sent it, so it wasn't added twice.</div>
+    {% elif form.errors %}<div class="p12-alert" role="alert"><span>Not saved yet. Check the fields marked below.</span></div>{% endif %}
+
+    {% if problem != "saved" %}
+    {% if favorites and not episode %}<div class="p12-alc-favs"><p class="p12-legend" style="margin:0">Fill in from a favorite</p>
+      <div class="p12-chip-row">{% for f in favorites %}<a href="{{ f.url }}"{% if f.current %} aria-current="true"{% endif %}>{{ f.label }}</a>{% endfor %}</div></div>{% endif %}
+
+    <fieldset class="p12-chips p12-alc-kinds"><legend>Type</legend>
+      {% for v, l in form.kind.field.choices %}<label class="p12-chip"><input type="radio" name="kind" value="{{ v }}" required{% if v == form.kind.value %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+    <div class="p12-field">{% include "project12/app/supplements/_errors.html" with f=form.kind %}</div>
+    <label class="p12-field">Name (optional)<input type="text" name="name" maxlength="80" value="{{ form.name.value|default_if_none:'' }}" placeholder="For example, Rioja"></label>
+
+    <div class="p12-supp-pair"><label class="p12-field">Amount (optional)<input type="number" name="amount" min="0" step="any" inputmode="decimal" value="{{ form.amount.value|default_if_none:'' }}"></label>
+      <label class="p12-field">Unit<select name="unit">{% for v, l in form.unit.field.choices %}<option value="{{ v }}"{% if v == form.unit.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label></div>
+    <div class="p12-field"><span class="p12-help">All of it together, for example 2 glasses of 175 ml is 350 ml. Leave it empty if you don't know.</span>{% include "project12/app/supplements/_errors.html" with f=form.amount %}</div>
+    <label class="p12-field">Strength, % alcohol (optional)<input type="number" name="abv" min="0" max="100" step="any" inputmode="decimal" value="{{ form.abv.value|default_if_none:'' }}"><span class="p12-help">From the label, such as 13.5 for wine. Leave it empty if you don't know; 0 is an alcohol-free drink.</span>{% include "project12/app/supplements/_errors.html" with f=form.abv %}</label>
+
+    <h2 class="p12-alc-h2">When</h2>
+    <div class="p12-supp-pair"><label class="p12-field">Day<input type="date" name="date" required max="{{ today|date:'Y-m-d' }}" value="{{ form.date.value|date:'Y-m-d'|default:form.date.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.date %}</label>
+      <label class="p12-field">Started<input type="time" name="start_time" required value="{{ form.start_time.value|time:'H:i'|default:form.start_time.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.start_time %}</label></div>
+    <details class="p12-alc-finish"{% if form.finish_time.value or form.finish_time.errors %} open{% endif %}><summary>Finished (optional)</summary>
+      <div class="p12-supp-pair"><label class="p12-field">Time<input type="time" name="finish_time" value="{{ form.finish_time.value|time:'H:i'|default:form.finish_time.value|default_if_none:'' }}"></label>
+        <label class="p12-field">Day, if later<input type="date" name="finish_date" value="{{ form.finish_date.value|date:'Y-m-d'|default:form.finish_date.value|default_if_none:'' }}"></label></div>
+      <div class="p12-field"><span class="p12-help">A time earlier than the start counts as after midnight. It stays on the day it started.</span>{% include "project12/app/supplements/_errors.html" with f=form.finish_time %}{% include "project12/app/supplements/_errors.html" with f=form.finish_date %}</div></details>
+
+    <h2 class="p12-alc-h2">Notes (optional)</h2>
+    <label class="p12-field"><span class="p12-sr">Notes</span><textarea name="notes" maxlength="500" rows="3" placeholder="For example, dinner with friends">{{ form.notes.value|default_if_none:'' }}</textarea><span class="p12-help">Only you see this.</span></label>
+    <fieldset class="p12-alc-tags"><legend class="p12-legend">Context (optional)</legend>
+      {% for v, l in form.tags.field.choices %}<label class="p12-supp-check"><input type="checkbox" name="tags" value="{{ v }}"{% if v in form.tags.value %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
+
+    {% if energy %}<h2 class="p12-alc-h2">Nutrition</h2>
+    <label class="p12-field">Energy of the whole drink, kcal (optional)<input type="number" name="energy_kcal" min="0" step="1" inputmode="numeric" value="{{ form.energy_kcal.value|default_if_none:'' }}"><span class="p12-help">From the label, if you know it. Otherwise totals use an estimate of the alcohol alone.</span>{% include "project12/app/supplements/_errors.html" with f=form.energy_kcal %}</label>
+    <label class="p12-field">Already counted in a meal?<select name="meal"><option value="">No</option>{% for m in form.meal.field.queryset %}<option value="{{ m.pk }}"{% if m.pk|stringformat:"s" == form.meal.value|stringformat:"s" %} selected{% endif %}>{{ m.label }}</option>{% endfor %}</select><span class="p12-help">Choose the meal if this drink is already in it, so it isn't counted twice.</span></label>{% endif %}
+    {% endif %}
+  </main>
+  <div class="p12-actionbar">{% if problem == "saved" %}
+    <a class="p12-btn p12-btn--primary p12-btn--block" href="{{ back }}">See {{ day_label }}</a>{% else %}
+    <button class="p12-btn p12-btn--primary p12-btn--block">{% if problem == "replace_free" %}Save and remove the mark{% else %}Save{% endif %}</button>
+    <a href="{{ back }}" class="p12-alc-cancel">Cancel</a>{% endif %}
+  </div>
+</form>
+{% if episode %}<form method="post" action="{% url 'alcohol:delete' episode.pk %}" class="p12-alc-delete">{% csrf_token %}<input type="hidden" name="revision" value="{{ form.revision.value }}">
+  <p>Deleting it doesn't mark the day as no alcohol. A day with nothing left is "not recorded".</p><button class="p12-btn p12-btn--stop">Delete this drink</button></form>{% endif %}
+{% endblock %}

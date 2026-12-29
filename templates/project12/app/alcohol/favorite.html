@@ -1,0 +1,23 @@
+{% extends "project12/app/alcohol/_layout.html" %}
+{% comment %}A favorite (forms.DrinkForm): fills in the add form, never records. Context: form, favorite (when changing), energy.
+Forms: POST alcohol:favorite_add or alcohol:favorite_edit pk; POST alcohol:favorite_delete pk.{% endcomment %}
+{% block title %}{% if favorite %}Change favorite{% else %}Add a favorite{% endif %} · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" novalidate>{% csrf_token %}
+  <header class="p12-topbar">{% url 'alcohol:settings' as u %}{% include "project12/includes/_back.html" with href=u label="Settings" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{% if favorite %}Change favorite{% else %}Add a favorite{% endif %}</h1>
+    <p class="p12-lede">It fills in the form when you add a drink. You can still change anything before saving.</p>
+    {% if form.errors %}<div class="p12-alert" role="alert"><span>Not saved yet. Check the fields marked below.</span></div>{% endif %}
+    <fieldset class="p12-chips p12-alc-kinds"><legend>Type</legend>
+      {% for v, l in form.kind.field.choices %}<label class="p12-chip"><input type="radio" name="kind" value="{{ v }}" required{% if v == form.kind.value %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+    <label class="p12-field">Name (optional)<input type="text" name="name" maxlength="80" value="{{ form.name.value|default_if_none:'' }}"></label>
+    <div class="p12-supp-pair"><label class="p12-field">Amount (optional)<input type="number" name="amount" min="0" step="any" inputmode="decimal" value="{{ form.amount.value|default_if_none:'' }}"></label>
+      <label class="p12-field">Unit<select name="unit">{% for v, l in form.unit.field.choices %}<option value="{{ v }}"{% if v == form.unit.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label></div>
+    <label class="p12-field">Strength, % alcohol (optional)<input type="number" name="abv" min="0" max="100" step="any" inputmode="decimal" value="{{ form.abv.value|default_if_none:'' }}"></label>
+    {% if energy %}<label class="p12-field">Energy of the whole drink, kcal (optional)<input type="number" name="energy_kcal" min="0" step="1" inputmode="numeric" value="{{ form.energy_kcal.value|default_if_none:'' }}"></label>{% endif %}
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">Save favorite</button><a href="{% url 'alcohol:settings' %}" class="p12-alc-cancel">Cancel</a></div>
+</form>
+{% if favorite %}<form method="post" action="{% url 'alcohol:favorite_delete' favorite.pk %}" class="p12-alc-delete">{% csrf_token %}<p>Deleting a favorite doesn't change any drink you recorded.</p><button class="p12-btn p12-btn--stop">Delete favorite</button></form>{% endif %}
+{% endblock %}
