@@ -45,6 +45,7 @@ def test_private_until_shared_and_public_at_once(member, clock, client_for):
     begin(member, with_own(own(video=VIDEO)))
     page, c = reverse("program"), client_for(member)
     assert "Test Year" not in Client().get(page).content.decode() and "No shared programs yet" in Client().get(page).content.decode()
+    assert "Shared programs:" in Client().get(reverse("privacy")).content.decode()
     form = c.get(reverse("share_program"))
     html = form.content.decode()
     assert "Reverse crunch" in html and VIDEO in html and "Curl your knees" in html and not SharedProgram.objects.exists()  # all of it is shown first
@@ -177,6 +178,7 @@ def test_switched_off_nothing_is_public_but_taking_down_still_works(member, cloc
     settings.P12_SHARED_PROGRAMS = False
     for name, args in (("shared_program", [x.key]), ("shared_program_file", [x.key]), ("use_shared_program", [x.key]), ("share_program", [])):
         assert c.get(reverse(name, args=args)).status_code == 404
+    assert "Shared programs:" not in Client().get(reverse("privacy")).content.decode()
     assert "Pick a program" not in Client().get(reverse("program")).content.decode() and "Share it" not in c.get(reverse("own_program")).content.decode()
     assert c.post(reverse("withdraw_program", args=[x.key])).status_code == 302 and not SharedProgram.objects.exists()
 
