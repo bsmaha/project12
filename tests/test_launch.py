@@ -221,7 +221,7 @@ def released(settings, tmp_path):
 def test_home_shows_every_group_and_how_to_turn_options_on(released, catalog):
     html = Client().get(reverse("home")).content.decode()
     for code in ["training", "nutrition", "supplements", "health", "ai"]:
-        assert f'id="{code}"' in html and f'href="#{code}"' in html
+        assert f'<details class="p12-feature" id="{code}" name="features"' in html
     assert "Start with the basics. Enable the optional features you need in Settings." in html
     assert "From zero to twelve." in html and "Coming soon" not in html
     assert all(name in html for name in tags())

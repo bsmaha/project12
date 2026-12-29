@@ -52,18 +52,53 @@ def test_consent_banner_and_contact_form(new_page, settings):
 
 
 @pytest.mark.parametrize("width", [320, 412, 1280])
-def test_home_features_fit_and_the_links_reach_them(new_page, settings, width, tmp_path):
+def test_home_features_open_one_at_a_time(new_page, settings, width, tmp_path):
     settings.P12_FULL_BODY = settings.PROJECT12_COACH_ENABLED = settings.P12_MCP_ENABLED = True
     (tmp_path / "project12-companion-1.0.0.apk").write_bytes(b"apk")
     (tmp_path / "companion.json").write_text('{"version": "1.0.0", "version_code": 1, "file": "project12-companion-1.0.0.apk", "size": 3, "sha256": "%s"}' % ("0" * 64))
     settings.P12_DOWNLOADS_DIR = str(tmp_path)
     page = new_page(viewport={"width": width, "height": 846})
     page.goto("/")
-    assert no_overflow(page)
     page.evaluate("() => Promise.all([...document.images].map(i => { i.loading = 'eager'; return i.decode(); }))")  # fails if one is missing
+
+    def opened():
+        return page.locator("details.p12-feature[open]").evaluate_all("all => all.map(d => d.id)")
+
+    def on_screen(code):
+        return page.locator(f"#{code} summary").evaluate("s => { const r = s.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }")
+    assert opened() == ["training"] and no_overflow(page)
     shot(page, f"home-{width}")
-    for name in ["Training", "Nutrition", "Supplements", "Health and progress", "AI coaching"]:
-        page.get_by_role("navigation", name="Features").get_by_role("link", name=name).click()
-        page.wait_for_function("name => { const r = [...document.querySelectorAll('.p12-feature h3')].find(h => h.textContent === name)"
-                               ".getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight }", arg=name)
+    for code in ["nutrition", "supplements", "health", "ai", "training"]:
+        page.locator(f"#{code} summary").click()
+        page.wait_for_timeout(100)
+        assert opened() == [code] and on_screen(code) and no_overflow(page)
+        assert page.locator(f"#{code} li").first.is_visible()
+    summary = page.locator("#training summary")
+    assert summary.bounding_box()["height"] >= 48
+    summary.focus()
+    page.keyboard.press("Enter")
+    assert opened() == []  # the open one can be closed too
+    page.keyboard.press("Tab")
+    page.keyboard.press("Space")
+    page.wait_for_timeout(100)
+    assert opened() == ["nutrition"]
+    page.evaluate("() => { location.hash = 'ai'; }")
+    page.wait_for_timeout(100)
+    assert opened() == ["ai"] and on_screen("ai")
     assert not page.errors
+
+
+def test_a_link_to_one_feature_section_opens_it(new_page):
+    page = new_page()
+    page.goto("/#health")
+    page.wait_for_timeout(200)
+    assert page.locator("details.p12-feature[open]").evaluate_all("all => all.map(d => d.id)") == ["health"]
+    top = page.locator("#health summary").evaluate("s => s.getBoundingClientRect().top")
+    assert 0 <= top < 846
+
+
+def test_home_features_open_one_at_a_time_without_javascript(new_page):
+    page = new_page(java_script_enabled=False)
+    page.goto("/")
+    page.locator("#nutrition summary").click()
+    assert page.locator("#nutrition li").first.is_visible() and not page.locator("#training li").first.is_visible()

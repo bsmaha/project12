@@ -18,9 +18,9 @@ def _released():
             "ai": ai, "apps": apps, "food_ai": apps and settings.P12_PHOTOS}
 
 
-# (code, title, intro, [(name, what it does, INCLUDED or OPTIONAL, server switch or "")])
+# (code, title, icon in includes/_icon.html, intro, [(name, what it does, INCLUDED or OPTIONAL, server switch or "")])
 GROUPS = [
-    ("training", "Training", "The pull-up program is where everyone starts. The rest is there when you want more.", [
+    ("training", "Training", "dumbbell", "Pull-ups, full-body strength, indoor workouts and progress tracking.", [
         ("Pull-up program", "Five stages from easy rows to your own number, fitted to your level, equipment and time.", INCLUDED, ""),
         ("Guided workouts", "Written steps, exercise videos, rest and hold timers, and one tap to log a set.", INCLUDED, ""),
         ("Indoor alternatives", "Bad weather or away from your bar? Switch that one session to what you have indoors, or to bodyweight only. "
@@ -30,7 +30,7 @@ GROUPS = [
         ("Full-body strength", "Adds legs, pressing and core to your pull-up plan, with weights if you have them.", OPTIONAL, "full_body"),
         ("Email reminders", "A reminder on training days and a weekly summary.", OPTIONAL, ""),
     ]),
-    ("nutrition", "Nutrition", "Plan and record what you eat. No calorie targets.", [
+    ("nutrition", "Nutrition", "utensils", "Plan and record what you eat. No calorie targets.", [
         ("Meal planning", "Plan the week, repeat the meals you like, and mark what you ate. It shares one calendar with your workouts.", OPTIONAL, ""),
         ("Recipes", "Keep your own recipes and use them in any meal.", OPTIONAL, ""),
         ("Shopping lists", "Made from the week's recipes, scaled to the servings you need.", OPTIONAL, ""),
@@ -38,19 +38,19 @@ GROUPS = [
         ("AI-assisted food logging", "Let ChatGPT or Claude look at a meal photo and draft what was on the plate, with estimated portions and "
          "nutrition. You correct it, and nothing is saved until you approve.", OPTIONAL, "food_ai"),
     ]),
-    ("supplements", "Supplements", "For what you already take. It never suggests a supplement or a dose.", [
+    ("supplements", "Supplements", "pill", "For what you already take. It never suggests a supplement or a dose.", [
         ("Schedules", "Set the days and times, next to your meals and workouts.", OPTIONAL, ""),
         ("Tracking", "Mark each one taken or skipped, and look back at your history.", OPTIONAL, ""),
         ("Refills", "See an estimate of what is left, and add refills to your shopping list.", OPTIONAL, ""),
     ]),
-    ("health", "Health and progress", "See how things change over time. No scores and no diagnosis.", [
+    ("health", "Health and progress", "heart", "See how things change over time. No scores and no diagnosis.", [
         ("Body measurements", "Weight, waist, arms and more, or something you name yourself, with charts and reminders.", OPTIONAL, ""),
         ("Health screenings", "Keep the blood pressure, cholesterol and glucose results you were given, and see them over time.", OPTIONAL, ""),
         ("Progress photos", "Front, side and back photos, with two dates side by side. They stay in your own Google Drive.", OPTIONAL, "photos"),
         ("Health Connect", "On Android, see sleep, heart rate, steps and weight beside your training, and send your workouts to your "
          "other health apps.", OPTIONAL, "phone"),
     ]),
-    ("ai", "AI coaching", "Project12 is complete without AI. If you want a coach, you choose which one and what it sees.", [
+    ("ai", "AI coaching", "chat", "Project12 is complete without AI. If you want a coach, you choose which one and what it sees.", [
         ("ChatGPT and Claude", "Connect the AI app you already use and talk about your training there. Your plan with that app must allow "
          "custom connectors.", OPTIONAL, "apps"),
         ("Coach in the app", "Weekly reviews and answers to your questions, with your own OpenAI API key. OpenAI bills you for what you use.",
@@ -70,4 +70,4 @@ def groups():
     def item(name, text, kind, switch):
         tag = kind if not switch or released[switch] else SOON
         return {"name": name, "text": text, "tag": tag, "style": TAG_STYLE[tag]}
-    return [{"code": code, "title": title, "intro": intro, "items": [item(*i) for i in items]} for code, title, intro, items in GROUPS]
+    return [{"code": code, "title": title, "icon": icon, "intro": intro, "items": [item(*i) for i in items]} for code, title, icon, intro, items in GROUPS]

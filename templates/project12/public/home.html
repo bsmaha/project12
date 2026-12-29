@@ -48,14 +48,16 @@
 <section id="features"><div class="p12-wrap p12-section p12-feats-wrap">
   <h2 style="margin:0;font-size:2.5rem">What you get</h2>
   <p class="p12-lede" style="font-size:1.3125rem;max-width:760px"><strong>Start with the basics. Enable the optional features you need in Settings.</strong> Everything marked Optional is off until you turn it on, and your pull-up plan works the same either way. In the app, Settings are under Profile.</p>
-  <nav class="p12-chip-row" aria-label="Features">{% for g in groups %}<a href="#{{ g.code }}">{{ g.title }}</a>{% endfor %}</nav>
-  {% for g in groups %}<section class="p12-feature" id="{{ g.code }}" aria-labelledby="{{ g.code }}-title">
-    <div><h3 id="{{ g.code }}-title">{{ g.title }}</h3><p class="p12-lede">{{ g.intro }}</p></div>
-    <ul>{% for i in g.items %}
-      <li><h4>{{ i.name }} <span class="p12-tag p12-tag--{{ i.style }}">{{ i.tag }}</span></h4><p>{{ i.text }}</p></li>{% endfor %}
-    </ul>
-  </section>
-  {% endfor %}<p style="margin:0;color:var(--p12-muted);max-width:760px">Project12 is general fitness, not a medical service, and results aren't promised. No exercise professional has reviewed the exercises. AI can be wrong, and it can't assess an injury.</p>
+  <div class="p12-features">{% for g in groups %}
+    <details class="p12-feature" id="{{ g.code }}" name="features"{% if forloop.first %} open{% endif %}>
+      <summary>{% include "project12/includes/_icon.html" with name=g.icon only %}<h3>{{ g.title }}</h3><svg class="p12-feature__arrow" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
+      <p class="p12-lede">{{ g.intro }}</p>
+      <ul>{% for i in g.items %}
+        <li><h4>{{ i.name }} <span class="p12-tag p12-tag--{{ i.style }}">{{ i.tag }}</span></h4><p>{{ i.text }}</p></li>{% endfor %}
+      </ul>
+    </details>{% endfor %}
+  </div>
+  <p style="margin:0;color:var(--p12-muted);max-width:760px">Project12 is general fitness, not a medical service, and results aren't promised. No exercise professional has reviewed the exercises. AI can be wrong, and it can't assess an injury.</p>
   <p style="margin:0;font-size:1.1875rem;font-weight:700">Free to use. Public source code. Train at your own pace.</p>
 </div></section>
 
@@ -102,3 +104,4 @@
 
 {% include "project12/includes/_site_footer.html" %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/features.js' %}" defer></script>{% endblock %}
