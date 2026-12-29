@@ -285,5 +285,5 @@ def reminders(request):
         return redirect("profile")
     chosen = wellness.reminder_modules(request.user)
     return render(request, "project12/app/settings/reminders.html", {
-        "modules": [{"code": c, "label": BY_CODE[c].label, "on": c in chosen} for c in wellness.day_modules(request.user)],
+        "modules": [{"code": c, "label": BY_CODE[c].label, "on": c in chosen} for c in wellness.remindable(request.user)],
         "form": Bound(email_enabled=p.reminder_enabled, send_time=p.reminder_time.strftime("%H:%M")), "time_choices": TIME_CHOICES})

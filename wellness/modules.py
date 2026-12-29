@@ -14,6 +14,7 @@ class Module:
     home_label: str = ""
     tile: str = ""  # the shorter name on its button on Today and Plan, with an icon from includes/_icon.html
     icon: str = ""
+    reminds: bool = False  # can be counted in the daily email although it has no dated entries
     needs: str = ""  # another module it adds to: off while that one is off. That one comes first in MODULES
 
 
@@ -30,7 +31,9 @@ MODULES = [
     Module("meal_photos", "Meal photos", "Take a photo of what you eat, in your own Google Drive. Needs Nutrition and meal planning. "
            "Only you can see them, and an AI app if you allow it.", needs="nutrition"),
     Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
+    Module("alcohol", "Alcohol tracking", "Record drinks, or days without any, and look back. No limits, scores or advice. Nobody else sees it.", reminds=True),
 ]
 BY_CODE = {m.code: m for m in MODULES}
 CODES = [m.code for m in MODULES]
 DAY_CODES = [m.code for m in MODULES if m.entry]
+REMINDER_CODES = [m.code for m in MODULES if m.entry or m.reminds]

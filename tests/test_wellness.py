@@ -483,7 +483,7 @@ def test_export_and_deletion_work_while_the_module_is_off(planned_user, client_f
     export = reverse("data:export") + "?format=json&include="
     assert "Lentil soup" not in body(c.get(export + "profile"))  # only when asked for
     data = json.loads(c.get(export + "wellness").content)["wellness"]
-    assert [m["enabled"] for m in data["modules"]] == [False] * len(CODES)
+    assert [(m["module"], m["enabled"]) for m in data["modules"]] == [(c, False) for c in CODES if c != "alcohol"]  # that one only by name
     assert {e["title"] for e in data["entries"]} == {"Lentil soup", "Front"}
     assert "Nutrition and meal planning" in body(c.get(reverse("data:home")))
     c.post(reverse("features_delete"), {"modules": ["nutrition"]})  # not confirmed
