@@ -9,10 +9,10 @@
 <main class="p12-wrap" style="padding-block:40px 88px;display:grid;gap:28px">
   <a href="{% url 'exercises' %}" style="font-weight:700;justify-self:start;min-height:44px;display:inline-flex;align-items:center">← All exercises</a>
   <div style="display:grid;gap:12px">
-    <div class="p12-tags"><span class="p12-tag" style="background:#fff">{{ exercise.pattern }}</span><span class="p12-tag" style="background:#fff">{{ exercise.stage_label }}</span><span class="p12-tag" style="background:#fff">{{ exercise.equipment_label }}</span></div>
+    <div class="p12-tags"><span class="p12-tag" style="background:#fff">{{ exercise.pattern }}</span><span class="p12-tag" style="background:#fff">{{ exercise.stage_label }}</span><span class="p12-tag" style="background:#fff">{{ exercise.equipment_label }}</span>{% if exercise.full_body %}<span class="p12-tag" style="background:#fff">Full body, optional</span>{% endif %}</div>
     <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">{{ exercise.name }}</h1>
     <p class="p12-lede" style="font-size:1.25rem;max-width:720px">{{ exercise.summary }}</p>
-    {% if exercise.draft %}<p class="p12-card" role="note" style="margin:0;max-width:720px"><strong>Draft.</strong> No exercise professional has reviewed this movement.</p>{% endif %}
+    {% if not exercise.reviewed %}<p class="p12-card" role="note" style="margin:0;max-width:720px">No exercise professional has reviewed this movement.</p>{% endif %}
   </div>
   <div class="p12-split">
     <div style="display:grid;gap:28px">

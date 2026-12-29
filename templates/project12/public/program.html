@@ -1,6 +1,7 @@
 {% extends "project12/base.html" %}
-{% comment %} week: [{day, kind: "strength"|"mobility"|"rest", label, items[]}]; stages: [{n, name, what, next}];
-   rules: [(if, then)]. Content comes from the reviewed program, not this template. {% endcomment %}
+{% comment %} week: [{day, kind: "strength"|"mobility"|"rest", label, items[]}]; stages: [{n, name, what, next, new: [Exercise], new_full_body: [Exercise]}];
+   rules: [(if, then)]. full_body: [{title, items[]}], empty when the server
+   does not offer it. Content comes from the training catalog, not this template. {% endcomment %}
 {% block title %}The program · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
 {% block body %}
@@ -9,35 +10,44 @@
 <section class="p12-band"><div class="p12-wrap" style="padding-block:64px;display:grid;gap:16px">
   <h1 style="margin:0;font-size:clamp(2.5rem,5vw,3.25rem);line-height:1.05">The program</h1>
   <p class="p12-lede" style="font-size:1.3125rem;max-width:760px">Short sessions, two or three strength days a week, and steady steps toward your first strict pull-up and beyond. You move on when a stage feels comfortable, not when a date arrives.</p>
-  <p style="margin:0">This is the part everyone starts with. <a href="{% url 'home' %}#features">See the optional features</a> you can add to it.</p>
+  <p style="margin:0;max-width:760px">From zero, you start at Stage 1. If you can already do strict pull-ups, you may start later. <a href="{% url 'home' %}#features">See the optional features</a> you can add.</p>
   <p style="margin:0;display:flex;gap:28px;flex-wrap:wrap;font-weight:700"><span>10–20 min a session</span><span>2–3 strength days</span><span>Mobility days between</span><span>1 full rest day</span></p>
 </div></section>
 <section><div class="p12-wrap p12-section">
   <h2 style="margin:0;font-size:2.25rem">A typical week in Stage 1</h2>
   <div class="p12-week">{% for d in week %}<div class="is-{{ d.kind }}"><span class="p12-meta">{{ d.day }}</span><strong style="font-size:1.1875rem">{{ d.label }}</strong><ul style="margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.9375rem;color:var(--p12-ink-2)">{% for i in d.items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}</div>
   <p style="margin:0;color:var(--p12-muted)">Every session starts with a 3-minute warm-up. Rest 45–90 seconds between sets, or longer. Stop each set with 2–3 good reps left.</p>
+  {% if full_body %}<div id="full-body" style="display:grid;gap:16px;margin-top:24px">
+    <h2 style="margin:0;font-size:2.25rem">Full-body training, if you want it</h2>
+    <p class="p12-lede" style="max-width:760px">Turn it on in Settings to add legs, pressing and core to the same strength days. The pull-up work stays first. Exercises that don't fit your session length are left out.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px">{% for d in full_body %}<div class="p12-panel" style="background:#fff"><h3 style="margin:0;font-size:1.1875rem">{{ d.title }}</h3><ul style="margin:0;padding-left:20px;display:grid;gap:4px;color:var(--p12-ink-2)">{% for i in d.items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}</div>
+    <p style="margin:0;color:var(--p12-muted);max-width:760px">This is Stage 1 with dumbbells and a bench. Without them you get versions with no weights. You choose your first weight: one that feels easy.</p>
+  </div>{% endif %}
 </div></section>
 <section class="p12-band"><div class="p12-wrap p12-section">
   <h2 style="margin:0;font-size:2.25rem">The stages</h2>
   <ol class="p12-stages">{% for s in stages %}<li>
     <span style="display:grid;gap:4px"><span class="p12-mono" style="color:var(--p12-blue);font-weight:700;font-size:.9375rem">STAGE {{ s.n }}</span><strong style="font-size:1.375rem;line-height:1.2">{{ s.name }}</strong></span>
-    <span class="p12-lede">{{ s.what }}</span>
+    <span style="display:grid;gap:10px;align-content:start"><span class="p12-lede">{{ s.what }}</span>
+      {% if s.new and s.n > 1 %}<span><strong>New:</strong> {% for e in s.new %}<a href="{% url 'exercise' e.slug %}">{{ e.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+      {% if s.new_full_body and s.n > 1 %}<span><strong>New with full body:</strong> {% for e in s.new_full_body %}<a href="{% url 'exercise' e.slug %}">{{ e.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</span>
     <span style="display:grid;gap:4px"><span class="p12-eyebrow" style="font-size:.875rem">Move on when</span><span>{{ s.next }}</span></span>
   </li>{% endfor %}</ol>
+  <a href="{% url 'exercises' %}" style="font-weight:700;justify-self:start">See every exercise →</a>
 </div></section>
 <section><div class="p12-wrap p12-section p12-split" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:56px">
   <div style="display:grid;gap:20px">
     <h2 style="margin:0;font-size:2.25rem">How the plan adjusts</h2>
     <p class="p12-lede">After each session the app suggests what's next. You approve any real change.</p>
-    <table class="p12-diff" style="background:#fff;border-radius:16px;overflow:hidden"><thead><tr><th style="padding:16px 20px">If a session was</th><th style="padding:16px 20px">Next time</th></tr></thead>
+    <table class="p12-diff" style="background:#fff;border-radius:16px;overflow:hidden"><thead><tr><th style="padding:16px 20px">What happened</th><th style="padding:16px 20px">Next time</th></tr></thead>
       <tbody>{% for a, b in rules %}<tr><td style="padding:16px 20px;font-weight:700">{{ a }}</td><td style="padding:16px 20px">{{ b }}</td></tr>{% endfor %}</tbody></table>
-    <p style="margin:0;color:var(--p12-muted)">Every few weeks is a lighter week. Missed a day? Postpone, skip or do a shorter version; rest days stay put and nothing doubles up.</p>
+    <p style="margin:0;color:var(--p12-muted)">Missed a day? Postpone, skip or do a shorter version; rest days stay put and nothing doubles up. Can't get to your bar? Switch that one session to an indoor version. Your year shows an estimate of the next twelve months.</p>
   </div>
   <aside class="p12-panel p12-panel--outline" style="padding:28px"><h2 style="margin:0;font-size:1.5rem">Safety first</h2>
-    <ul style="margin:0;padding-left:22px;display:grid;gap:8px;color:var(--p12-ink-2)"><li>General fitness, not medical treatment.</li><li>Past injury, current pain or limited overhead movement: get assessed before hanging or pulling overhead.</li><li>Check bars, rings and straps before each session.</li><li>No kipping, jumping into hangs, forced reps, deep dips, muscle-ups.</li><li>Pain stops the movement and pauses progression until you review.</li></ul></aside>
+    <ul style="margin:0;padding-left:22px;display:grid;gap:8px;color:var(--p12-ink-2)"><li>General fitness, not medical treatment. No exercise professional has reviewed the program.</li><li>Past injury, current pain or limited overhead movement: get assessed before hanging or pulling overhead.</li><li>Check bars, rings and straps before each session.</li><li>No kipping, jumping into hangs, forced reps, deep dips, muscle-ups.</li><li>Pain stops the movement and pauses progression until you review.</li></ul></aside>
 </div></section>
 <section class="p12-cta"><div class="p12-wrap" style="padding-block:64px;display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap">
-  <h2 style="margin:0;font-size:2.25rem;line-height:1.15">Set your own number<br>and start at Stage 1.</h2>
+  <h2 style="margin:0;font-size:2.25rem;line-height:1.15">Set your own number<br>and start where you are.</h2>
   <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
 </div></section>
 </main>

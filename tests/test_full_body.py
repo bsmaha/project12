@@ -138,11 +138,33 @@ def test_the_catalog_backs_every_new_exercise(catalog):
     assert set(cat.LOADED) <= cat.FULL_BODY
 
 
-@pytest.mark.django_db
-def test_new_exercises_stay_off_the_public_pages(catalog, client):
-    pages = client.get(reverse("exercises")).content.decode() + client.get(reverse("sitemap")).content.decode()
-    assert not [s for s in cat.FULL_BODY if s in pages]
-    assert client.get(reverse("exercise", args=["goblet-squat"])).status_code == 404
+def test_the_public_library_lists_what_the_server_offers(catalog, client, settings):
+    """All of it, every stage, once full-body training is released; only the core program before that."""
+    def listed(slug):
+        link = reverse("exercise", args=[slug])
+        return (f'href="{link}"' in client.get(reverse("exercises")).content.decode(),
+                f"{link}</loc>" in client.get(reverse("sitemap")).content.decode(), client.get(link).status_code == 200)
+    core = {e.slug for e in Exercise.objects.filter(published=True)}
+    assert core | cat.FULL_BODY == {e["slug"] for e in cat.EXERCISES}
+    for slug in core | cat.FULL_BODY:
+        assert listed(slug) == (True,) * 3, slug
+    page = client.get(reverse("exercises"))
+    shown = page.context["exercises"]
+    assert len(shown) == len(cat.EXERCISES) and {x["stage_label"] for x in shown} == {f"Stage {n}" for n in range(1, 6)}
+    assert "pending review" not in page.content.decode() and "No exercise professional has reviewed" in page.content.decode()
+    assert {x["pattern"] for x in client.get(reverse("exercises") + "?pattern=Legs").context["exercises"]} == {"Legs"}
+    program, gear = (client.get(reverse(n)).content.decode() for n in ("program", "equipment"))
+    assert 'id="full-body"' in program and "Goblet squat" in program and "Flat bench" in gear
+    for e in catalog.values():  # everything a later stage brings in is named there, with a link
+        assert e.stage == 1 or f'href="{reverse("exercise", args=[e.slug])}"' in program, e.slug
+    settings.P12_FULL_BODY = False
+    program, gear = (client.get(reverse(n)).content.decode() for n in ("program", "equipment"))
+    assert 'id="full-body"' not in program and "Chin-up" not in program and "Strict pull-up" in program and "Flat bench" not in gear
+    for slug in core:
+        assert listed(slug) == (True,) * 3, slug
+    for slug in cat.FULL_BODY:
+        assert listed(slug) == (False,) * 3, slug
+    assert "Full body" not in client.get(reverse("exercises")).content.decode()
 
 
 # ---- the year: something new in every stage, core work every week ------------------------------------------------------------
