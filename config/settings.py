@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "wellness",
     "nutrition",
     "measurements",
+    "alcohol",
     "supplements",
     "coach",
     "oauth2_provider",
@@ -195,6 +196,8 @@ COACH_MODEL = env("P12_COACH_MODEL", "gpt-5.4-mini")
 GOOGLE_CLIENT_ID = env("P12_GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = env("P12_GOOGLE_CLIENT_SECRET", "")
 P12_PHOTOS = env_bool("P12_PHOTOS", False) and bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and COACH_SECRET)
+# Alcohol journal (#79, docs/ALCOHOL.md), an optional feature: off until the owner offers it. What members recorded stays theirs when it is off.
+P12_ALCOHOL = env_bool("P12_ALCOHOL", False)
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 # AI apps over MCP (#6, docs/MCP.md): ChatGPT and other MCP clients read a bounded training summary and draft changes

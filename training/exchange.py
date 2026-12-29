@@ -40,10 +40,11 @@ EXPORT_PARTS = [
     ("supplements", "Supplements", "What you track, its schedule, and what you recorded", False),
     ("measurements", "Measurements and screenings", "Body measurements, results you typed in, and their reminders", False),
     ("photos", "Photo check-ins", "Their dates, titles and notes. The photos are in your own Google Drive", False),
+    ("alcohol", "Alcohol tracking", "Drinks with their times, notes and context, days without alcohol, and favorites", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
-MODULE_PARTS = ["nutrition", "supplements", "measurements", "photos"]
-EXPORT_CODES = {c for c, *_ in EXPORT_PARTS} | {"wellness"}  # "wellness" is every optional feature at once
+MODULE_PARTS = ["nutrition", "supplements", "measurements", "photos", "alcohol"]
+EXPORT_CODES = {c for c, *_ in EXPORT_PARTS} | {"wellness"}  # "wellness" is every optional feature at once, except alcohol, which is only ever exported by name
 TOP_KEYS = {"schema_version", "base_plan_version", "effective_date", "strength_days", "template", "rationale"}
 HTML_LIKE = re.compile(r"<\s*[a-zA-Z/!?]")
 
@@ -108,7 +109,7 @@ def build_export(user, parts):
     if "health" in parts:
         from health.services import export_rows
         out["health"] = {"samples": export_rows(user)}
-    modules = CODES if "wellness" in parts else [c for c in MODULE_PARTS if c in parts]
+    modules = [c for c in CODES if c in parts or ("wellness" in parts and c != "alcohol")]
     if modules:
         from wellness.services import export_rows as wellness_rows
         out["wellness"] = wellness_rows(user, modules)

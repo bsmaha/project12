@@ -12,6 +12,12 @@ def photos_offered(settings):
     settings.P12_PHOTOS = True
 
 
+@pytest.fixture(autouse=True)
+def alcohol_offered(settings):
+    """Off on a real server (P12_ALCOHOL); the switch itself is tested in test_alcohol.py."""
+    settings.P12_ALCOHOL = True
+
+
 @pytest.fixture
 def catalog(db):
     from training import catalog as c

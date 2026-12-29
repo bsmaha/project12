@@ -10,20 +10,14 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from alcohol import services as alcohol
 from measurements import services as measurements
 from nutrition import hooks as nutrition
 from supplements import services as supplements, units
 
+from .errors import ModuleOff, Refused
 from .models import DayEntry, ModuleSetting
-from .modules import BY_CODE, CODES, DAY_CODES, MODULES
-
-
-class Refused(Exception):
-    """Understood, but not possible for this entry as it is now."""
-
-
-class ModuleOff(Exception):
-    """A write to a module this member has not turned on."""
+from .modules import BY_CODE, CODES, DAY_CODES, MODULES, REMINDER_CODES
 
 
 # ---- settings -----------------------------------------------------------------------------------------------------
@@ -31,7 +25,8 @@ class ModuleOff(Exception):
 def available():
     """Codes of the modules this server offers. One that isn't is off for everyone, whatever they chose before; their
     choice and entries stay stored, and they can still export and delete them."""
-    return [c for c in CODES if c not in ("photos", "meal_photos") or settings.P12_PHOTOS]
+    offered = {"photos": settings.P12_PHOTOS, "meal_photos": settings.P12_PHOTOS, alcohol.MODULE: settings.P12_ALCOHOL}
+    return [c for c in CODES if offered.get(c, True)]
 
 
 def _usable(codes):
@@ -49,8 +44,13 @@ def day_modules(user):
     return [c for c in enabled(user) if c in DAY_CODES]
 
 
+def remindable(user):
+    """The modules that are on and can be counted in the daily email, for the member to choose from."""
+    return [c for c in enabled(user) if c in REMINDER_CODES]
+
+
 def reminder_modules(user):
-    return list(ModuleSetting.objects.filter(user=user, enabled=True, reminders=True, module__in=set(DAY_CODES) & set(available()))
+    return list(ModuleSetting.objects.filter(user=user, enabled=True, reminders=True, module__in=set(REMINDER_CODES) & set(available()))
                 .values_list("module", flat=True))
 
 
@@ -91,7 +91,7 @@ def lock_settings(user, codes):
 @transaction.atomic
 def set_reminders(user, codes):
     """Reminder choices for the modules that are on; others are left alone."""
-    for s in ModuleSetting.objects.select_for_update().filter(user=user, enabled=True, module__in=DAY_CODES):
+    for s in ModuleSetting.objects.select_for_update().filter(user=user, enabled=True, module__in=REMINDER_CODES):
         if s.reminders != (s.module in codes):
             s.reminders = s.module in codes
             s.save(update_fields=["reminders", "updated_at"])
@@ -233,13 +233,15 @@ def calendar_notes(user, start, end):
 
 
 def planned_for_reminder(user, day):
-    """How many still-open entries the daily email may count: only modules that are on with reminders on."""
+    """How many still-open entries the daily email may count: only modules that are on with reminders on. The alcohol journal adds
+    one while the day has no record, without saying so."""
     modules = reminder_modules(user)
     if "nutrition" in modules:
         nutrition.prepare(user, day)
     if supplements.MODULE in modules:
         supplements.extend(user)
-    return DayEntry.objects.filter(user=user, date=day, status="planned", module__in=modules).count()
+    waiting = alcohol.due(user, day) if alcohol.MODULE in modules else 0
+    return waiting + DayEntry.objects.filter(user=user, date=day, status="planned", module__in=modules).count()
 
 
 # ---- the member's own data: works for modules that are off too ------------------------------------------------------
@@ -252,6 +254,7 @@ def stored(user):
     found["nutrition"] += nutrition.stored(user)
     found[supplements.MODULE] += supplements.count(user)
     found[measurements.MODULE] += measurements.stored_count(user)
+    found[alcohol.MODULE] += alcohol.count(user)
     for kind in photos.MODELS:
         found[kind] += photos.stored(user, kind)
     found["strength"] += loads.count(user.profile.strength_gear)  # its own data is the list of weights
@@ -274,7 +277,7 @@ def delete_entries(user, code):
         return planner.forget_gear(user)
     from photos import services as photos
     own = {supplements.MODULE: supplements.delete_all, measurements.MODULE: measurements.delete_all, "nutrition": nutrition.delete_all,
-           "photos": photos.delete_all}
+           "photos": photos.delete_all, alcohol.MODULE: alcohol.delete_all}
     n = own[code](user) if code in own else 0
     if code in ("nutrition", "meal_photos"):  # a meal's photos can't stay without the meal
         n += photos.delete_all(user, photos.MEALS)
@@ -286,7 +289,7 @@ def delete_entries(user, code):
 def export_rows(user, modules=CODES):
     """The given modules' data, on or off. wellness.exchange reads the same shape back."""
     chosen = {s.module: s for s in ModuleSetting.objects.filter(user=user, module__in=modules)}
-    own = {"nutrition": nutrition.export, supplements.MODULE: supplements.export_rows, measurements.MODULE: measurements.export_rows}
+    own = {"nutrition": nutrition.export, supplements.MODULE: supplements.export_rows, measurements.MODULE: measurements.export_rows, alcohol.MODULE: alcohol.export_rows}
     return {"modules": [{"module": c, "enabled": c in chosen and chosen[c].enabled, "reminders": c in chosen and chosen[c].reminders}
                         for c in CODES if c in modules],
             "entries": [{"module": e.module, "date": e.date.isoformat(), "time": f"{e.time:%H:%M}" if e.time else None,
