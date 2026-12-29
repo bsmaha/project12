@@ -16,7 +16,13 @@ from .program_file import bad_text
 from .models import SharedProgram
 
 MAX_OPEN = 5  # programs a member can share at a time
-CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.\w+|https?://|www\.|(?<!\d)(?:\+?\d[ ().-]{0,2}){9,}\d", re.I)
+# an email address, a web address with or without https, an @name
+CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.\w+|https?://|www\.|\b[\w-]+\.[a-z]{2,}/\w|(?<!\w)@\w{2,}|"
+                     r"\b[\w-]+\.(?:com|net|org|io|app|dev|info|tv|gg|ly|co|edu|gov|eu|us|uk|ca|de|fr|es|nl|pl|ua|ru|br|in|au)\b", re.I)
+PHONE = re.compile(r"(?<!\d)(?:\+?\d[ ().-]{0,2}){9,}\d")
+# worth a second look before it goes public; only pointed out, because the words can be about the program
+PERSONAL = re.compile(r"\b\d{2}[- ]?(?:years?[- ]?old|y/?o)\b|\b(?:injur\w*|surger\w*|diagnos\w*|pregnan\w*|blood pressure|heart (?:condition|disease)|"
+                      r"diabet\w*|asthma|arthritis|herniat\w*|rotator cuff|medication|overweight|obes\w*|kids|wife|husband)\b", re.I)
 
 
 class Refused(Exception):
@@ -36,6 +42,28 @@ def mine(user):
     return SharedProgram.objects.filter(owner=user)
 
 
+def _phone(text):
+    """Digits written like a phone number. Not a ladder or a pyramid of reps, such as 10-9-8-7-6-5-4-3-2-1 or 12 10 8 10 12."""
+    for m in PHONE.finditer(text):
+        groups = re.findall(r"\d+", m[0])
+        if max(map(len, groups)) > 2 or (m[0][0] in "+0" and min(map(len, groups)) == 2):
+            return m[0]
+    return None
+
+
+def _named(user, text):
+    name = user.display_name.strip()
+    return len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I)
+
+
+def look_at(user, data):
+    """What in the program's own text may be about the member: the AI that wrote it knew their answers."""
+    found = [m[0] for t in _texts(data) for m in PERSONAL.finditer(t)]
+    if any(_named(user, t) for t in _texts(data)):
+        found.insert(0, user.display_name.strip())
+    return list(dict.fromkeys(found))[:8]
+
+
 def _texts(data):
     yield from (data["name"], data.get("summary", ""))
     for s in data["stages"]:
@@ -45,17 +73,20 @@ def _texts(data):
 
 
 def problems(user, alias, description, data):
-    """Why this can't be shared as it is. Contact details and the account's own names never go public by accident."""
+    """Why this can't be shared as it is. Contact details and the account's email address are refused
+    everywhere, its name in the description. A name in the program's own text is pointed out by `look_at`: it can be a common word."""
     out, texts = [], [alias, description, *_texts(data)]
     if not 1 <= len(alias) <= 40:
         out.append("Choose a name to show, up to 40 characters.")
     if not 1 <= len(description) <= 300:
         out.append("Write a short description, up to 300 characters.")
-    found = next((m[0] for t in texts if (m := CONTACT.search(t))), None)
+    found = next((m[0] for t in texts if (m := CONTACT.search(t))), None) or next((p for t in texts if (p := _phone(t))), None)
     if found:
         out.append(f"\"{found[:40]}\" looks like contact details or a link. Take it out before sharing.")
     if any(user.email.lower() in t.lower() for t in texts):
         out.append("Your email address is in it. Take it out before sharing.")
+    if _named(user, description) and not _named(user, alias):
+        out.append("Your account name is in the description. Take it out, or use it as the name to show if you want people to see it.")
     if any(bad_text(t) or ("<" in t and ">" in t) for t in (alias, description)):
         out.append("Use plain text only.")
     return out

@@ -151,9 +151,11 @@ def exchange_has(u):
 @pytest.mark.django_db
 @pytest.mark.parametrize("kw", [
     {"alias": ""}, {"alias": "x" * 41}, {"description": ""}, {"description": "Write to me: a.b@example.com"}, {"description": "See https://example.com"},
-    {"description": "Call +1 (555) 010-0199"}, {"alias": "<script>x</script>"}, {"alias": "A\x00B"}, {"alias": "A\u202eB"}])
+    {"description": "Call +1 (555) 010-0199"}, {"description": "Call 01 23 45 67 89"},
+    {"description": "More at example.com"}, {"description": "Find me: t.me/someone"}, {"description": "Ask @hillwalker"}, {"description": "Written by casey"}, {"alias": "<script>x</script>"}, {"alias": "A\x00B"}, {"alias": "A\u202eB"}])
 def test_contact_details_and_odd_text_are_refused(member, clock, kw):
     begin(member)
+    member.display_name = "Casey"
     with pytest.raises(shared.Refused):
         put(member, **kw)
     assert not SharedProgram.objects.exists()
@@ -190,3 +192,29 @@ def test_five_at_most(member, clock):
         SharedProgram.objects.create(owner=member, key=f"k{n}", alias="A", description="B", data={"name": f"P{n}", "stages": [n]})
     with pytest.raises(shared.Refused, match="at a time"):
         put(member)
+
+
+@pytest.mark.django_db
+def test_personal_details_the_ai_wrote_are_pointed_out_first(member, clock, client_for):
+    member.display_name = "Casey"
+    member.save()
+    begin(member, file(summary="For Casey, a 46 year old with two rotator cuff injuries."))
+    r = client_for(member).get(reverse("share_program"))
+    html = r.content.decode()
+    assert r.context["look_at"] == ["Casey", "46 year old", "rotator cuff", "injuries"] and r.context["description"] == ""
+    assert html.index("Look at these words") < html.index('name="agree"') < html.index("Everything that becomes public")
+    assert "Put nothing about me in the file" in programs.prompt_for(member, ANSWERS)
+    assert shared.look_at(member, file()) == []
+    assert put(member, alias="Casey", description="Casey's own plan").alias == "Casey"  # typed as the name to show, so it's their choice
+
+
+@pytest.mark.django_db
+def test_ladders_and_plain_sentences_are_not_contact_details(member, clock):
+    begin(member)
+    assert put(member, description="Do 10-9-8-7-6-5-4-3-2-1, then 12 10 8 10 12. Rest 60-90 s. Bands and/or a bar, e.g. a low one.")
+
+
+@pytest.mark.django_db
+def test_odd_addresses_are_simply_not_found():
+    for path in ("/program/shared/%00/", "/program/shared/a%00b/file/", "/program/shared/a.b/", "/program/shared/none/"):
+        assert Client().get(path).status_code == 404

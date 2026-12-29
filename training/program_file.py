@@ -657,8 +657,9 @@ Plan each workout for my {minutes} minutes, worked out like this: {TIME_RULE[6:]
 
 FORMAT
 - "format": always "{FORMAT}".
-- "name": a short name for the program, up to 60 characters. No personal details in it.
-- "summary": one or two sentences, up to 400 characters. No personal details in it.
+- Put nothing about me in the file: no name, age, sex, health, injuries or other personal details, in any text. I may share the program with others.
+- "name": a short name for the program, up to 60 characters.
+- "summary": one or two sentences, up to 400 characters. Say what the program is, not who it is for.
 - "minutes": {minutes}
 - "stages": in order. Each has "name" (up to 60 characters), "purpose" (up to 300), "weeks", "workouts" and "move_on_when".
 - "workouts": one per training day, with "day" ({', '.join(days)}), "title" (up to 60 characters) and "exercises", 1 to {MAX_EXERCISES}, in the order I do them.

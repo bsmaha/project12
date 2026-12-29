@@ -146,7 +146,7 @@ def test_a_program_is_shared_and_someone_else_starts_it(new_page, settings, size
     page.click("text=Share it")
     page.fill("[name=alias]", "Hill Walker")
     page.fill("[name=description]", "Three short workouts a week for the whole body.")
-    page.locator("label.p12-option", has_text="everything below can be public").click()
+    page.locator("label.p12-option", has_text="I read everything below").click()
     look(page, f"{size}-shared-1-share")
     page.click("text=Share it with everyone")
     page.wait_for_selector("text=/It's shared/")

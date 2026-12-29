@@ -16,9 +16,11 @@
     <form class="p12-panel" method="post">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}">
       <label class="p12-field">Name to show<input type="text" name="alias" maxlength="40" required autocomplete="off" value="{{ alias }}"><span class="p12-help">Not your account name, unless you want that.</span></label>
       <label class="p12-field">Short description<textarea name="description" rows="3" maxlength="300" required>{{ description }}</textarea><span class="p12-help">What it's for and who it suits. No health details and no contact details.</span></label>
-      <label class="p12-option"><input type="checkbox" name="agree" value="1" required><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">I may share this, and everything below can be public</span></span></label>
+      <div class="p12-panel p12-panel--outline"><strong>Read everything below first</strong><span>Your AI may have used what you told it, such as your age, health or injuries, in the summary, the stage texts or the exercises. All of that text becomes public.</span>
+        {% if look_at %}<span>Look at these words: <strong>{{ look_at|join:", " }}</strong>. If they are about you, ask your AI for a version without them and load it before you share.</span>{% endif %}</div>
+      <label class="p12-option"><input type="checkbox" name="agree" value="1" required><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">I read everything below. I may share it, and it can be public</span></span></label>
       <button class="p12-btn p12-btn--primary">Share it with everyone</button>
-      <p style="margin:0;color:var(--p12-muted)">Take it down whenever you want. Share it again to replace the public copy with your newer one. Copies that people already have stay with them. Your account, answers, workouts and results are never part of it.</p></form>
+      <p style="margin:0;color:var(--p12-muted)">Take it down whenever you want. Share it again to replace the public copy with your newer one. Copies that people already have stay with them. We never add your account, answers, workouts or results. Text in the program can still repeat what you told your AI.</p></form>
     <h2 style="margin:8px 0 0;font-size:1.375rem">Everything that becomes public</h2>
     <section class="p12-panel" aria-label="In short"><h3 style="margin:0;font-size:1.25rem">{{ data.name }}</h3>{% if data.summary %}<p style="margin:0">{{ data.summary }}</p>{% endif %}{% include "project12/includes/_program_facts.html" %}</section>
     {% include "project12/includes/_program_stages.html" %}

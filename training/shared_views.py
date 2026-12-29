@@ -69,9 +69,9 @@ def share(request):
         except shared.Refused as e:
             error = str(e)
     ctx = {"program": program, "error": error, "listings": shared.mine(user), "alias": request.POST.get("alias", "")[:200],
-           "description": request.POST.get("description", "")[:1000] or (program.data.get("summary", "")[:300] if program else "")}
+           "description": request.POST.get("description", "")[:1000]}
     if program:
-        ctx.update(data=program.data, seen=shared.digest(program), facts=shared.facts(program.data), stages=stages_of(program.data),
+        ctx.update(data=program.data, look_at=shared.look_at(user, program.data), seen=shared.digest(program), facts=shared.facts(program.data), stages=stages_of(program.data),
                    own=program.data.get("exercises") or [])
     return render(request, "project12/app/program/share.html", ctx, status=400 if error else 200)
 
