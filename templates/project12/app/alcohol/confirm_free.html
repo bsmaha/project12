@@ -1,0 +1,25 @@
+{% extends "project12/app/alcohol/_layout.html" %}
+{% comment %}
+Marking a day that has drinks as no alcohol (services.NeedsConfirmation from declare_free). Lists exactly the drinks that go.
+Context: day (label, date, mark: the `seen` of exactly these episodes), episodes (_episode_row items, no links needed), back.
+Form: POST alcohol:free with date, seen and confirm=1. If the day changed meanwhile, the service refuses and this page is shown again
+with the new list and `changed` set.
+{% endcomment %}
+{% block title %}Mark as no alcohol? · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post" action="{% url 'alcohol:free' %}">{% csrf_token %}
+  <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}"><input type="hidden" name="seen" value="{{ day.mark }}"><input type="hidden" name="confirm" value="1">
+  <header class="p12-topbar">{% include "project12/includes/_back.html" with href=back label=day.label %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Mark {{ day.label }} as no alcohol?</h1>
+    {% if changed %}<div class="p12-alert" role="alert"><span>The drinks for this day changed since you looked. This is the list now.</span></div>{% endif %}
+    <p class="p12-lede">This day has {{ episodes|length }} drink{{ episodes|length|pluralize }} recorded. Marking it as no alcohol deletes {{ episodes|length|pluralize:"it,them" }}:</p>
+    <ul class="p12-alc-gone">{% for e in episodes %}<li><strong>{{ e.time }}</strong> {{ e.kind_label }}{% if e.name %} · {{ e.name }}{% endif %}<small>{{ e.amount|default:"Amount not known" }}{% if e.notes %} · has notes{% endif %}</small></li>{% endfor %}</ul>
+    <p style="margin:0">This can't be undone. To fix one drink instead, go back and change it.</p>
+  </main>
+  <div class="p12-actionbar">
+    <button class="p12-btn p12-btn--stop p12-btn--block">Delete {{ episodes|length|pluralize:"it,them" }}, mark no alcohol</button>
+    <a href="{{ back }}" class="p12-alc-cancel">Keep {{ episodes|length|pluralize:"it,them" }}</a>
+  </div>
+</form>
+{% endblock %}
