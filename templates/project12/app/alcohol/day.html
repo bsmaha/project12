@@ -1,0 +1,63 @@
+{% extends "project12/app/alcohol/_layout.html" %}
+{% comment %}
+One local day of the alcohol journal. The feature's home: Today's "Alcohol" tile opens today here.
+Context:
+  day: {date, label ("Today, Mon 28 Dec" | "Sun 27 Dec"), is_today, state (services.day: not_recorded | alcohol_free | recorded),
+        declared_at (alcohol_free only), mark (the `seen` value: the mark of exactly the episodes shown), totals (Totals.shown)}
+  episodes: [_episode_row items], oldest start first
+  prev_url, next_url (None on today), favorites: [{pk, label, url}] (add form filled from one), energy (nutrition on), full (24 a day)
+Forms: POST alcohol:free (date, seen) marks the day; with episodes it goes to the confirmation first. POST alcohol:undo_free (date).
+An empty day is "not recorded" and is never shown or counted as alcohol-free. Deleting the last drink makes it "not recorded" again.
+{% endcomment %}
+{% block title %}Alcohol · {{ day.label }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}
+    <a class="p12-alc-toplink" href="{% url 'alcohol:settings' %}">Settings</a></header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">Alcohol</h1>
+    <nav class="p12-alc-days" aria-label="Day">
+      <a href="{{ prev_url }}" aria-label="Previous day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <form method="get" action="{% url 'alcohol:day_pick' %}"><label><span class="p12-sr">Choose a day</span><strong>{{ day.label }}</strong><input type="date" name="date" value="{{ day.date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>
+      {% if next_url %}<a href="{{ next_url }}" aria-label="Next day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span aria-hidden="true"></span>{% endif %}
+    </nav>
+
+    {% if day.state == "recorded" %}
+    <section class="p12-panel" aria-labelledby="p12-alc-list">
+      <div class="p12-alc-head"><h2 id="p12-alc-list">{% if day.is_today %}So far today{% else %}What you recorded{% endif %}</h2>{% include "project12/app/alcohol/_state.html" with state=day.state n=episodes|length today=day.is_today %}</div>
+      <div class="p12-alc-eps">{% for e in episodes %}{% include "project12/app/alcohol/_episode_row.html" %}{% endfor %}</div>
+      {% if not full %}<a class="p12-btn p12-btn--primary" href="{% url 'alcohol:add' %}?date={{ day.date|date:'Y-m-d' }}">Add another drink</a>{% endif %}
+      {% if favorites and not full %}{% include "project12/app/alcohol/_favorites.html" %}{% endif %}
+    </section>
+    <section class="p12-panel" aria-labelledby="p12-alc-sum"><h2 id="p12-alc-sum">{% if day.is_today %}Today so far{% else %}This day{% endif %}</h2>
+      {% include "project12/app/alcohol/_totals.html" with t=day.totals %}</section>
+    <form method="post" action="{% url 'alcohol:free' %}" class="p12-alc-quiet">{% csrf_token %}<input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}"><input type="hidden" name="seen" value="{{ day.mark }}">
+      <button class="p12-btn p12-btn--text">Recorded by mistake? Mark as no alcohol</button></form>
+
+    {% elif day.state == "alcohol_free" %}
+    <section class="p12-panel p12-alc-free" aria-labelledby="p12-alc-free">
+      {% include "project12/app/alcohol/_state.html" with state=day.state today=day.is_today %}
+      <h2 id="p12-alc-free">{% if day.is_today %}You marked today as no alcohol so far{% else %}You marked this day as no alcohol{% endif %}</h2>
+      <p>Saved {{ day.declared_at|date:"D j M, H:i" }}.{% if day.is_today %} If that changes, add the drink and the mark goes.{% endif %}</p>
+      <div class="p12-alc-actions"><a class="p12-btn" href="{% url 'alcohol:add' %}?date={{ day.date|date:'Y-m-d' }}">Add a drink</a>
+        <form method="post" action="{% url 'alcohol:undo_free' %}">{% csrf_token %}<input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}"><button class="p12-btn">Remove the mark</button></form></div>
+    </section>
+
+    {% else %}
+    <section class="p12-panel" aria-labelledby="p12-alc-none">
+      {% include "project12/app/alcohol/_state.html" with state=day.state %}
+      <h2 id="p12-alc-none">{% if day.is_today %}Nothing recorded today{% else %}Nothing recorded for this day{% endif %}</h2>
+      <p>Record a drink, or say there was none. Leaving it empty is fine too: an empty day stays "not recorded" and is never counted as a day without alcohol.</p>
+      {% if not day.is_future %}<a class="p12-btn p12-btn--primary" href="{% url 'alcohol:add' %}?date={{ day.date|date:'Y-m-d' }}">Add a drink</a>
+      {% if favorites %}{% include "project12/app/alcohol/_favorites.html" %}{% endif %}
+      <form method="post" action="{% url 'alcohol:free' %}" style="display:grid">{% csrf_token %}<input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}"><input type="hidden" name="seen" value="{{ day.mark }}">
+        <button class="p12-btn">{% if day.is_today %}No alcohol today{% else %}No alcohol this day{% endif %}</button></form>{% endif %}
+    </section>
+    {% endif %}
+
+    <a class="p12-rowlink p12-alc-more" href="{% url 'alcohol:history' %}"><span><strong>Look back</strong><small>Calendar and totals by week or month</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+    <p class="p12-alc-fine">Only you see this journal. It's a record, not advice. If you're worried about your drinking or want to change it, a doctor or a support service can help you do that safely.</p>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="today" %}
+</div>
+{% endblock %}
