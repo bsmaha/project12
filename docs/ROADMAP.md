@@ -51,6 +51,10 @@ Design first-run setup as a short, resumable, self-service wizard with completed
 
 For additional programs, bypass completed workspace and payment onboarding unless something changes; the coach starts at Create a program, chooses pricing, publishes and invites. No requirement to use AI once the program is imported. Include edit/preview/publish lifecycle, program archive/unpublish, client exit/export/retention, and a test/demo participant so a coach can see the entire experience before inviting real people. Keep the first launch scope simple; exact UX, payment product mapping, access/renewal semantics and participant enrollment identity design remain open for later approval.
 
+### Optional native app (later, demand-driven)
+
+Keep the responsive web/PWA experience as the initial commercial client. If customer feedback, retention data or competitive research demonstrates a need, consider a single Project12 native app for iOS/Android with a Slack-like workspace selection flow: enter the coach's subdomain or follow an invitation/deep link, resolve the verified workspace, authenticate, then display the coach's branding and permitted features. Members with multiple coaches can switch between authorized workspaces; no separate App Store listing, fork or native binary per coach. Reuse shared APIs, feature configuration, training data and consent boundaries; evaluate existing Android Health Connect companion reuse, push notifications, secure session/token isolation and app-store payment requirements before deciding scope. This is a possible future extension, not a launch requirement or permission to build. Do not begin native-app work merely to match a competitor's checklist.
+
 ### Before any build
 
 - Validate willingness to pay and workflows with about five independent coaches; assess competitors and support/hosting costs. Revenue examples are hypotheses, not evidence of demand.
