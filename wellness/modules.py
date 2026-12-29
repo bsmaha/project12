@@ -12,7 +12,7 @@ class Module:
     missed: str = "Missed"  # shown for a past day with nothing recorded
     home: str = ""  # URL name of the module's own page, if it has one
     home_label: str = ""
-    tile: str = ""  # the shorter name on its button on Today, with an icon from includes/_icon.html
+    tile: str = ""  # the shorter name on its button on Today and Plan, with an icon from includes/_icon.html
     icon: str = ""
     needs: str = ""  # another module it adds to: off while that one is off. That one comes first in MODULES
 

@@ -1,0 +1,2 @@
+{# links: [{tile, icon, url}], label: what the group is called, wide: up to four to a row on a wide page. #}
+<nav class="p12-tiles{% if wide %} p12-tiles--wide{% endif %}" aria-label="{{ label }}">{% for l in links %}<a href="{{ l.url }}">{% include "project12/includes/_icon.html" with name=l.icon only %}{{ l.tile }}</a>{% endfor %}</nav>

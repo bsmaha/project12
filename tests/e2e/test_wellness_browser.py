@@ -121,3 +121,30 @@ def test_the_buttons_on_today_for_every_mix_of_features(new_page, settings, size
         full = page.locator(".p12-tiles").bounding_box()["width"]
         assert (boxes[-1]["width"] > full - 1) == (len(want) % 2 == 1), on  # an odd one out fills its row
     assert not page.errors
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["no-own-program", "own-program"])
+@pytest.mark.parametrize("size", [NARROW, {}, DESKTOP], ids=["narrow", "phone", "desktop"])
+def test_the_buttons_at_the_bottom_of_plan(new_page, settings, size, own):
+    settings.P12_PHOTOS, settings.P12_OWN_PROGRAM = True, own
+    u = member()
+    page = new_page(u, **size)
+    first = [("Your whole year", "/app/plan/year/")] + ([("Build your own program", "/app/program/")] if own else [])
+    for n in range(len(TILES) + 1):
+        on = {t[0] for t in TILES[::-1][:n]}
+        services.set_enabled(u, on)
+        want = first + [t[1:] for t in TILES if t[0] in on]
+        page.goto("/app/plan/")
+        tiles = page.locator(".p12-tiles a")
+        assert [(a.inner_text(), a.get_attribute("href")) for a in tiles.all()] == want
+        assert fits(page) and page.locator(".p12-tiles svg[aria-hidden=true] > *").count() >= len(want)
+        assert page.evaluate("[...document.querySelectorAll('.p12-tiles a')].every(a => a.scrollWidth <= a.clientWidth && a.scrollHeight <= a.clientHeight)")
+        nav = page.locator(".p12-tiles").bounding_box()
+        days, last = page.locator(".p12-plan").last.bounding_box(), tiles.last.bounding_box()
+        assert nav["y"] >= days["y"] + days["height"] and last["height"] >= 44
+        assert last["x"] + last["width"] > nav["x"] + nav["width"] - 1  # the last row is filled
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        bar = page.locator(".p12-tabbar").bounding_box()
+        last = tiles.last.bounding_box()
+        assert last["y"] + last["height"] <= bar["y"] or bar["y"] + bar["height"] <= last["y"]  # not under the tab bar
+    assert not page.errors

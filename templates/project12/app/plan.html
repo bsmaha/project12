@@ -11,10 +11,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
       <div><h1 class="p12-h1" style="font-size:2.125rem">Plan</h1><p class="p12-lede">{{ plan.stage_label }} · {{ plan.summary }}</p></div>
       {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
     </div>
-    <a class="p12-agenda__add" href="{% url 'year' %}">See your whole year</a>
-{% if own_program %}    <a class="p12-agenda__add" href="{% url 'own_program' %}">{% if own_program.id %}Your program{% else %}Build your own program{% endif %}</a>
-{% endif %}{% for l in module_links %}    <a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>
-{% endfor %}    {% if suggestions %}
+    {% if suggestions %}
     <section class="p12-panel p12-panel--outline" aria-labelledby="p12-sugg" style="display:grid;gap:12px">
       <h2 id="p12-sugg" style="margin:0;font-size:1.1875rem">Suggested changes</h2>
       <p style="margin:0;color:var(--p12-muted)">Based on your recent sessions. Nothing changes unless you accept; only future sessions change.</p>
@@ -60,6 +57,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
     </section>
     {% endfor %}
     <p style="margin:0;color:var(--p12-muted)">Rest days never move. Postponing shifts only future, unstarted sessions.</p>
+    {% include "project12/includes/_tiles.html" with links=tiles label="More for your plan" wide=True only %}
   </main>
   {% include "project12/includes/_tabbar.html" with active="plan" %}
 </div>

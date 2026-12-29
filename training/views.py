@@ -718,9 +718,11 @@ def plan(request):
     own = engine.own_program(version.template) if version else None
     if own:
         ctx["plan"]["stage_label"] = f"{own['name']} · Stage {own['stage']} of {own['of']}, {own['stage_name']}"
-    ctx["own_program"] = own or programs.released()
     ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
-    ctx["module_links"] = wellness.links(user)
+    ctx["tiles"] = [{"tile": "Your whole year", "icon": "calendar", "url": reverse("year")}]
+    if own or programs.released():
+        ctx["tiles"].append({"tile": "Your program" if own else "Build your own program", "icon": "clipboard", "url": reverse("own_program")})
+    ctx["tiles"] += wellness.links(user)
     return render(request, "project12/app/plan.html", ctx)
 
 

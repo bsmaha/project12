@@ -27,7 +27,7 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 
 ## Where it shows
 - **Today**: "Also today" under the workout card, ordered by time, with any-time entries last. It also shows on rest days and while the plan is paused. Below it, one button per optional page that is on (`tile` and `icon` in `modules.py`), two to a row.
-- **Plan**: the same calendar, with an entry count per day. When a module is on, a day opens `/app/day/<date>/`: that day's workout or rest, then its entries.
+- **Plan**: the same calendar, with an entry count per day. When a module is on, a day opens `/app/day/<date>/`: that day's workout or rest, then its entries. The same buttons are at the bottom, after **Your whole year** and the member's own program.
 
 ## Reminders
 `send_reminders` still sends one reminder email a day at most, at the time chosen in Profile → Reminders. Each module needs its own opt-in there. The email names the workout as before and only counts entries: no titles, notes or module names. Unsubscribing turns all of it off. Entries added after that day's email went out are not emailed, and there are no per-entry reminder times yet.

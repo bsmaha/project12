@@ -23,7 +23,7 @@ def test_open_the_year_from_the_plan(new_page, settings, size):
     planner.start_plan(u, u.profile.today())
     page = new_page(u, **SIZES[size])
     page.goto("/app/plan/")
-    page.click("text=See your whole year")
+    page.click("text=Your whole year")
     page.wait_for_selector("h1:has-text('Your year')")
     page.locator("summary").nth(1).click()
     assert "Low-bar row" in page.locator("details[open]").inner_text()
