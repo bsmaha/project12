@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from . import catalog, loads, planner
+from . import library, loads, planner
 from accounts.models import Profile
 
 from .models import ClientReceipt, ScheduledSession, SessionExercise, SetResult
@@ -321,7 +321,7 @@ def _choose_weight(user, attempt_pk, label):
     _check_trainable(a.session)
     if a.stop_reason == "withdrawn":
         raise Refused("That exercise isn't available yet.")
-    if a.exercise.slug not in catalog.LOADED or label not in weight_options(a, Profile.objects.get(user=user)):
+    if not library.takes(a.exercise.slug) or label not in weight_options(a, Profile.objects.get(user=user)):
         raise Refused("Choose one of the weights shown.")
     a.load_chosen = label
     a.save(update_fields=["load_chosen"])

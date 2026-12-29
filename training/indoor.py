@@ -17,7 +17,7 @@ from django.db import OperationalError, transaction
 from accounts.models import Profile
 
 from . import engine, loads, planner, safety
-from .models import Exercise, ScheduledSession, SessionExercise
+from .models import ScheduledSession, SessionExercise
 from .workouts import OVERDUE_DAYS, Refused, close_stale, todays_session
 
 PLACES = dict(ScheduledSession.PLACES)
@@ -38,10 +38,6 @@ def _original(session):
             "minutes": session.minutes, "short": session.short}
 
 
-def _exercises():
-    return {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
-
-
 def build(session, profile, place):
     """What the session would be at `place`, without writing anything: {"rows", "items", "missing", "minutes", "shorter",
     "digest"}. Raises Refused when nothing in it can be done there."""
@@ -49,7 +45,7 @@ def build(session, profile, place):
         raise Refused("Choose indoor equipment or bodyweight only.")
     if place == "indoor" and profile.indoor_equipment is None:
         raise Refused("List your indoor equipment first.")
-    exercises, stage = _exercises(), safety.member_stage(session.plan_version)
+    exercises, stage = planner.exercises_for(session.user), safety.member_stage(session.plan_version)
     original, own = _original(session), bool(engine.own_program(session.plan_version.template))
     items, rows, missing = [], [], []
     for it in original["items"]:
@@ -113,7 +109,7 @@ def _write(session, items, exercises):
 
 
 def _apply(session, place, new):
-    _write(session, new["items"], _exercises())
+    _write(session, new["items"], planner.exercises_for(session.user))
     session.planned = {**new["original"], "missing": new["missing"]}
     session.place, session.minutes = place, new["minutes"]
     session.save(update_fields=["place", "planned", "minutes"])
@@ -121,7 +117,7 @@ def _apply(session, place, new):
 
 def _restore(session, profile):
     """Back to the planned session, as long as the member may still do all of it."""
-    exercises, stage, o = _exercises(), safety.member_stage(session.plan_version), _original(session)
+    exercises, stage, o = planner.exercises_for(session.user), safety.member_stage(session.plan_version), _original(session)
     for it in o["items"]:
         ex = planner.resolve_exercise(it["exercise"], profile, exercises, stage)
         if ex is None or ex.slug != it["exercise"]:

@@ -7,8 +7,16 @@ User = settings.AUTH_USER_MODEL
 UNIT_CHOICES = [("reps", "reps"), ("seconds", "seconds")]
 
 
+class CatalogManager(models.Manager):
+    """The catalog only. A member's own exercises are private, so a query has to ask for them: `Exercise.every`."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(program__isnull=True)
+
+
 class Exercise(models.Model):
-    """The reviewed catalog. `slug` is the stable ID used in exports and imports."""
+    """The catalog, and members' own exercises from their programs (`program` set, training/library.py). `slug` is the stable ID
+    used in exports and imports."""
 
     slug = models.SlugField(max_length=60, unique=True)
     name = models.CharField(max_length=80)
@@ -31,6 +39,13 @@ class Exercise(models.Model):
     # starter = the owner's starter program; draft = no exercise professional has reviewed it; reviewed = one has
     review_status = models.CharField(max_length=10, default="starter",
                                      choices=[("starter", "Starter"), ("draft", "Draft"), ("reviewed", "Reviewed")])
+    # only for a member's own exercise, which starts with their program and never changes after that
+    program = models.ForeignKey("Program", null=True, blank=True, on_delete=models.CASCADE, related_name="+", editable=False)
+    equipment_all = models.JSONField(default=list, blank=True, editable=False)  # needs every one of these codes too
+    takes = models.JSONField(default=list, blank=True, editable=False)  # kinds of listed weight it can use (training/loads.py)
+
+    objects = CatalogManager()  # the first is Django's default, so admin and get_object_or_404 never see an own exercise either
+    every = models.Manager()
 
     class Meta:
         ordering = ["stage", "name"]
@@ -40,7 +55,7 @@ class Exercise(models.Model):
 
     def usable_with(self, equipment):
         from .catalog import ALSO_NEEDS
-        if not set(ALSO_NEEDS.get(self.slug, [])) <= set(equipment):
+        if not {*ALSO_NEEDS.get(self.slug, []), *self.equipment_all} <= set(equipment):
             return False
         return not self.equipment_any or bool(set(self.equipment_any) & set(equipment))
 

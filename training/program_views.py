@@ -7,13 +7,14 @@ import re
 
 from django.contrib import messages
 from django.http import Http404, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOICES, WEEKDAY_CODES, WEEKDAYS
 
-from . import loads, programs, stages, year
+from . import library, loads, programs, stages, year
 from . import program_file as F
+from .presenters import exercise_view
 from .settings_views import Bound
 from .views import _date, _int, app_view
 
@@ -39,6 +40,7 @@ def home(request, errors=None, pasted=""):
         raise Http404
     ctx = {"active": active, "draft": draft, "open": open_, "errors": errors or [], "pasted": pasted, "max_kb": F.MAX_BYTES // 1024}
     if active:
+        ctx["exercises"] = programs.own_exercises(user)
         ctx["waiting"] = active.starts > user.profile.today()
     if draft and draft.answers:
         ctx["prompt"] = programs.prompt_for(user, draft.answers)
@@ -103,15 +105,17 @@ def questions(request):
 @require_POST
 @program_view
 def load(request):
-    f, text = request.FILES.get("file"), request.POST.get("text", "")
+    f, text, notes = request.FILES.get("file"), request.POST.get("text", ""), []
     if f is not None and f.size > F.MAX_BYTES:
         return home(request, errors=[f"A program file can't be larger than {F.MAX_BYTES // 1024} KB."])
     try:
-        errors = programs.save_file(request.user, f.read() if f is not None else text)
+        errors = programs.save_file(request.user, f.read() if f is not None else text, notes)
     except F.Unreadable as e:
         errors = [str(e)]
     if errors:
         return home(request, errors=errors, pasted="" if f is not None else text[:F.MAX_BYTES])
+    for n in notes[:5]:
+        messages.info(request, n)
     return redirect("own_program_preview")
 
 
@@ -126,6 +130,7 @@ def preview(request):
     errors, warnings, data = programs.check(user, d.data, d.answers)
     ctx = {"draft": d, "errors": errors, "fix": F.fix_message(errors) if errors else ""}
     if data:
+        own = data.get("exercises") or []
         new, listed = programs.as_trained(p, d.answers, data), programs.as_trained(p, d.answers)
         changes = []
         if p.session_minutes != new.session_minutes:
@@ -133,8 +138,9 @@ def preview(request):
         changes += _equipment_changes(p, listed)
         ctx.update(data=data, warnings=warnings, changes=changes, shorter=F.shorter_message(warnings), seen=programs.token(d, p), today=today,
                    latest=today + dt.timedelta(days=programs.START_WITHIN_DAYS), paused=bool(p.paused_at), replaces=programs.current(user),
-                   weeks=sum(s["weeks"] for s in data["stages"]), year=year.program_year(user, data, today),
-                   stages=[{"n": n, **s, "needed": F.sessions_needed(s), "days": [
+                   weeks=sum(s["weeks"] for s in data["stages"]), own=own)
+        with library.using(own):
+            ctx.update(year=year.program_year(user, data, today), stages=[{"n": n, **s, "needed": F.sessions_needed(s), "days": [
                        {"day": F.DAY_NAMES[w["day"]], "title": w["title"], "rows": [year.own_row(x) for x in w["exercises"]]} for w in s["workouts"]],
                        "done": _done_text(s.get("move_on_when"))} for n, s in enumerate(data["stages"], start=1)])
     return render(request, "project12/app/program/preview.html", ctx)
@@ -190,6 +196,21 @@ def leave(request):
         messages.info(request, "You're back on the Project12 plan from today. Your history stays.")
         return redirect("plan")
     return render(request, "project12/app/program/leave.html", {"program": program})
+
+
+@app_view()
+def exercise(request, pk):
+    """One of the member's own exercises: its steps, and its video, which they can replace or remove."""
+    ex = get_object_or_404(programs.own_exercises(request.user), pk=pk)
+    error = ""
+    if request.method == "POST":
+        link = "" if "remove" in request.POST else request.POST.get("video", "").strip()
+        if programs.set_video(ex, link) and (link or "remove" in request.POST):
+            messages.info(request, "The video is changed." if link else "The video is removed.")
+            return redirect("own_program_exercise", pk=ex.pk)
+        error = "Paste a full https link to one YouTube video."
+    return render(request, "project12/app/program/exercise.html", {"exercise": ex, "demo": exercise_view(ex, request.user), "error": error,
+                                                                  "typed": request.POST.get("video", "")[:300]}, status=400 if error else 200)
 
 
 @require_POST

@@ -704,7 +704,7 @@ def test_notes_show_volume_recovery_and_later_jumps(member, client_for):
     errors, notes, _ = programs.check(member, data, {**ANSWERS, "minutes": 60})
     text = " ".join(notes)
     assert errors == [] and "takes longer" not in text  # it fits the time, and still says how much it is
-    for said in ("Stage 2 goes above what the Project12 plan uses: Bodyweight squat up to 8 × 8", "sets of ", "days in a row (Monday and Tuesday)", "They repeat ",
+    for said in ("Stage 2 goes above Project12's usual numbers: Bodyweight squat up to 8 × 8", "sets of ", "days in a row (Monday and Tuesday)", "They repeat ",
                  "Stage 2 is a big step up: Bodyweight squat starts at 8 × 8, after at most 2 × 12", "Stage 2 starts with 72 sets a week, after at most 6 in stage 1"):
         assert said in text, (said, notes)
     assert not [n for n in notes if n.startswith("Stage 1")]

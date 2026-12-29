@@ -90,6 +90,9 @@ class ExerciseVideoAdmin(admin.ModelAdmin):
     actions = [approve, reject]
     readonly_fields = ("skip_count", "reviewed_by", "reviewed_at", "checked_at", "preview")
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(exercise__program__isnull=True)  # members' own exercises are private
+
     @admin.display(description="Reports")
     def open_reports(self, obj):
         return obj.reports.filter(resolved=False).count()

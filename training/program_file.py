@@ -10,11 +10,11 @@ import math
 import re
 import unicodedata
 
-from . import catalog, engine, loads
+from . import catalog, engine, library, loads
 from . import stages as S
 
 FORMAT = "project12.program.v1"
-MAX_BYTES = 64 * 1024
+MAX_BYTES = 128 * 1024
 MINUTES = (10, 15, 20, 30, 45, 60, 75, 90, 120)  # to choose from; a file may have any number up to the longest workout
 MAX_MINUTES = engine.OWN_MAX_MINUTES
 MIN_STAGES, MAX_STAGES = 1, 8
@@ -39,7 +39,14 @@ RULES = {
 }
 TIME_RULE = ("Time: 180 seconds of warm-up, plus for each exercise 30 seconds + sets x work + (sets - 1) x rest. Work is 3 seconds per rep, "
              "or the seconds of a hold, and double when it says \"each side\".")
-TOP_KEYS = {"format", "name", "summary", "minutes", "stages"}
+TOP_KEYS = {"format", "name", "summary", "minutes", "stages", "exercises"}
+MAX_OWN = 40
+OWN_ID = re.compile(r"my-[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
+TYPES = ("Pull", "Push", "Legs", "Core", "Shoulder care", "Mobility", "Full body", "Cardio")
+GEAR_CODES = ("high_bar", "low_bar", "rings", "parallel_bars", "band", "dumbbell", "step", "bench")
+WEIGHTS = ("dumbbell", "pair", "kettlebell")
+OWN_KEYS = {"id", "name", "type", "unit", "each_side", "equipment", "other_equipment", "weights", "overhead", "steps", "stop_if", "rest_seconds", "video"}
+OVERHEAD_WORDS = re.compile(r"\b(hang(?:s|ing)?|overhead|above (?:your|the) head|(?:pull|chin|muscle)[ -]?ups?|handstands?|pull[ -]?downs?)\b", re.I)
 STAGE_KEYS = {"name", "purpose", "weeks", "workouts", "move_on_when"}
 
 
@@ -79,7 +86,7 @@ def parse(raw):
 def allowed(inp):
     """The exercises this member may be given, in catalog order: usable with their equipment, safety answers and this server."""
     return [e for e in catalog.EXERCISES if e["stage"] in S.active_stages() and engine.usable(e["slug"], inp)
-            and (e["slug"] not in catalog.LOADED or loads.options(e["slug"], inp.get("gear")))]
+            and (not library.takes(e["slug"]) or loads.options(e["slug"], inp.get("gear")))]
 
 
 def usual(slug, inp):
@@ -93,7 +100,7 @@ def unit_of(slug):
 
 def rules_for(slug):
     first = "add_time" if unit_of(slug) == "seconds" else "add_reps"
-    return ["hold", first] + (["add_weight"] if slug in catalog.LOADED else []) + ["add_sets"]
+    return ["hold", first] + (["add_weight"] if library.takes(slug) else []) + ["add_sets"]
 
 
 def bad_text(s):
@@ -125,6 +132,10 @@ def _whole(v):
 
 def _short(v):
     return str(v)[:40]
+
+
+def _flag(v):
+    return v is True or v is False
 
 
 class _Check:
@@ -173,6 +184,84 @@ class _Check:
         if not _whole(out["minutes"]) or not MINUTES[0] <= out["minutes"] <= MAX_MINUTES:
             self.error("The file", f"\"minutes\" must be {_range(MINUTES[0], MAX_MINUTES)}.")
             out["minutes"] = None
+        own = self.own_exercises(data.get("exercises"))
+        if own is None:
+            return None
+        with library.using(own):
+            self.allowed |= {d["id"] for d in own if engine.usable(d["id"], self.inp)}
+            return self.program(data, out, own)
+
+    def own_exercises(self, rows):
+        """The checked definitions of the exercises the file brings itself, or None when one of them is wrong."""
+        if rows is None:
+            return []
+        if not isinstance(rows, list) or len(rows) > MAX_OWN:
+            self.error("The file", f"\"exercises\" must be a list of at most {MAX_OWN} exercises of your own.")
+            return None
+        before = len(self.errors)
+        found = [self.own_exercise(d) for d in rows]
+        if len(self.errors) > before:
+            return None
+        ids = [d["id"] for d in found]
+        for i in sorted({i for i in ids if ids.count(i) > 1}):
+            self.error("exercises", f"{i} is defined twice. Give each exercise its own ID.")
+        return found if len(self.errors) == before else None
+
+    def own_exercise(self, d):
+        if not self.keys(d, OWN_KEYS, "exercises, one of them"):
+            return None
+        slug, before = d.get("id"), len(self.errors)
+        if not isinstance(slug, str) or not OWN_ID.fullmatch(slug):
+            self.error("exercises", f"\"{_short(slug)}\" can't be an ID. Start with my- and use small letters, numbers and dashes, up to 42 characters.")
+            return None
+        out = {"id": slug, "name": self.text(d, "name", slug, 60), "type": d.get("type"), "unit": d.get("unit"), "each_side": d.get("each_side", False),
+               "equipment": d.get("equipment"), "other_equipment": self.text(d, "other_equipment", slug, 80, required=False),
+               "weights": d.get("weights", []), "overhead": d.get("overhead"), "stop_if": self.text(d, "stop_if", slug, 200, required=False),
+               "rest_seconds": d.get("rest_seconds", 75), "video": ""}
+        if out["type"] not in TYPES:
+            self.error(slug, f"\"type\" must be one of {', '.join(TYPES)}.")
+        if out["unit"] not in ("reps", "seconds"):
+            self.error(slug, "\"unit\" must be reps or seconds.")
+        if not _flag(out["each_side"]):
+            self.error(slug, "\"each_side\" must be true or false.")
+        if not _flag(out["overhead"]):
+            self.error(slug, "\"overhead\" is needed: true when I hang from something or my hands go above my head, otherwise false.")
+        for key, known in (("equipment", GEAR_CODES), ("weights", WEIGHTS)):
+            v = out[key]
+            if not isinstance(v, list) or any(x not in known for x in v if isinstance(x, str)) or not all(isinstance(x, str) for x in v):
+                self.error(slug, f"\"{key}\" must be a list with none or some of {', '.join(known)}.")
+            else:
+                out[key] = sorted(set(v))
+        if not _whole(out["rest_seconds"]) or not REST[0] <= out["rest_seconds"] <= REST[1]:
+            self.error(slug, f"\"rest_seconds\" must be from {REST[0]} to {REST[1]}.")
+        steps = d.get("steps")
+        if not isinstance(steps, list) or not 2 <= len(steps) <= 10 or not all(isinstance(x, str) and 0 < len(x.strip()) <= 300 for x in steps):
+            self.error(slug, "\"steps\" must list 2 to 10 short steps that say how to do it, each up to 300 characters.")
+            return None
+        out["steps"] = [" ".join(x.split()) for x in steps]
+        if len(self.errors) > before:
+            return None
+        words = OVERHEAD_WORDS.search(" ".join([out["name"], *out["steps"]]))
+        if self.inp["overhead_restricted"] and (out["overhead"] or words):
+            self.error(slug, "my safety answers rule out hanging and work above the head" + (
+                "." if out["overhead"] else f", and its text says \"{words[0]}\". If it means something else, write it differently.") + " Otherwise use another exercise.")
+            return None
+        out["overhead"] = out["overhead"] or bool(words)  # so that safety answers given later leave it out as well
+        gear = set(self.inp["equipment"])
+        if not set(out["equipment"]) <= gear:
+            self.error(slug, f"needs equipment I didn't list ({', '.join(sorted(set(out['equipment']) - gear))}). Use another exercise.")
+        elif out["weights"] and not set(loads.needs(out["weights"])) & gear:
+            self.error(slug, f"needs a weight I didn't list ({' or '.join(out['weights'])}). Use another exercise.")
+        if d.get("video"):
+            from .videos import linked_id
+            found = linked_id(d["video"])
+            if found:
+                out["video"] = f"https://www.youtube.com/watch?v={found}"
+            else:
+                self.warnings.append(f"The video link of {out['name']} is left out: only a full https link to one YouTube video works.")
+        return out if len(self.errors) == before else None
+
+    def program(self, data, out, own):
         stages = data.get("stages")
         if not isinstance(stages, list) or not MIN_STAGES <= len(stages) <= MAX_STAGES:
             self.error("The file", f"\"stages\" must list {MIN_STAGES} to {MAX_STAGES} stages.")
@@ -181,6 +270,18 @@ class _Check:
         if self.errors:
             return None
         self.whole(out)
+        used = {x["id"] for s in out["stages"] for w in s["workouts"] for x in w["exercises"]}
+        kept = [d for d in own if d["id"] in used]
+        if kept:
+            out["exercises"] = kept
+        names = {e["name"].lower(): e["slug"] for e in catalog.EXERCISES}
+        for d in own:
+            if d["id"] not in used:
+                self.warnings.append(f"{d['name']} isn't in any workout, so it's left out.")
+            elif d["name"].lower() in names:
+                self.warnings.append(f"{d['name']} is also in the Project12 library, with its own steps. This program uses the one from the file.")
+            elif d["other_equipment"]:
+                self.warnings.append(f"{d['name']} needs: {d['other_equipment']}. Project12 can't check that you have it.")
         return None if self.errors else out
 
     def whole(self, out):
@@ -270,8 +371,8 @@ class _Check:
         if not self.keys(it, {"id", "sets", "reps", "seconds", "progress", "up_to", "rest_seconds"}, where + ", an exercise"):
             return None
         slug = it.get("id")
-        if not isinstance(slug, str) or slug not in engine.EXERCISES:
-            self.error(where, f"\"{_short(slug)}\" isn't an exercise ID in my list. Use only the listed IDs.")
+        if not isinstance(slug, str) or slug.startswith(library.STORED) or slug not in engine.EXERCISES:
+            self.error(where, f"\"{_short(slug)}\" isn't an exercise ID in my list, and \"exercises\" doesn't define it.")
             return None
         where = f"{where}, {slug}"
         if slug not in self.allowed:
@@ -379,7 +480,7 @@ def stage_notes(stages, i, inp, known, planned=False):
         if sets > lim["max_sets"] or amount > lim["hi"]:
             above[x["id"]] = max(above.get(x["id"], (0, 0)), (sets, amount), key=lambda t: t[0] * t[1])
     if above:
-        out.append(f"Stage {n} goes above what the Project12 plan uses: " + "; ".join(
+        out.append(f"Stage {n} goes above Project12's usual numbers: " + "; ".join(
             f"{engine.EXERCISES[slug]['name']} up to {dose(*top, slug)} (usually up to {dose(usual(slug, inp)['max_sets'], usual(slug, inp)['hi'], slug)})"
             for slug, top in above.items()) + ".")
     many = [f"{sets} sets of {kind}" for kind, sets in _by_type(s, True).items() if sets > WEEKLY_SETS]
@@ -390,7 +491,7 @@ def stage_notes(stages, i, inp, known, planned=False):
     if len(days) == 7:
         out.append(f"Stage {n} has a workout on all seven days, so there is no rest day.")
     elif pairs:
-        same = [e["name"].lower() for e in catalog.EXERCISES if any(e["slug"] in days[a] & days[b] for a, b in pairs)]
+        same = [engine.EXERCISES[x]["name"].lower() for x in dict.fromkeys(x["id"] for x in items) if any(x in days[a] & days[b] for a, b in pairs)]
         out.append(f"Stage {n} has workouts on days in a row ({'; '.join(f'{DAY_NAMES[a]} and {DAY_NAMES[b]}' for a, b in pairs)}), without a rest day between them"
                    + (f". They repeat {_listed(same)}" if same else "") + ".")
     if i:
@@ -541,9 +642,11 @@ THE PROGRAM
 - This is general fitness, not treatment. If something I wrote needs a doctor or physiotherapist, tell me.
 
 EXERCISES
-Use only these IDs, exactly as written. Do not invent others. Each line: ID | name | type | usual sets | usual reps or seconds | usual rest | progress allowed
+Prefer these. Use their IDs exactly as written. Each line: ID | name | type | usual sets | usual reps or seconds | usual rest | progress allowed
 {_library(inp)}
 The usual numbers suit most beginners. You may go outside them when that fits me: 1 to {engine.OWN_MAX_SETS} sets, {engine.OWN_AMOUNT['reps'][0]} to {engine.OWN_AMOUNT['reps'][1]} reps, {engine.OWN_AMOUNT['seconds'][0]} to {engine.OWN_AMOUNT['seconds'][1]} seconds. That is only what the app can store, not advice.
+
+If my goal needs an exercise that is not in the list, define it yourself in "exercises" (see FORMAT). Up to {MAX_OWN}, only real, well-known exercises with clear steps.
 
 PROGRESS
 Every exercise has one "progress" rule. Each step happens only after comfortable workouts.
@@ -561,6 +664,14 @@ FORMAT
 - "workouts": one per training day, with "day" ({', '.join(days)}), "title" (up to 60 characters) and "exercises", 1 to {MAX_EXERCISES}, in the order I do them.
 - Each exercise: "id", "sets", "reps" (or "seconds" when it is measured in seconds), "progress" and "up_to", the most reps or seconds in this stage. Leave out "up_to" for hold. "rest_seconds" is optional, {REST[0]} to {REST[1]}.
 - "move_on_when": one exercise of this stage with the "sets" and "reps" (or "seconds") that show I am ready. It must be reachable with that exercise's sets and up_to. Optional in the last stage.
+- "exercises": only if you use exercises of your own, otherwise leave it out. A list next to "stages", one entry for each of them:
+  - "id": starts with my-, like my-reverse-crunch. Use it in the workouts like the other IDs.
+  - "name" (up to 60 characters), "type" ({', '.join(TYPES)}), "unit" ("reps" or "seconds"), "each_side" (true or false).
+  - "equipment": a list with none or some of {', '.join(c for c in GEAR_CODES if c in inp['equipment']) or 'nothing (I have none)'}. Every one listed is needed. Anything else it needs goes in "other_equipment" as text, only if I told you that I have it.
+  - "weights": [] or some of {', '.join(WEIGHTS)}, when it uses one of the weights I listed.
+  - "overhead": true when I hang from something or my hands go above my head, otherwise false.{' My safety answers rule those out.' if inp['overhead_restricted'] else ''}
+  - "steps": 2 to 10 short steps for a beginner. "stop_if": when to stop. "rest_seconds": the usual rest.
+  - "video": optional, one full YouTube link. Only if you are sure that the video exists and shows this exercise. Otherwise leave it out.
 - Add no other fields. Use whole numbers and plain text, no HTML.
 
 EXAMPLE
@@ -590,10 +701,16 @@ def schema():
 
     def text(most, least=1):
         return {"type": "string", "minLength": least, "maxLength": most}
+    flag, some = {"type": "boolean"}, lambda codes: {"type": "array", "items": {"enum": list(codes)}}
+    own = obj({"id": {"type": "string", "pattern": f"^{OWN_ID.pattern}$"}, "name": text(60), "type": {"enum": list(TYPES)}, "unit": {"enum": ["reps", "seconds"]},
+               "each_side": flag, "equipment": some(GEAR_CODES), "other_equipment": text(80, 0), "weights": some(WEIGHTS), "overhead": flag,
+               "steps": {"type": "array", "minItems": 2, "maxItems": 10, "items": text(300)}, "stop_if": text(200, 0),
+               "rest_seconds": {"type": "integer", "minimum": REST[0], "maximum": REST[1]}, "video": text(300, 0)},
+              ("each_side", "other_equipment", "weights", "stop_if", "rest_seconds", "video"))
     count = {"type": "integer", "minimum": 1}
     amount = [{"required": ["reps"], "not": {"required": ["seconds"]}}, {"required": ["seconds"], "not": {"required": ["reps"]}}]
-    exercise = obj({"id": {"enum": [e["slug"] for e in catalog.EXERCISES if e["stage"] in S.active_stages() and (
-        e["slug"] not in catalog.FULL_BODY or S.full_body_released())]}, "sets": count, "reps": count, "seconds": count,
+    exercise = obj({"id": {"anyOf": [{"type": "string", "pattern": f"^{OWN_ID.pattern}$"}, {"enum": [e["slug"] for e in catalog.EXERCISES if e["stage"] in S.active_stages() and (
+        e["slug"] not in catalog.FULL_BODY or S.full_body_released())]}]}, "sets": count, "reps": count, "seconds": count,
         "progress": {"enum": list(RULES)}, "up_to": count, "rest_seconds": {"type": "integer", "minimum": REST[0], "maximum": REST[1]}},
         ("reps", "seconds", "up_to", "rest_seconds"))
     done = obj({"exercise": {"type": "string"}, "sets": count, "reps": count, "seconds": count}, ("reps", "seconds"))
@@ -604,4 +721,5 @@ def schema():
                  "move_on_when": {**done, "oneOf": amount}}, ("move_on_when",))
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": FORMAT, **obj({
         "format": {"const": FORMAT}, "name": text(60), "summary": text(400, 0), "minutes": {"type": "integer", "minimum": MINUTES[0], "maximum": MAX_MINUTES},
-        "stages": {"type": "array", "minItems": MIN_STAGES, "maxItems": MAX_STAGES, "items": stage}}, ("summary",))}
+        "stages": {"type": "array", "minItems": MIN_STAGES, "maxItems": MAX_STAGES, "items": stage},
+        "exercises": {"type": "array", "maxItems": MAX_OWN, "items": own}}, ("summary", "exercises"))}

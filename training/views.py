@@ -827,7 +827,7 @@ def progress(request):
         best = []
         # pulling done in an indoor alternative is not a pull-up result (#44)
         sets_logged = sets_logged.exclude(attempt__exercise__pattern=engine.PULL, attempt__session__in=finished.exclude(place=""))
-        for ex in Exercise.objects.filter(unit="reps", pk__in=sets_logged.values("attempt__exercise")).exclude(slug__in=catalog.LOADED):
+        for ex in Exercise.every.filter(unit="reps", takes=[], pk__in=sets_logged.values("attempt__exercise")).exclude(slug__in=catalog.LOADED):
             ex_sets = sets_logged.filter(attempt__exercise=ex).order_by("logged_at")
             firsts = ex_sets[:1]
             top_set = ex_sets.order_by("-actual").first()

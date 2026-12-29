@@ -19,7 +19,7 @@ from django.db import IntegrityError, transaction
 
 from accounts.models import WEEKDAY_CODES, Profile
 
-from . import catalog, engine, planner
+from . import catalog, engine, library, planner
 from . import stages as S
 from .models import AdjustmentDecision, PlanVersion, ScheduledSession
 
@@ -59,10 +59,10 @@ def _item_suggestions(user, versions, meta, today):
         since = engine.prescription_since(versions, slug, sets, target, load)
         attempts = engine.comparable(user, slug, sets, target, since, today, load)
         kinds = [engine.classify(a) for a in attempts]
-        if slug in catalog.LOADED and not load and own:
+        if library.takes(slug) and not load and own:
             attempts = [a for a in attempts if not a.load]  # a day that already has its weight says nothing about this one
             kind, change, why = engine.own_first_load(template, (slug, sets, target, load), attempts, meta["inputs"])
-        elif slug in catalog.LOADED and not load:
+        elif library.takes(slug) and not load:
             kind, change, why = engine.decide_load(slug, attempts, meta["inputs"])
         elif own:
             kind, change, why = engine.decide_own(template, (slug, sets, target, load), kinds, meta, user.profile.session_minutes)
@@ -77,7 +77,7 @@ def _item_suggestions(user, versions, meta, today):
             if main:
                 floors.append((slug, attempts))
             continue
-        need = 1 if slug in catalog.LOADED and not load else 2 if kind in ("reduce", "variant_down") else engine.item_limits(slug, unit, meta).get("evidence", 2)
+        need = 1 if library.takes(slug) and not load else 2 if kind in ("reduce", "variant_down") else engine.item_limits(slug, unit, meta).get("evidence", 2)
         evidence = ",".join(str(a.session_id) for a in attempts[:need])
         name, sfx = _name(slug), _unit_suffix(slug)
         now = f"{sets} × {target}{sfx}" + (f" with {load}" if load else "")

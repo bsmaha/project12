@@ -15,12 +15,12 @@
   <div data-p12-video-slot></div>
   <div class="p12-actionbar__row" data-p12-video-controls hidden>
     {% if exercise.videos|length > 1 %}<button type="button" class="p12-btn" data-p12-video-next>Different video <span class="p12-sr">, </span><span style="font-weight:500;font-size:.8125rem" data-p12-video-pos></span></button>{% endif %}
-    <button type="button" class="p12-btn" data-p12-video-report>Report video</button>
+    {% if not exercise.own %}<button type="button" class="p12-btn" data-p12-video-report>Report video</button>{% endif %}
     <button type="button" class="p12-btn" data-p12-video-close>{% if current_set %}Back to set {{ current_set.number }}{% else %}Close video{% endif %}</button>
   </div>
 </div>
-{% if current_set %}<details class="p12-video__fallback"><summary><strong>How to do it</strong></summary>{{ exercise.instructions|linebreaks }}<p style="margin:0;color:var(--p12-muted)">If the video differs, follow these steps. Tell us with Report video.</p></details>{% endif %}
+{% if current_set %}<details class="p12-video__fallback"><summary><strong>How to do it</strong>{% if exercise.own %} · from your program, not reviewed{% endif %}</summary>{{ exercise.instructions|linebreaks }}<p style="margin:0;color:var(--p12-muted)">{% if exercise.own %}The link came with your program and nobody checked it. If the video differs, follow these steps. <a href="{% url 'own_program_exercise' exercise.pk %}">Change or remove the video</a>{% else %}If the video differs, follow these steps. Tell us with Report video.{% endif %}</p></details>{% endif %}
 {% else %}
-<details class="p12-video__fallback"><summary><strong>How to do it</strong> · video not available yet</summary>{{ exercise.instructions|linebreaks }}</details>
+<details class="p12-video__fallback"><summary><strong>How to do it</strong> · {% if exercise.own %}from your program, not reviewed{% else %}video not available yet{% endif %}</summary>{{ exercise.instructions|linebreaks }}</details>
 {% endif %}
 {% endwith %}

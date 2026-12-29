@@ -230,6 +230,7 @@ urlpatterns = [
     path("app/program/discard/", prv.discard, name="own_program_discard"),
     path("app/program/file/", prv.download, name="own_program_file"),
     path("app/program/format/", prv.file_format, name="own_program_format"),
+    path("app/program/exercise/<int:pk>/", prv.exercise, name="own_program_exercise"),
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),

@@ -85,3 +85,41 @@ def test_from_a_question_to_a_program_on_the_calendar(new_page, settings, size, 
     page.click("button:has-text('Go back to the Project12 plan')")
     page.wait_for_selector("text=/back on the Project12 plan/")
     assert not page.errors
+
+
+@pytest.mark.parametrize("size", ["phone", "narrow"])
+def test_an_exercise_from_the_file_in_a_workout(new_page, settings, size):
+    from training import catalog as c
+    from training.models import Exercise, ExerciseAlternative
+    settings.P12_OWN_PROGRAM = settings.P12_FULL_BODY = True
+    settings.P12_ACTIVE_STAGES = "1,2,3,4,5"
+    c.load_catalog(Exercise, ExerciseAlternative)
+    u = make_user(equipment=[], session_minutes=15)
+    today = u.profile.today()
+    planner.start_plan(u, today)
+    crunch = {"id": "my-reverse-crunch", "name": "Reverse crunch", "type": "Core", "unit": "reps", "equipment": [], "overhead": False,
+              "steps": ["Lie on your back.", "Curl your knees toward your chest.", "Lower slowly."], "stop_if": "Your back hurts.",
+              "other_equipment": "Exercise mat", "video": "https://youtu.be/abcdefghijk"}
+    data = {"format": program_file.FORMAT, "name": "Core Year", "summary": "", "minutes": 15, "exercises": [crunch], "stages": [
+        {"name": "All year", "purpose": "Synthetic", "weeks": 52, "workouts": [{"day": program_file.DAYS[today.weekday()], "title": "Core", "exercises": [
+            {"id": "my-reverse-crunch", "sets": 2, "reps": 10, "progress": "add_reps", "up_to": 20}]}]}]}
+    page = new_page(u, **{**SIZES[size], **({"device_scale_factor": 2} if SHOTS else {})})
+    page.goto("/app/program/")
+    page.fill("[name=text]", json.dumps(data))
+    page.click("text=Check it and show me")
+    page.wait_for_selector("text=Exercises from this file")
+    look(page, f"{size}-own-1-preview")
+    page.click("text=Approve and start")
+    page.wait_for_selector("text=/Core Year starts today/")
+    page.goto("/app/")
+    page.locator("form button.p12-btn--primary, a.p12-btn--primary").first.click()
+    page.wait_for_selector("h1:has-text('Reverse crunch')")
+    page.click("summary:has-text('How to do it')")
+    assert "nobody checked it" in page.locator("details[open]").inner_text()
+    look(page, f"{size}-own-2-workout")
+    page.click("text=Change or remove the video")
+    page.wait_for_selector("h1:has-text('Reverse crunch')")
+    look(page, f"{size}-own-3-exercise")
+    page.click("text=Remove the video")
+    page.wait_for_selector("text=The video is removed.")
+    assert not page.errors
