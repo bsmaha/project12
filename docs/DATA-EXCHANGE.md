@@ -28,3 +28,8 @@ Code: `wellness/exchange.py`. Nutrition, supplements, measurements and photo che
 - Unknown fields, wrong units, impossible dates, HTML, ids of another member and oversized files are refused, with the place in the file.
 
 **What is kept.** `ImportAudit` keeps the file name, time, status and the number of changes. The uploaded content is health data, so it is deleted on import, when another file is uploaded, when that feature's data is deleted, and otherwise after a day by the `send_reminders` job. Staff can't see it in the admin.
+
+## Own programs (#66)
+
+A program file (`project12.program.v1`) is loaded under Plan, Build your own program, not here: [OWN-PROGRAM.md](OWN-PROGRAM.md). The export
+lists the member's programs as `own_programs`. A plan revision can't change an own program.

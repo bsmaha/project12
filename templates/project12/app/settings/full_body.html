@@ -1,22 +1,18 @@
 {% extends "project12/app/settings/_base.html" %}
 {% comment %}form: Bound(focus, unit, pairs, singles, kettlebells, bench); focus_choices: [(code, label, note)].{% endcomment %}
-{% block title %}Full-body training · Project12{% endblock %}
+{% block title %}{% if own %}Weights{% else %}Full-body training{% endif %} · Project12{% endblock %}
 {% block fields %}
-<h1 class="p12-h1">Full-body training</h1>
+{% if own %}<h1 class="p12-h1">Weights</h1>
+<p class="p12-lede">The weights your own program can use. You see your workouts before anything changes.</p>
+{% else %}<h1 class="p12-h1">Full-body training</h1>
 <p class="p12-lede">Adds legs, pressing and core to your pull-up plan, on the same days and in the same session length. You see the new plan before anything changes.</p>
 {% if not released %}<p role="note" style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)"><strong>Not available yet.</strong> This site hasn't turned these exercises on. You can save your choice and weights now. Your plan stays on pull-ups until then.</p>{% endif %}
 <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Focus</legend>
   {% for code, label, note in focus_choices %}<label class="p12-option"><input type="radio" name="focus" value="{{ code }}" {% if code == form.focus.value %}checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ label }}</span><span class="p12-option__note">{{ note }}</span></span></label>{% endfor %}
 </fieldset>
-<h2 style="margin:8px 0 0;font-size:1.1875rem">Weights you have</h2>
+{% endif %}<h2 style="margin:8px 0 0;font-size:1.1875rem">Weights you have</h2>
 <p style="margin:0">Nothing here is required. Without weights, your plan uses versions that need none. Not sure what one weighs? Leave it out.</p>
-<fieldset class="p12-chips" style="grid-template-columns:repeat(2,minmax(0,1fr))"><legend class="p12-legend">Unit</legend>
-  {% for u in units %}<label class="p12-chip"><input type="radio" name="unit" value="{{ u }}" {% if u == form.unit.value %}checked{% endif %}><span>{{ u }}</span></label>{% endfor %}
-</fieldset>
-<label class="p12-field">Dumbbell pairs<input type="text" name="pairs" inputmode="text" autocomplete="off" maxlength="200" value="{{ form.pairs.value }}" aria-describedby="p12-w-help">{% for e in form.pairs.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}<span class="p12-help" id="p12-w-help">The weight of one of the two, with spaces between: 5 7.5 10</span></label>
-<label class="p12-field">Single dumbbells<input type="text" name="singles" autocomplete="off" maxlength="200" value="{{ form.singles.value }}">{% for e in form.singles.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
-<label class="p12-field">Kettlebells<input type="text" name="kettlebells" autocomplete="off" maxlength="200" value="{{ form.kettlebells.value }}">{% for e in form.kettlebells.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
-<label class="p12-option"><input type="checkbox" name="bench" value="1" {% if form.bench.value %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">Sturdy flat bench</span></span></label>
+{% include "project12/includes/_weights_fields.html" %}
 <p style="margin:0;color:var(--p12-muted)">Bars, rings and bands are under <a href="{% url 'settings_equipment' %}">Equipment</a>. No exercise professional has reviewed these exercises. General fitness, not medical advice: ask a clinician first if you have an injury or a heart, back or joint condition.</p>
 {% endblock %}
 {% block submit %}<button class="p12-btn p12-btn--primary">Review my plan</button>{% endblock %}

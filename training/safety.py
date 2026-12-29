@@ -48,13 +48,14 @@ def is_mobility(slug):
     return bool(e) and e.get("pattern") == MOBILITY_PATTERN
 
 
-def dose_error(slug, sets, target, stage):
-    """Why (slug, sets, target) is outside that exercise's limits at this stage, or None."""
+def dose_error(slug, sets, target, stage, own=False):
+    """Why (slug, sets, target) is outside that exercise's limits at this stage, or None. `own`: in a member's own program,
+    whose numbers are their choice."""
     e = engine.EXERCISES.get(slug)
     if e is None:
         return "Unknown exercise."
     unit = e.get("unit", "reps")
-    lim = engine.item_limits(slug, unit, {"stage": stage, "inputs": {}})
+    lim = engine.own_range(slug) if own else engine.item_limits(slug, unit, {"stage": stage, "inputs": {}})
     if sets > lim["max_sets"]:  # fewer is fine: a swap part-way carries only the sets still to do
         return f"{e['name']} takes at most {lim['max_sets']} sets."
     if not lim["lo"] <= target <= lim["hi"]:
@@ -179,4 +180,5 @@ def swap_error(attempt, alternative):
         return "That exercise isn't available yet."
     pending = attempt.sets.filter(status="pending").count() if attempt.pk else attempt.sets_planned
     stage = member_stage(attempt.session.plan_version)
-    return dose_error(alternative.slug, pending or attempt.sets_planned, attempt.target, stage)
+    own = attempt.session.kind == "strength" and bool(engine.own_program(attempt.session.plan_version.template))
+    return dose_error(alternative.slug, pending or attempt.sets_planned, attempt.target, stage, own)

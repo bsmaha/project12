@@ -65,10 +65,11 @@
     <section class="p12-panel" aria-labelledby="p12-week" style="display:grid;gap:8px"><h2 id="p12-week" style="margin:0;font-size:1.1875rem">Your strength days</h2>
       {% for d in week %}<div><strong>{{ d.title }}</strong> <span style="color:var(--p12-muted)">· about {{ d.minutes }} min</span>
         <ul style="margin:4px 0 0;padding-left:1.2em">{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endfor %}</section>
+    {% if own_program %}<p style="margin:0">Have another goal? Start this plan, then let the AI you already use write your own program. You keep this plan until you approve the new one.</p>{% endif %}
     <p class="p12-lede">Easy on purpose. Every setting lives in Profile, and changes are previewed before your plan changes.</p>
   {% endif %}
   </main>
-  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary" name="next" value="1">{% if step == total %}Start my plan{% elif step == 6 %}Continue{% else %}Next{% endif %}</button></div>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary" name="next" value="1">{% if step == total %}Start my plan{% elif step == 6 %}Continue{% else %}Next{% endif %}</button>{% if step == total and own_program %}<button class="p12-btn" name="own" value="1">Build my own program instead</button>{% endif %}</div>
 </form>
 {% endblock %}
 {% block scripts %}<script src="{% static 'project12/js/workout.js' %}" defer></script>{% endblock %}

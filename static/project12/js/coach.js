@@ -14,12 +14,19 @@
     }
     // Copy the connector address (MCP settings).
     var c = e.target.closest('[data-p12-copy]');
-    if (c && navigator.clipboard) {
+    if (c) {
       var src = document.getElementById(c.getAttribute('data-p12-copy'));
-      navigator.clipboard.writeText(src.textContent.trim()).then(function () {
-        var old = c.textContent; c.textContent = 'Copied';
-        setTimeout(function () { c.textContent = old; }, 2000);
-      });
+      var old = c.getAttribute('data-p12-label') || c.textContent;
+      c.setAttribute('data-p12-label', old);
+      var say = function (text) { c.textContent = text; setTimeout(function () { c.textContent = old; }, 3000); };
+      // Some browsers refuse the clipboard: then the text is shown and selected, ready to copy by hand.
+      var select = function () {
+        var box = src.closest('details'); if (box) box.open = true;
+        window.getSelection().selectAllChildren(src);
+        say('Selected. Copy it now');
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(src.textContent.trim()).then(function () { say('Copied'); }, select);
+      else select();
     }
   });
 })();

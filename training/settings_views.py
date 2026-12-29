@@ -12,7 +12,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, 
 from wellness import services as wellness
 from wellness.modules import BY_CODE
 
-from . import engine, indoor, loads, planner, stages
+from . import engine, indoor, loads, planner, programs, stages
 from .views import (MINUTE_CHOICES, SAFETY_QUESTIONS, _date, _days_label, _int, app_view, read_safety,
                     rules_out_overhead)
 
@@ -39,8 +39,9 @@ def profile(request):
     p = user.profile
     goal = f"{p.goal_pullups} strict pull-ups" + (f" · check in {p.target_date.strftime('%-d %b %Y')}" if p.target_date else "")
     eq = ", ".join(EQUIPMENT_LABELS[c] for c in p.equipment if c in EQUIPMENT_LABELS) or "Floor, wall and countertop"
+    own = programs.current(user)
     groups = [
-        {"title": "Goal", "rows": [{"label": "Pull-up goal", "value": goal, "url": reverse("settings_goal")}]},
+        {"title": "Goal", "rows": ([{"label": "Your program", "value": own.data["name"], "url": reverse("own_program")}] if own else []) + [{"label": "Pull-up goal", "value": goal, "url": reverse("settings_goal")}]},
         {"title": "Training", "rows": [
             {"label": "Days and session length", "value": f"{_days_label(p.strength_day_list)} · {p.session_minutes} min",
              "url": reverse("settings_schedule")},
@@ -58,7 +59,9 @@ def profile(request):
     on = [BY_CODE[c].label for c in wellness.enabled(user)]
     groups.insert(3, {"title": "Optional features", "rows": [
         {"label": "Nutrition, supplements, measurements and more", "value": ", ".join(on) or "Off", "url": reverse("settings_features")}, *wellness.links(user)]})
-    if "strength" in wellness.enabled(user):
+    if own:
+        groups[1]["rows"].append({"label": "Weights", "url": reverse("settings_full_body"), "value": _gear_note(p.strength_gear)[3:] or "None listed"})
+    elif "strength" in wellness.enabled(user):
         groups[1]["rows"].append({"label": "Full-body training", "url": reverse("settings_full_body"),
                                   "value": ("On" if p.full_body else "Chosen, not available yet" if p.training_focus == "full_body"
                                             else "Off: pull-up plan only") + _gear_note(p.strength_gear)})
@@ -193,14 +196,15 @@ FOCUS_OPTIONS = [("pullups", "Pull-ups only", "The original plan."),
 @app_view()
 def full_body(request):
     p = request.user.profile
-    if "strength" not in wellness.enabled(request.user):
+    if "strength" not in wellness.enabled(request.user) and p.training_focus != "program":
         return HttpResponseForbidden("That feature is off. Turn it on in Profile, under Optional features.", content_type="text/plain")
+    own = p.training_focus == "program"
     gear = p.strength_gear or {}
     form = Bound(focus="full_body" if request.GET.get("focus") == "full_body" else p.training_focus, unit=gear.get("unit", "kg"), bench=bool(gear.get("bench")),
                  **{k: loads.show(gear.get(k)) for k in loads.KINDS})
     if request.method == "POST":
         unit = request.POST.get("unit") if request.POST.get("unit") in loads.UNITS else "kg"
-        focus = "full_body" if request.POST.get("focus") == "full_body" else "pullups"
+        focus = p.training_focus if own else "full_body" if request.POST.get("focus") == "full_body" else "pullups"
         form = Bound(focus=focus, unit=unit, bench=bool(request.POST.get("bench")),
                      **{k: request.POST.get(k, "")[:200] for k in loads.KINDS})
         new, ok = {"unit": unit, "bench": form["bench"]["value"]}, True
@@ -213,9 +217,9 @@ def full_body(request):
             # chosen while it wasn't released: saving the same choice again is how it reaches the plan
             waiting = focus == p.training_focus == "full_body" and p.full_body != planner.is_full_body(planner.latest_version(request.user))
             return propose(request, {"training_focus": focus, "strength_gear": new if loads.count(new) else {}},
-                            "Full-body training changed", force=waiting)
+                            "Weights changed" if own else "Full-body training changed", force=waiting)
     return render(request, "project12/app/settings/full_body.html", {
-        "form": form, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS, "released": stages.full_body_released()})
+        "form": form, "own": own, "focus_choices": FOCUS_OPTIONS, "units": loads.UNITS, "released": stages.full_body_released()})
 
 
 @app_view()
@@ -247,6 +251,9 @@ def safety_answers(request):
 @app_view()
 def schedule_settings(request):
     p = request.user.profile
+    if p.training_focus == "program":
+        messages.info(request, "Your own program sets your training days and length. Load a new version to change them, or go back to the Project12 plan.")
+        return redirect("own_program")
     form = Bound(strength_days=p.strength_day_list, session_minutes=p.session_minutes)
     if request.method == "POST":
         days = [d for d in WEEKDAY_CODES if d in request.POST.getlist("strength_days")]

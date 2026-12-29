@@ -1,0 +1,45 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}data: the checked file; stages: [{n, name, purpose, weeks, needed, days: [{day, title, rows}], done}]; year: training.year.program_year().
+Nothing changes until the form at the end is sent. seen: what was previewed.{% endcomment %}
+{% block title %}Check your program · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen p12-screen--wide">
+  <header class="p12-topbar">{% url 'own_program' as u %}{% include "project12/includes/_back.html" with href=u label="Your program" %}</header>
+  <main class="p12-screen__body">
+  {% if errors %}
+    <h1 class="p12-h1" style="font-size:2.125rem">{{ draft.data.name }}</h1>
+    <section class="p12-alert" role="alert"><strong>This program no longer fits your settings</strong><span>Nothing was changed. Copy this message into the chat with your AI, then load its new answer.</span>
+      <pre class="p12-program__text" id="p12-fix">{{ fix }}</pre>
+      <button class="p12-btn" type="button" data-p12-copy="p12-fix">Copy the message</button><a class="p12-btn" href="{% url 'own_program' %}">Load a new answer</a></section>
+  {% else %}
+    <h1 class="p12-h1" style="font-size:2.125rem">{{ data.name }}</h1>
+    <p class="p12-lede">{{ data.stages|length }} stage{{ data.stages|length|pluralize }}, about {{ weeks }} weeks. Nothing has changed yet.</p>
+    {% if data.summary %}<p style="margin:0">{{ data.summary }}</p>{% endif %}
+    {% if warnings or changes or replaces %}<section class="p12-panel" aria-labelledby="p12-note"><h2 id="p12-note" style="margin:0;font-size:1.1875rem">Good to know</h2>
+      <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">{% if replaces %}<li>It takes the place of {{ replaces.data.name }}.</li>{% endif %}{% for w in warnings %}<li>{{ w }}</li>{% endfor %}{% for c in changes %}<li>{{ c }}</li>{% endfor %}</ul>
+      {% if shorter %}<p style="margin:0">You can start it as it is. Want shorter workouts? Copy this message into the chat with your AI.</p>
+      <details><summary class="p12-program__more">Read the message</summary><pre class="p12-program__text" id="p12-shorter">{{ shorter }}</pre></details>
+      <button class="p12-btn" type="button" data-p12-copy="p12-shorter">Copy the message</button>{% endif %}</section>{% endif %}
+    <section class="p12-panel" aria-labelledby="p12-line"><h2 id="p12-line" style="margin:0;font-size:1.1875rem">The year</h2>
+      <ol class="p12-year">{% for s in year.stages %}<li><span><strong>{{ s.n }}. {{ s.name }}</strong><span>From {{ s.when }}</span></span><i class="p12-year__track" aria-hidden="true"><i style="left:{{ s.left }}%;width:{{ s.width }}%"></i></i></li>{% endfor %}</ol>
+      <p style="margin:0;color:var(--p12-muted)">If you start today, it runs until about {{ year.until }}. These are estimates, not deadlines: a stage gets longer when you need more time.</p></section>
+    <h2 style="margin:8px 0 0;font-size:1.375rem">Stage by stage</h2>
+    <div class="p12-year__months">{% for s in stages %}<section class="p12-panel" aria-label="Stage {{ s.n }}">
+      <h3 style="margin:0;font-size:1.25rem">{{ s.n }}. {{ s.name }}</h3><p style="margin:0">{{ s.purpose }}</p>
+      <dl class="p12-year__facts"><div><dt>Planned length</dt><dd>{{ s.weeks }} weeks</dd></div>
+        {% if not forloop.last %}<div><dt>To move on</dt><dd>{{ s.needed }} full workouts, {{ s.done }}, no pain, and your yes</dd></div>{% endif %}</dl>
+      <details{% if forloop.first %} open{% endif %}><summary>A typical week</summary>{% for d in s.days %}<p style="margin:8px 0 0"><strong>{{ d.day }} · {{ d.title }}</strong></p><ul>{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}</details></section>{% endfor %}</div>
+    <p style="margin:0">On the other days you get the usual 10 minutes of mobility, or rest. The next step always comes from comfortable workouts, never from the date.</p>
+    <p class="p12-panel p12-panel--outline" style="margin:0"><strong>Written by an AI or another person, reviewed by nobody</strong><span>Project12 checked that it can run it with your equipment and safety answers. How hard and how long it is, is up to you: the app accepts a wide range of numbers, and that doesn't mean they are right for you. No exercise professional looked at it. If you have an injury or a heart, back or joint condition, ask a clinician first. Stop when something hurts.</span></p>
+    {% if paused %}<p class="p12-panel" style="margin:0">Your plan is paused, so a program can't start now. It stays here.</p>{% else %}
+    <form class="p12-panel" method="post" action="{% url 'own_program_start' %}">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}">
+      <h2 style="margin:0;font-size:1.25rem">Start this program</h2>
+      <label class="p12-field">Start on<input type="date" name="start_date" value="{{ today|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}" max="{{ latest|date:'Y-m-d' }}" required><span class="p12-help">Until then you keep your current workouts. From then on it replaces them. What you already did stays.</span></label>
+      <button class="p12-btn p12-btn--primary">Approve and start</button><a class="p12-btn" href="{% url 'own_program' %}">Not yet</a></form>{% endif %}
+  {% endif %}
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="plan" %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/coach.js' %}" defer></script>{% endblock %}

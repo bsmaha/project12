@@ -96,10 +96,11 @@ def resolve_exercise(slug, profile, exercises, stage=1, place="", fits=None):
     return None
 
 
-def within_limits(ex, it, kind, stage, profile):
-    """A stored item with its sets and target inside the exercise's limits: stored data never exceeds them."""
+def within_limits(ex, it, kind, stage, profile, own=False):
+    """A stored item with its sets and target inside the exercise's limits: stored data never exceeds them.
+    `own`: from the member's own program, which has wider ones."""
     from . import engine
-    lim = engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
+    lim = engine.own_range(ex.slug) if own else engine.item_limits(ex.slug, ex.unit, {"stage": stage, "inputs": engine.inputs(profile)})
     lo_s = lim["min_sets"] if kind == "strength" else 1
     return {**it, "sets": max(lo_s, min(max(lim["max_sets"], lo_s), int(it["sets"]))),
             "target": max(lim["lo"], min(lim["hi"], int(it["target"])))}
@@ -116,7 +117,10 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
     days = version.template.get(kind) or []
     if not days:
         return None
+    program = version.template["meta"].get("program") if version.template.get("meta") else None
     spec = days[seq % len(days)]
+    if program and kind == "strength":  # each workout of a member's own program has its own weekday
+        spec = next((d for d in days if d.get("day") == WEEKDAY_CODES[day.weekday()]), spec)
     items = [i for i in spec.get("items", []) if week >= int(i.get("from_week", 1))]
     from . import engine, safety
     stage = safety.member_stage(version)
@@ -126,10 +130,10 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
         if ex is not None and kind == "mobility" and not safety.is_mobility(ex.slug):
             continue  # recovery days carry mobility work only, whatever a stored template says
         if ex is not None and all(r[0].pk != ex.pk for r in resolved):
-            resolved.append((ex, within_limits(ex, it, kind, stage, profile)))
+            resolved.append((ex, within_limits(ex, it, kind, stage, profile, bool(program) and kind == "strength")))
     if profile.session_minutes <= 10 and kind == "strength" and not version.template.get("meta"):
         resolved = resolved[:3]  # pre-engine templates only; the engine already fitted v2 templates to the time
-    elif version.template.get("meta"):
+    elif version.template.get("meta") and not (program and kind == "strength"):  # an own program was checked to fit when it was approved
         # a stored day that no longer fits (settings changed, or written before this check): drop items from the end,
         # never the stage's key or required ones, rather than overrun the member's time
         budget = (profile.session_minutes * 60) if kind == "strength" else safety.MOBILITY_BUDGET_S
@@ -165,6 +169,8 @@ def extend(user, until=None, start=None):
     existing = ScheduledSession.objects.filter(user=user)
     last = existing.order_by("-date").values_list("date", flat=True).first()
     day = max(start or version.effective_date, (last + dt.timedelta(days=1)) if last else version.effective_date)
+    from . import programs
+    day = programs.not_before(user, day)
     seqs = {k: existing.filter(kind=k).count() for k in ("strength", "mobility")}
     anchor = plan_anchor(user)
     exercises = {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
@@ -214,7 +220,8 @@ def start_plan(user, start_date):
 def regenerate(user, version, from_date):
     """Replace future unstarted sessions (plan revision, settings change). History is untouched. A day the member had
     switched to an indoor alternative stays switched, worked out again from the new session."""
-    from . import indoor
+    from . import indoor, programs
+    from_date = programs.not_before(user, from_date)
     future = future_unstarted(user, from_date)
     places = dict(future.exclude(place="").values_list("date", "place"))
     future.delete()
@@ -235,6 +242,8 @@ def _carry(user, prev, profile):
         return prev.template
     after = prev
     for v in PlanVersion.objects.filter(user=user, number__lt=prev.number).order_by("-number"):
+        if engine.own_program(v.template):
+            continue
         if is_full_body(v) == profile.full_body:
             if (profile.today() - after.effective_date).days <= engine.WINDOW_DAYS:
                 return {"strength": [*prev.template.get("strength", []), *v.template.get("strength", [])]}
@@ -243,11 +252,14 @@ def _carry(user, prev, profile):
     return prev.template
 
 
-def rebuilt_template(user, profile=None):
-    """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned."""
-    from . import engine
-    prev = latest_version(user)
+def rebuilt_template(user, profile=None, prev=None):
+    """The current stage's template rebuilt for the (possibly changed) inputs, keeping progress already earned. `prev`: the
+    plan version to continue from, the latest one if not given."""
+    from . import engine, programs
+    prev = prev or latest_version(user)
     profile = profile or user.profile
+    if engine.own_program(prev.template):
+        return programs.rebuilt(user, prev, profile)
     m = engine.meta_of(prev.template, prev.stage)
     inp = engine.inputs(profile)
     n, mode, reasons = m["stage"], m["mode"], []
@@ -271,10 +283,14 @@ def revise_from_settings(user, rationale="Settings changed"):
     prev = latest_version(user)
     if prev is None:
         return None
+    from . import engine, programs
     today = user.profile.today()
     template = rebuilt_template(user)
-    v = new_version(user, template, "settings", today, rationale, stage=template["meta"]["stage"])
+    program = engine.own_program(template)
+    v = new_version(user, template, "settings", today, rationale, stage=program["stage"] if program else template["meta"]["stage"])
     regenerate(user, v, today)
+    if program:
+        programs.trim_before_start(user)
     return v
 
 
@@ -294,7 +310,7 @@ def _apply_settings(user, changes, base, reason, gear, answers):
     module off and deleting its weights also take, so an old preview can't bring either back."""
     from wellness.services import ModuleOff, require_on
     strength = bool(changes.keys() & {"training_focus", "strength_gear"})
-    if strength:  # before the profile, the order `wellness.services.set_enabled` locks in
+    if strength and user.profile.training_focus != "program":  # before the profile, the order `wellness.services.set_enabled` locks in
         try:
             require_on(user, "strength")
         except ModuleOff:
@@ -348,7 +364,7 @@ def withdraw_overhead(user):
 
 
 def _back_to_pull_ups(user, reason):
-    """Future sessions follow the pull-up plan."""
+    """Future sessions follow the plan as it is without the full-body exercises."""
     _skip_missed(user, exercise__slug__in=catalog.FULL_BODY)
     revise_from_settings(user, reason)
 
@@ -361,6 +377,13 @@ def withdraw_full_body(user):
     if full_body_released():
         return
     _close_open_sets(user, slug__in=catalog.FULL_BODY)
+    from . import engine
+    if user.profile.training_focus == "program":
+        if any(i["exercise"] in catalog.FULL_BODY for i in engine.items_of(latest_version(user).template)):
+            with transaction.atomic():
+                user.profile = type(user.profile).objects.select_for_update().get(user=user)
+                _back_to_pull_ups(user, "Some exercises of your program aren't available, so it continues without them")
+        return
     if user.profile.training_focus == "full_body" and is_full_body(latest_version(user)):
         with transaction.atomic():
             user.profile = type(user.profile).objects.select_for_update().get(user=user)

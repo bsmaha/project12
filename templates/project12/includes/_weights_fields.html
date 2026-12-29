@@ -1,0 +1,8 @@
+{% comment %}form: Bound(unit, pairs, singles, kettlebells, bench); units.{% endcomment %}
+<fieldset class="p12-chips" style="grid-template-columns:repeat(2,minmax(0,1fr))"><legend class="p12-legend">Unit</legend>
+  {% for u in units %}<label class="p12-chip"><input type="radio" name="unit" value="{{ u }}" {% if u == form.unit.value %}checked{% endif %}><span>{{ u }}</span></label>{% endfor %}
+</fieldset>
+<label class="p12-field">Dumbbell pairs<input type="text" name="pairs" inputmode="text" autocomplete="off" maxlength="200" value="{{ form.pairs.value }}" aria-describedby="p12-w-help">{% for e in form.pairs.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}<span class="p12-help" id="p12-w-help">The weight of one of the two, with spaces between: 5 7.5 10</span></label>
+<label class="p12-field">Single dumbbells<input type="text" name="singles" autocomplete="off" maxlength="200" value="{{ form.singles.value }}">{% for e in form.singles.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+<label class="p12-field">Kettlebells<input type="text" name="kettlebells" autocomplete="off" maxlength="200" value="{{ form.kettlebells.value }}">{% for e in form.kettlebells.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+<label class="p12-option"><input type="checkbox" name="bench" value="1" {% if form.bench.value %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">Sturdy flat bench</span></span></label>

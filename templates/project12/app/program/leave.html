@@ -1,0 +1,12 @@
+{% extends "project12/base.html" %}
+{% block title %}Back to the Project12 plan · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% url 'own_program' as u %}{% include "project12/includes/_back.html" with href=u label="Your program" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">Go back to the Project12 plan?</h1>
+    <p class="p12-lede">From today you get the pull-up plan again, at the stage you had, with your training days and session length from before {{ program.data.name }}.</p>
+    <p style="margin:0">Everything you did stays in your history. Download your program first if you want to use it again later.</p>
+    <a class="p12-btn" href="{% url 'own_program_file' %}">Download the file</a></main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Go back to the Project12 plan</button><a class="p12-btn" href="{% url 'own_program' %}">Keep my program</a></div>
+</form>
+{% endblock %}

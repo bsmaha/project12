@@ -11,7 +11,7 @@ from measurements import views as mv
 from nutrition import views as nv
 from photos import views as pv
 from supplements import views as supv
-from training import api, exchange, settings_views as sv, views as tv
+from training import api, exchange, program_views as prv, settings_views as sv, views as tv
 from wellness import views as wv
 
 workouts = ([
@@ -221,6 +221,15 @@ urlpatterns = [
     path("app/start/", tv.onboarding, name="onboarding"),
     path("app/plan/", tv.plan, name="plan"),
     path("app/plan/year/", tv.year_ahead, name="year"),
+    path("app/program/", prv.home, name="own_program"),
+    path("app/program/questions/", prv.questions, name="own_program_questions"),
+    path("app/program/load/", prv.load, name="own_program_load"),
+    path("app/program/preview/", prv.preview, name="own_program_preview"),
+    path("app/program/start/", prv.start, name="own_program_start"),
+    path("app/program/leave/", prv.leave, name="own_program_leave"),
+    path("app/program/discard/", prv.discard, name="own_program_discard"),
+    path("app/program/file/", prv.download, name="own_program_file"),
+    path("app/program/format/", prv.file_format, name="own_program_format"),
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),

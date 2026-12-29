@@ -52,7 +52,7 @@ EQUIPMENT_CHOICES = [
     ("step", "Sturdy step or box for foot support"),
 ]
 EQUIPMENT_LABELS = dict(EQUIPMENT_CHOICES)
-FOCUS_CHOICES = [("pullups", "Pull-ups"), ("full_body", "Pull-ups and full body")]
+FOCUS_CHOICES = [("pullups", "Pull-ups"), ("full_body", "Pull-ups and full body"), ("program", "Own program")]
 EXPERIENCE_CHOICES = [("new", "New to strength training"), ("returning", "Returning after a break"),
                       ("regular", "Train regularly now")]
 WEEKDAYS = [("mon", "Mon"), ("tue", "Tue"), ("wed", "Wed"), ("thu", "Thu"), ("fri", "Fri"), ("sat", "Sat"), ("sun", "Sun")]
@@ -109,9 +109,9 @@ class Profile(models.Model):
 
     @property
     def full_body(self):
-        """The plan may include full-body exercises: the member chose them and this server has them released."""
+        """The plan may include full-body exercises: the member chose them, or follows their own program (#66), and this server has them released."""
         from training.stages import full_body_released
-        return self.training_focus == "full_body" and full_body_released()
+        return self.training_focus in ("full_body", "program") and full_body_released()
 
     @property
     def has(self):

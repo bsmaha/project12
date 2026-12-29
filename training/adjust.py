@@ -47,21 +47,29 @@ def _name(slug):
 def _item_suggestions(user, versions, meta, today):
     out, floors = [], []
     template = versions[0].template
-    pain = meta["inputs"].get("full_body") and engine.pain_recent(user, today)
-    for slug, sets, target, main in engine.prescriptions(template):
+    own = engine.own_program(template)
+    pain = (own or meta["inputs"].get("full_body")) and engine.pain_recent(user, today)
+    # an own program can have one exercise on two days with different weights, so each group knows its own
+    found = [(g[:3], False, g[3]) for g in engine.own_groups(template)] if own else [
+        (p[:3], p[3], engine.load_of(template, p[0])) for p in engine.prescriptions(template)]
+    for (slug, sets, target), main, load in found:
         if slug not in engine.EXERCISES or (slug in catalog.FULL_BODY and not S.full_body_released()):
             continue
         unit = engine.EXERCISES[slug].get("unit", "reps")
-        load = engine.load_of(template, slug)
         since = engine.prescription_since(versions, slug, sets, target, load)
         attempts = engine.comparable(user, slug, sets, target, since, today, load)
         kinds = [engine.classify(a) for a in attempts]
-        if slug in catalog.LOADED and not load:
+        if slug in catalog.LOADED and not load and own:
+            attempts = [a for a in attempts if not a.load]  # a day that already has its weight says nothing about this one
+            kind, change, why = engine.own_first_load(template, (slug, sets, target, load), attempts, meta["inputs"])
+        elif slug in catalog.LOADED and not load:
             kind, change, why = engine.decide_load(slug, attempts, meta["inputs"])
+        elif own:
+            kind, change, why = engine.decide_own(template, (slug, sets, target, load), kinds, meta, user.profile.session_minutes)
         else:
             kind, change, why = engine.decide_item(slug, unit, sets, target, kinds, meta, load,
                                                     engine.room_for_set(template, slug, sets, target, user.profile.session_minutes))
-        if pain and {slug, (change or {}).get("exercise")} & catalog.FULL_BODY and kind in ("load", "progress", "variant_up"):
+        if pain and (own or {slug, (change or {}).get("exercise")} & catalog.FULL_BODY) and kind in ("load", "progress", "variant_up"):
             continue  # pain anywhere lately: the optional work never steps up, whichever exercise it was
         if kind in ("hold", "ceiling"):
             continue
@@ -73,6 +81,20 @@ def _item_suggestions(user, versions, meta, today):
         evidence = ",".join(str(a.session_id) for a in attempts[:need])
         name, sfx = _name(slug), _unit_suffix(slug)
         now = f"{sets} × {target}{sfx}" + (f" with {load}" if load else "")
+        if own and "steps" in change:
+            days = {}
+            for d, _, c in change["steps"]:
+                after = f"{c.get('sets', sets)} × {c.get('target', target)}{sfx}" + (f" with {c.get('load', load)}" if c.get("load", load) else "")
+                days.setdefault(after, []).append(template["strength"][d]["day"].capitalize())
+            next_up = next(iter(days)) if len(days) == 1 else "; ".join(f"{', '.join(v)}: {k}" for k, v in days.items())
+            text = ((f"Your last {name.lower()} session without a set weight felt comfortable. Keep that as your working weight: {next_up}." if why == "comfortable" else
+                     f"Your last {name.lower()} session was {'hard' if why == 'hard' else 'under target'}. Start lighter: {next_up}.") if kind == "load" else
+                    f"Your last {need} {name.lower()} sessions at {now} felt comfortable, with every set at target. Next, by your program's "
+                    f"rule: {next_up}." if kind == "progress" else f"The last two {name.lower()} sessions at {now} came in under target. Next: {next_up}.")
+            out.append({"key": f"{kind}:{slug}:{sets}x{target}:{load.replace(' ', '') or '-'}:{evidence}", "kind": kind, "title": name, "text": text,
+                        "direction": "up" if kind == "progress" else "down", "slug": slug, "sets": sets, "target": target, "change": change,
+                        "base": versions[0].number})
+            continue
         new = f"{change.get('sets', sets)} × {change.get('target', target)}{sfx}"
         if load or "load" in change:
             new += f" with {change.get('load', load)}"
@@ -122,11 +144,16 @@ def suggestions(user):
     meta = engine.meta_of(version.template, version.stage)
     meta.setdefault("inputs", engine.inputs(profile))
     today = profile.today()
+    own = engine.own_program(version.template)
+    if own and today.isoformat() < own["starts"]:
+        return []  # the sessions until then belong to the plan before it
     answered = set(AdjustmentDecision.objects.filter(user=user).values_list("key", flat=True))
     out = []
     last_trained = (ScheduledSession.objects.filter(user=user, started_at__isnull=False)
                     .order_by("-date").values_list("date", flat=True).first())
     last_trained = last_trained or versions[-1].effective_date  # never trained yet: count from the plan's start
+    if own:
+        last_trained = max(last_trained, dt.date.fromisoformat(own["starts"]))
     if (today - last_trained).days >= ABSENCE_DAYS:
         out.append({"key": f"restart:{last_trained.isoformat()}", "kind": "restart", "title": "Restart gently",
                     "text": f"It's been {(today - last_trained).days} days since your last session or the start of your plan. Missed days stay "
@@ -143,6 +170,13 @@ def suggestions(user):
                     "text": f"Your recorded check of {t['count']} meets your goal of {profile.goal_pullups}. Switch to a "
                             "maintenance plan (less volume, no more step-ups), or set a new goal in Profile.",
                     "base": version.number})
+    elif own and status and status["decision"] == "ready":
+        nxt = status["next"]
+        out.append({"key": f"stage_up:own{own['id']}.{nxt['stage']}:v{version.number}", "kind": "stage_up",
+                    "title": f"Stage {nxt['stage']} · {nxt['name']}",
+                    "text": "Every check for the next stage of your program is met: " + "; ".join(c["label"] for c in status["checks"]) +
+                            ". Preview below; nothing changes until you accept." + "".join(f" {x}" for x in status["notes"]),
+                    "stage": nxt["stage"], "base": version.number})
     elif status and status["decision"] == "ready":
         nxt = n + 1
         out.append({"key": f"stage_up:{nxt}:v{version.number}", "kind": "stage_up", "title": f"Stage {nxt} · {S.stage(nxt)['name']}",
@@ -157,7 +191,7 @@ def suggestions(user):
                     "title": f"Back to Stage {prev} · {S.stage(prev)['name']}",
                     "text": f"{_name(slug)} came in under target twice at its easiest numbers. Going back a stage for a "
                             "while is a normal part of training, not a setback.", "stage": prev, "base": version.number})
-    freq = _frequency_suggestion(user, profile, today, version)
+    freq = None if own else _frequency_suggestion(user, profile, today, version)
     if freq:
         out.append(freq)
     return [s for s in out if s["key"] not in answered]
@@ -200,6 +234,9 @@ def preview(user, suggestion):
 def _new_template(user, version, s):
     if s["kind"] in ("progress", "reduce", "variant", "load"):
         return engine.apply_change(version.template, s["slug"], s["sets"], s["target"], s["change"])
+    if s["kind"] == "stage_up" and engine.own_program(version.template):
+        from . import programs
+        return programs.next_stage(user, version)
     if s["kind"] in ("stage_up", "stage_down"):
         return engine.stage_template(user, s["stage"])
     if s["kind"] == "maintain":
@@ -219,7 +256,7 @@ SOURCES = {"stage_up": "stage", "stage_down": "stage", "maintain": "stage", "fre
 def decide(user, key, accept):
     """Accept or dismiss one current suggestion. Re-checks it under a lock; a stale or answered one changes nothing."""
     planner.withdraw_full_body(user)
-    profile = Profile.objects.select_for_update().get(user=user)
+    user.profile = profile = Profile.objects.select_for_update().get(user=user)  # new training days count for the rebuilt calendar too
     current = {s["key"]: s for s in suggestions(user)}
     s = current.get(key)
     if s is None:
@@ -237,7 +274,10 @@ def decide(user, key, accept):
                 profile.strength_days = ",".join(s["change"]["strength_days"])
                 profile.save(update_fields=["strength_days"])
             template = _new_template(user, latest, s)
-            stage = engine.meta_of(template, latest.stage)["stage"]
+            stage = (engine.own_program(template) or engine.meta_of(template, latest.stage))["stage"]
+            if s["kind"] == "stage_up" and engine.own_program(template):  # each stage of a file has its own training days
+                profile.strength_days = ",".join(d["day"] for d in template["strength"])
+                profile.save(update_fields=["strength_days"])
             version = planner.new_version(user, template, SOURCES.get(s["kind"], "adjust"), today, rationale=s["text"],
                                           stage=stage)
             planner.regenerate(user, version, today)
