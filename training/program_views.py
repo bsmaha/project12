@@ -5,6 +5,7 @@ import functools
 import json
 import re
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -38,7 +39,7 @@ def home(request, errors=None, pasted=""):
     active, draft = programs.current(user), programs.draft(user) if open_ else None
     if not (active or open_):
         raise Http404
-    ctx = {"active": active, "draft": draft, "open": open_, "errors": errors or [], "pasted": pasted, "max_kb": F.MAX_BYTES // 1024}
+    ctx = {"active": active, "draft": draft, "open": open_, "sharing": open_ and settings.P12_SHARED_PROGRAMS, "errors": errors or [], "pasted": pasted, "max_kb": F.MAX_BYTES // 1024}
     if active:
         ctx["exercises"] = programs.own_exercises(user)
         ctx["waiting"] = active.starts > user.profile.today()

@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from core import features, launch
-from training import catalog, stages
+from training import catalog, shared, stages
 from training.models import Exercise, ExerciseVideo
 from training.presenters import video_queue
 
@@ -69,7 +69,9 @@ def program(request):
               "new_full_body": [e for e in offered if e.stage == st["n"] and e.slug in catalog.FULL_BODY]} for st in catalog.STAGES]
     full_body = [{"title": d["title"], "items": [names[i["exercise"]] for i in d["items"]]}
                  for d in stages.day_specs(1, 3, full_body=True)] if stages.full_body_released() else []
-    return render(request, "project12/public/program.html", {"week": week, "stages": steps, "rules": RULES, "full_body": full_body})
+    return render(request, "project12/public/program.html", {"week": week, "stages": steps, "rules": RULES, "full_body": full_body,
+        "own_program": settings.P12_OWN_PROGRAM, "sharing": shared.released(),
+        "shared": [{"x": x, "facts": shared.facts(x.data)} for x in shared.public()[:60]]})
 
 
 def exercises(request):
@@ -111,7 +113,7 @@ def equipment(request):
 
 
 def privacy(request):
-    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM})
+    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM, "shared": shared.released()})
 
 
 def safety(request):

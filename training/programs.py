@@ -274,9 +274,13 @@ def rationale(t):
 
 # ---- starting and leaving --------------------------------------------------------------------------------------------
 
-@transaction.atomic
 def approve(user, seen, start):
     """Start the draft the member previewed (`seen` is its token) on `start`. All of it or nothing. Pressing twice starts it once."""
+    with library.starting(), transaction.atomic():
+        return _approve(user, seen, start)
+
+
+def _approve(user, seen, start):
     if not released():
         raise Refused("Your own program isn't available on this site right now.")
     user.profile = profile = Profile.objects.select_for_update().get(user=user)  # the lock every plan change takes

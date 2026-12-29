@@ -36,7 +36,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 def parse_id(value):
     """A YouTube ID from an ID or a watch/short/embed URL; None if it isn't one."""
     value = (value or "").strip()
-    if ID_RE.match(value):
+    if ID_RE.fullmatch(value):
         return value
     m = re.search(r"(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})", value)
     return m.group(1) if m else None
@@ -58,7 +58,7 @@ def linked_id(url):
         found = (parse_qs(u.query).get("v") or [""])[0] if path == ["watch"] else path[1] if len(path) > 1 and path[0] in ("shorts", "embed") else ""
     else:
         return None
-    return found if ID_RE.match(found) else None
+    return found if ID_RE.fullmatch(found) else None
 
 
 def queries(exercise):
@@ -199,7 +199,7 @@ def recheck(http=requests, older_than=dt.timedelta(days=6)):
         else:
             continue
         v.checked_at = timezone.now()
-        v.save(update_fields=["available", "checked_at"])
+        ExerciseVideo.objects.filter(pk=v.pk).update(available=v.available, checked_at=v.checked_at)  # a member may have removed it meanwhile
         stats["checked"] += 1
     return stats
 

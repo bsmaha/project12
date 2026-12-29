@@ -85,6 +85,28 @@ A stage is an ordinary plan version. Calendar, workouts, timers, logging, sugges
 A program, its answers and its file are visible to its owner only, are in their export and go with their account. The app says on the
 preview and in the plan that nobody reviewed the program. Plan imports and rollbacks can't touch an own program.
 
+## Shared programs (#68)
+
+With `P12_SHARED_PROGRAMS=1` (needs `P12_OWN_PROGRAM=1`) a member can make the program they follow public. It is private until they do.
+They see exactly what becomes public, choose a name to show and a description, and confirm. It is on `/program/` right away: nobody approves
+it first (Bohdan, 2026-12-29). A listing is a copy of the program file and nothing else: no account, answers, workouts or notes. Email
+addresses, links and phone numbers in its text are refused. The AI that wrote a program knew the member's answers and may have
+repeated them in its text. The prompt forbids it, the page says so, and it points out words such as an age, an injury or the account's name. Sharing it again replaces the copy; taking it down or deleting the account
+removes it at once. Copies others already started or downloaded are their own and never change.
+
+Anyone can read a shared program and download its JSON. "Use this program" puts a copy in the member's own draft, checked with their own
+equipment and safety answers, and goes to the normal preview. The original Project12 program comes first on the page. It has no JSON,
+because it is worked out for each member by the engine. The pages say that nobody reviewed the shared ones, and search engines are told not to list
+their pages. The cards on `/program/` are left out of search snippets, but that page itself can be found.
+
+To hide one, on the server:
+
+```
+deploy/manage.sh shared_programs            # the list, with ids
+deploy/manage.sh shared_programs hide 3     # not public any more, also when its owner shares it again
+deploy/manage.sh shared_programs show 3
+```
+
 ## Which AIs were tested
 
 Tried by hand on 2026-12-29 with one prompt (three days, 15 minutes): **Gemini** and **Grok**. Both files loaded unchanged; Grok's had

@@ -13,6 +13,20 @@
   <p style="margin:0;max-width:760px">From zero, you start at Stage 1. If you can already do strict pull-ups, you may start later. <a href="{% url 'home' %}#features">See the optional features</a> you can add.</p>
   <p style="margin:0;display:flex;gap:28px;flex-wrap:wrap;font-weight:700"><span>10–20 min a session</span><span>2–3 strength days</span><span>Mobility days between</span><span>1 full rest day</span></p>
 </div></section>
+{% if sharing %}<section id="programs"><div class="p12-wrap p12-section">
+  <h2 style="margin:0;font-size:2.25rem">Pick a program</h2>
+  <p class="p12-lede" style="max-width:760px">Start with the original, use one that a member shared, or <a href="{% url 'own_program' %}">build your own</a>.</p>
+  <div class="p12-shared" data-nosnippet>
+    <article class="p12-panel p12-panel--outline"><span class="p12-eyebrow">The original</span><h3 style="margin:0;font-size:1.375rem">Project12: from zero to twelve pull-ups</h3>
+      <p style="margin:0">Five stages, fitted to your level, equipment and time. This whole page is about it.</p>
+      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Start this program</a></article>
+    {% for s in shared %}<article class="p12-panel" style="background:#fff"><span class="p12-eyebrow">Shared by {{ s.x.alias }}</span><h3 style="margin:0;font-size:1.375rem">{{ s.x.data.name }}</h3>
+      <p style="margin:0">{{ s.x.description }}</p>
+      <p style="margin:0;color:var(--p12-muted)">{{ s.facts.weeks }} weeks · {{ s.facts.stages }} stage{{ s.facts.stages|pluralize }} · {{ s.facts.days }} workout{{ s.facts.days|pluralize }} a week · {{ s.facts.minutes }} min</p>
+      <a class="p12-btn" href="{% url 'shared_program' s.x.key %}">See the program<span class="p12-sr"> {{ s.x.data.name }}</span></a></article>{% endfor %}
+  </div>
+  {% if not shared %}<p style="margin:0;color:var(--p12-muted)">No shared programs yet.</p>{% else %}<p style="margin:0;color:var(--p12-muted);max-width:760px">Members wrote the shared programs, often with an AI. Nobody has reviewed them, and no exercise professional has looked at them.</p>{% endif %}
+</div></section>{% endif %}
 <section><div class="p12-wrap p12-section">
   <h2 style="margin:0;font-size:2.25rem">A typical week in Stage 1</h2>
   <div class="p12-week">{% for d in week %}<div class="is-{{ d.kind }}"><span class="p12-meta">{{ d.day }}</span><strong style="font-size:1.1875rem">{{ d.label }}</strong><ul style="margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.9375rem;color:var(--p12-ink-2)">{% for i in d.items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}</div>

@@ -25,17 +25,10 @@ Nothing changes until the form at the end is sent. seen: what was previewed.{% e
       <ol class="p12-year">{% for s in year.stages %}<li><span><strong>{{ s.n }}. {{ s.name }}</strong><span>From {{ s.when }}</span></span><i class="p12-year__track" aria-hidden="true"><i style="left:{{ s.left }}%;width:{{ s.width }}%"></i></i></li>{% endfor %}</ol>
       <p style="margin:0;color:var(--p12-muted)">If you start today, it runs until about {{ year.until }}. These are estimates, not deadlines: a stage gets longer when you need more time.</p></section>
     <h2 style="margin:8px 0 0;font-size:1.375rem">Stage by stage</h2>
-    <div class="p12-year__months">{% for s in stages %}<section class="p12-panel" aria-label="Stage {{ s.n }}">
-      <h3 style="margin:0;font-size:1.25rem">{{ s.n }}. {{ s.name }}</h3><p style="margin:0">{{ s.purpose }}</p>
-      <dl class="p12-year__facts"><div><dt>Planned length</dt><dd>{{ s.weeks }} weeks</dd></div>
-        {% if not forloop.last %}<div><dt>To move on</dt><dd>{{ s.needed }} full workouts, {{ s.done }}, no pain, and your yes</dd></div>{% endif %}</dl>
-      <details{% if forloop.first %} open{% endif %}><summary>A typical week</summary>{% for d in s.days %}<p style="margin:8px 0 0"><strong>{{ d.day }} · {{ d.title }}</strong></p><ul>{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}</details></section>{% endfor %}</div>
+    {% include "project12/includes/_program_stages.html" %}
     {% if own %}<h2 style="margin:8px 0 0;font-size:1.375rem">Exercises from this file</h2>
     <p style="margin:0">These aren't in the Project12 library. Only you will see them, and nobody reviewed them. Read the steps before you start.</p>
-    {% for e in own %}<section class="p12-panel" aria-label="{{ e.name }}"><h3 style="margin:0;font-size:1.1875rem">{{ e.name }}</h3>
-      <p style="margin:0;color:var(--p12-muted)">{{ e.type }}{% if e.each_side %} · each side{% endif %}{% if e.overhead %} · hanging or above the head{% endif %}{% if e.other_equipment %} · needs {{ e.other_equipment }}{% endif %}</p>
-      <details><summary class="p12-program__more">How to do it</summary><ol style="margin:0;padding-left:1.2em">{% for s in e.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% if e.stop_if %}<p><strong>Stop if:</strong> {{ e.stop_if }}</p>{% endif %}</details>
-      {% if e.video %}<a href="{{ e.video }}" target="_blank" rel="noopener noreferrer">Video from the file, not checked</a>{% endif %}</section>{% endfor %}{% endif %}
+    {% include "project12/includes/_program_exercises.html" %}{% endif %}
     <p style="margin:0">On the other days you get the usual 10 minutes of mobility, or rest. The next step always comes from comfortable workouts, never from the date.</p>
     <p class="p12-panel p12-panel--outline" style="margin:0"><strong>Written by an AI or another person, reviewed by nobody</strong><span>Project12 checked that it can run it with your equipment and safety answers. How hard and how long it is, is up to you: the app accepts a wide range of numbers, and that doesn't mean they are right for you. No exercise professional looked at it. If you have an injury or a heart, back or joint condition, ask a clinician first. Stop when something hurts.</span></p>
     {% if paused %}<p class="p12-panel" style="margin:0">Your plan is paused, so a program can't start now. It stays here.</p>{% else %}

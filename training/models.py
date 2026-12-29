@@ -159,6 +159,27 @@ class Program(models.Model):
         return f"program {self.pk}"
 
 
+class SharedProgram(models.Model):
+    """A member's program they made public (training/shared.py): a copy of its file, with a name to show and a description. `key` is the
+    public address and points to no account. `hidden` is set by `manage.py shared_programs hide <id>` and stays, whatever the owner does."""
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="shared_programs")
+    source = models.ForeignKey(Program, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    key = models.CharField(max_length=20, unique=True)
+    alias = models.CharField(max_length=40)
+    description = models.CharField(max_length=300)
+    data = models.JSONField()
+    hidden = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return self.data.get("name", "program")
+
+
 class ScheduledSession(models.Model):
     """A planned day and, once started, its actual record. Scheduled date and actual timestamps are separate."""
 

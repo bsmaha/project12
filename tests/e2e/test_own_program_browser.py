@@ -123,3 +123,44 @@ def test_an_exercise_from_the_file_in_a_workout(new_page, settings, size):
     page.click("text=Remove the video")
     page.wait_for_selector("text=The video is removed.")
     assert not page.errors
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_program_is_shared_and_someone_else_starts_it(new_page, settings, size):
+    from training import catalog as c
+    from training.models import Exercise, ExerciseAlternative
+    settings.P12_OWN_PROGRAM = settings.P12_FULL_BODY = settings.P12_SHARED_PROGRAMS = True
+    settings.P12_ACTIVE_STAGES = "1,2,3,4,5"
+    c.load_catalog(Exercise, ExerciseAlternative)
+    author, reader = make_user(equipment=["low_bar"]), make_user(email="reader@example.test", equipment=["low_bar"])
+    for u in (author, reader):
+        planner.start_plan(u, u.profile.today())
+    from training import engine
+    data = {**program_file.example(engine.inputs(programs.as_trained(author.profile)), ["mon", "wed", "fri"], 20), "name": "Strong All Over"}
+    data["stages"][1]["weeks"] = 40
+    assert programs.save_file(author, json.dumps(data)) == []
+    programs.approve(author, programs.token(programs.draft(author)), author.profile.today())
+    kw = {**SIZES[size], **({"device_scale_factor": 2} if SHOTS else {})}
+    page = new_page(author, **kw)
+    page.goto("/app/program/")
+    page.click("text=Share it")
+    page.fill("[name=alias]", "Hill Walker")
+    page.fill("[name=description]", "Three short workouts a week for the whole body.")
+    page.locator("label.p12-option", has_text="I read everything below").click()
+    look(page, f"{size}-shared-1-share")
+    page.click("text=Share it with everyone")
+    page.wait_for_selector("text=/It's shared/")
+    assert not page.errors
+    page = new_page(reader, **kw)
+    page.goto("/program/")
+    look(page, f"{size}-shared-2-programs")
+    page.click("text=See the program")
+    page.wait_for_selector("h1:has-text('Strong All Over')")
+    look(page, f"{size}-shared-3-program")
+    page.click("text=Use this program")
+    page.wait_for_selector("text=You get your own copy")
+    look(page, f"{size}-shared-4-use")
+    page.click("text=Check it for me")
+    page.click("text=Approve and start")
+    page.wait_for_selector("text=/Strong All Over starts today/")
+    assert not page.errors

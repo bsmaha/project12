@@ -1,0 +1,6 @@
+{% comment %}stages: shared_views.stages_of(), or the same rows from the preview.{% endcomment %}
+<div class="p12-year__months">{% for s in stages %}<section class="p12-panel" aria-label="Stage {{ s.n }}">
+      <h3 style="margin:0;font-size:1.25rem">{{ s.n }}. {{ s.name }}</h3><p style="margin:0">{{ s.purpose }}</p>
+      <dl class="p12-year__facts"><div><dt>Planned length</dt><dd>{{ s.weeks }} week{{ s.weeks|pluralize }}</dd></div>
+        {% if not forloop.last %}<div><dt>To move on</dt><dd>{{ s.needed }} full workouts, {{ s.done }}, no pain, and your yes</dd></div>{% endif %}</dl>
+      <details{% if forloop.first %} open{% endif %}><summary>A typical week</summary>{% for d in s.days %}<p style="margin:8px 0 0"><strong>{{ d.day }} · {{ d.title }}</strong></p><ul>{% for r in d.rows %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}</details></section>{% endfor %}</div>

@@ -25,8 +25,35 @@ def entry(slug, d):
             "default_rest_seconds": d["rest_seconds"], "loads": d["weights"], "own": True}
 
 
-@functools.lru_cache(maxsize=2048)  # what is kept here never changes once a program has started
+_starting = contextvars.ContextVar("starting_program", default=None)
+
+
+@contextlib.contextmanager
+def starting():
+    """While a program starts, its exercises aren't committed yet. What is looked up then is forgotten at the end: if the start fails, the
+    draft keeps its number, and another file with the same exercise IDs must not meet these definitions."""
+    token = _starting.set({})
+    try:
+        yield
+    finally:
+        _starting.reset(token)
+
+
 def _stored(slug):
+    seen = _starting.get()
+    if seen is None:
+        return _committed(slug)
+    if slug not in seen:
+        seen[slug] = _read(slug)
+    return seen[slug]
+
+
+@functools.lru_cache(maxsize=2048)  # what is kept here never changes once a program has started
+def _committed(slug):
+    return _read(slug)
+
+
+def _read(slug):
     from .models import Exercise
     e = Exercise.every.filter(slug=slug, program__isnull=False).first()
     if e is None:

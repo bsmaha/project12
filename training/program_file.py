@@ -46,7 +46,7 @@ TYPES = ("Pull", "Push", "Legs", "Core", "Shoulder care", "Mobility", "Full body
 GEAR_CODES = ("high_bar", "low_bar", "rings", "parallel_bars", "band", "dumbbell", "step", "bench")
 WEIGHTS = ("dumbbell", "pair", "kettlebell")
 OWN_KEYS = {"id", "name", "type", "unit", "each_side", "equipment", "other_equipment", "weights", "overhead", "steps", "stop_if", "rest_seconds", "video"}
-OVERHEAD_WORDS = re.compile(r"\b(hang(?:s|ing)?|overhead|above (?:your|the) head|(?:pull|chin|muscle)[ -]?ups?|handstands?|pull[ -]?downs?)\b", re.I)
+OVERHEAD_WORDS = re.compile(r"\b(hang(?:s|ing)?|overhead|(?:above|over) (?:(?:your|the) )?head|(?:pull|chin|muscle)[ -]?ups?|handstands?|pull[ -]?downs?)\b", re.I)
 STAGE_KEYS = {"name", "purpose", "weeks", "workouts", "move_on_when"}
 
 
@@ -657,8 +657,9 @@ Plan each workout for my {minutes} minutes, worked out like this: {TIME_RULE[6:]
 
 FORMAT
 - "format": always "{FORMAT}".
-- "name": a short name for the program, up to 60 characters. No personal details in it.
-- "summary": one or two sentences, up to 400 characters. No personal details in it.
+- Put nothing about me in the file: no name, age, sex, health, injuries or other personal details, in any text. I may share the program with others.
+- "name": a short name for the program, up to 60 characters.
+- "summary": one or two sentences, up to 400 characters. Say what the program is, not who it is for.
 - "minutes": {minutes}
 - "stages": in order. Each has "name" (up to 60 characters), "purpose" (up to 300), "weeks", "workouts" and "move_on_when".
 - "workouts": one per training day, with "day" ({', '.join(days)}), "title" (up to 60 characters) and "exercises", 1 to {MAX_EXERCISES}, in the order I do them.
