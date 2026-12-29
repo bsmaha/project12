@@ -223,7 +223,10 @@ def discard(request):
 
 
 def _attachment(data, name):
-    resp = HttpResponse(json.dumps(data, indent=2, ensure_ascii=False), content_type="application/json")
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    if len(text.encode()) > F.MAX_BYTES:  # easy to read, but too large to load again
+        text = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+    resp = HttpResponse(text, content_type="application/json")
     resp["Content-Disposition"] = f'attachment; filename="{name}.json"'
     return resp
 

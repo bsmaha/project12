@@ -135,7 +135,7 @@ def withdraw(user, key):
 
 def use(user, listing):
     """Put an independent copy in the member's own draft, checked with their own equipment and safety answers. Returns the errors."""
-    return programs.save_file(user, json.dumps(listing.data))
+    return programs.save_data(user, listing.data)
 
 
 def facts(data):
