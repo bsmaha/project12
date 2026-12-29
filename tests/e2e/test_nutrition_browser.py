@@ -104,7 +104,7 @@ def test_every_page_fits_and_can_be_tapped(new_page, size):
     page.goto("/app/")
     assert fits(page) and "Mentions peanut" in page.inner_text(".p12-agenda")
     page.goto("/app/plan/")
-    assert fits(page) and page.is_visible("text=Meals, recipes and shopping list")
+    assert fits(page) and page.is_visible(".p12-tiles >> text=Meals & recipes")
     meals.record_meal(u, e.pk, "done")
     page.goto(f"/app/meals/{e.pk}/edit/")
     page.click("summary")

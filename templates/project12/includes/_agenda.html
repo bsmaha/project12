@@ -14,5 +14,5 @@
       </form>
     </li>{% endfor %}
   </ol>{% else %}<p style="margin:0;color:var(--p12-muted)">Nothing else planned.</p>{% endif %}
-  {% if agenda.links %}<nav class="p12-tiles" aria-label="Optional features">{% for l in agenda.links %}<a href="{{ l.url }}">{% include "project12/includes/_icon.html" with name=l.icon only %}{{ l.tile }}</a>{% endfor %}</nav>{% endif %}
+  {% if agenda.links %}{% include "project12/includes/_tiles.html" with links=agenda.links label="Optional features" only %}{% endif %}
 </section>

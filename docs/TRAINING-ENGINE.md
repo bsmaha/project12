@@ -460,7 +460,7 @@ first.
 
 ## 14. Your year
 
-Plan → **See your whole year** (`/app/plan/year/`) shows the stages and the next twelve months: main lift, what is new, when a
+Plan → **Your whole year** (`/app/plan/year/`) shows the stages and the next twelve months: main lift, what is new, when a
 pull-up check makes sense, photo and measurement days, and the workouts of a week. Code: `training/year.py`. It is read-only: it
 stores nothing and changes no plan. Everyone with a plan can open it.
 

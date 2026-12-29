@@ -367,6 +367,7 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-tiles a:hover { background: var(--p12-rest-tint); }
 .p12-tiles a:focus-visible { border-radius: var(--p12-radius); }
 .p12-tiles a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 900px) { .p12-tiles--wide { display: flex; flex-wrap: wrap; } .p12-tiles--wide a { flex: 1 1 22%; } }
 .p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
 .p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }
 
