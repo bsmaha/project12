@@ -50,11 +50,11 @@ def build(session, profile, place):
     if place == "indoor" and profile.indoor_equipment is None:
         raise Refused("List your indoor equipment first.")
     exercises, stage = _exercises(), safety.member_stage(session.plan_version)
-    original = _original(session)
+    original, own = _original(session), bool(engine.own_program(session.plan_version.template))
     items, rows, missing = [], [], []
     for it in original["items"]:
         ex = planner.resolve_exercise(it["exercise"], profile, exercises, stage, place,
-                                      fits=lambda c, it=it: not safety.dose_error(c.slug, it["sets"], it["target"], stage))
+                                      fits=lambda c, it=it: not safety.dose_error(c.slug, it["sets"], it["target"], stage, own))
         name = exercises[it["exercise"]].name
         if ex is None:
             missing.append(it["exercise"])

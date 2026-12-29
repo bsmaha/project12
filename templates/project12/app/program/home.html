@@ -32,7 +32,7 @@ maybe a checked file; errors and fix after a file that didn't load.{% endcomment
       <p style="margin:0">{% if prompt %}Done. Your prompt is below.{% else %}Your goal, days, time and equipment. About two minutes.{% endif %}</p>
       <a class="p12-btn{% if not prompt %} p12-btn--primary{% endif %}" href="{% url 'own_program_questions' %}">{% if prompt %}Change my answers{% else %}Start{% endif %}</a></section>
     <section class="p12-panel" aria-labelledby="p12-s2"><h2 id="p12-s2" style="margin:0;font-size:1.25rem">2. Give the prompt to your AI</h2>
-      {% if prompt %}<p style="margin:0">Paste it into ChatGPT, Claude, Gemini or another AI. Talk the plan over, then ask for the JSON. Project12 sends nothing: this is all your AI gets from here.</p>
+      {% if prompt %}<p style="margin:0">Paste it into the AI you already use. We tried it with Gemini and Grok. Talk the plan over, then ask for the JSON. Project12 sends nothing: this is all your AI gets from here.</p>
       <button class="p12-btn p12-btn--primary" type="button" data-p12-copy="p12-prompt">Copy the prompt</button>
       <details><summary class="p12-program__more">Read the prompt first</summary><pre class="p12-program__text" id="p12-prompt">{{ prompt }}</pre></details>
       {% else %}<p style="margin:0">After your answers, a prompt is ready here to copy.</p>{% endif %}</section>

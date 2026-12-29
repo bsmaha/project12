@@ -168,6 +168,19 @@ def test_how_much_is_the_members_own_choice(member, clock):
 
 
 @pytest.mark.django_db
+def test_big_volumes_can_be_done_indoors_and_swapped(member, clock):
+    from training import indoor, safety
+    begin(member, hard())
+    member.profile.indoor_equipment = ["band"]
+    member.profile.save()
+    s = ScheduledSession.objects.get(user=member, date=clock.day)
+    new = indoor.build(s, member.profile, "indoor")
+    assert not new["missing"] and [i["target"] for i in new["items"]] == [20, 30, 20, 20, 90]
+    a = s.attempts.select_related("exercise").get(exercise__slug="wall-push-up")
+    assert all(safety.swap_error(a, x.alternative) is None for x in a.exercise.approved_alternatives())
+
+
+@pytest.mark.django_db
 def test_every_day_and_pull_ups_never_logged_are_only_notes(member, clock):
     member.profile.pullups_known = False
     data = file(stages=[stage("Daily", *[(d, ex("pull-up", 3, 8, up_to=12), ex("squat")) for d in F.DAYS], weeks=52, done=None)])
