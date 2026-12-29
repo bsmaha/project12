@@ -46,6 +46,13 @@ PUBLIC_PAGES = {
 OG_TITLES = {"home": "Project12 · From zero to twelve", "program": "The Project12 program",
              "exercises": "Exercise library · Project12", "equipment": "Equipment · Project12",
              "privacy": "Privacy · Project12", "safety": "Safety · Project12", "contact": "Contact · Project12"}
+# What the home page says about itself while members can bring their own program (P12_OWN_PROGRAM).
+HOME_WITH_OWN_PROGRAM = {
+    "og_title": "Project12 · My goal. Your program.",
+    "og_image_alt": "Project12: My goal. Your program. Follow the zero-to-twelve pull-up program, or bring your own.",
+    "meta_description": "Follow the free zero-to-twelve pull-up program, or have your own AI write a year of training around your goal and "
+                        "follow it here. Meals, supplements and health tracking if you want them.",
+}
 NO_ANALYTICS = {"contact"}  # public but holds a form: never loads a tag
 
 
@@ -57,6 +64,10 @@ def analytics_loader():
     if ga4 and GA4_RE.match(ga4):
         return ("ga4", ga4)
     return None
+
+
+def og_image(name):
+    return f"{settings.PUBLIC_BASE_URL}/static/project12/img/{name}"
 
 
 def _url_name(request):
@@ -92,7 +103,8 @@ def context(request):
         out["canonical_url"] = settings.PUBLIC_BASE_URL + request.path
         out["meta_description"] = PUBLIC_PAGES.get(name) or ""
         out["og_title"] = OG_TITLES.get(name, "Project12")
-        out["og_image"] = settings.PUBLIC_BASE_URL + "/static/project12/img/og-card.png"
+        out["og_image"] = og_image("og-card.png")
+        out["og_image_alt"] = "Project12: From zero to twelve. A free fitness and wellness app for adults 45 and over."
     if analytics_eligible(request):
         consent = analytics_consent(request)
         out["analytics_ask"] = consent is None
