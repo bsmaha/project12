@@ -27,7 +27,7 @@ OWN_PROGRAM = ("own", "shared")  # not on the page at all while P12_OWN_PROGRAM 
 GROUPS = [
     ("training", "Training", "dumbbell", "Pull-ups, full-body strength, indoor workouts and progress tracking.", [
         ("Pull-up program", "Five stages from easy rows to your own number, fitted to your level, equipment and time.", INCLUDED, ""),
-        ("Your own program", "Have the AI you already use write a year of training around your goal. You check the whole year before it "
+        ("Your own program", "Have your own AI write a year of training around your goal. You check the whole year before it "
          "starts.", OPTIONAL, "own"),
         ("Shared programs", "Give your program a name and share it if you like, or start from one that another member shared.", OPTIONAL, "shared"),
         ("Guided workouts", "Written steps, exercise videos, rest and hold timers, and one tap to log a set.", INCLUDED, ""),
