@@ -40,19 +40,19 @@
   </figure>
 </div></section>
 
-{% if own %}<section id="start"><div class="p12-wrap p12-section">
+{% if own %}{% url 'own_program' as own_url %}<section id="start"><div class="p12-wrap p12-section">
   <h2 style="margin:0;font-size:2.5rem">Two ways to start</h2>
   <div class="p12-paths">
     <article>{% include "project12/includes/_icon.html" with name="dumbbell" only %}<h3>Follow Project12</h3>
       <p>The original pull-up program, from zero to twelve or to your own number.</p>
       <ol><li>Tell us your level, equipment and days.</li><li>Start at the stage that fits. Sessions take 10 to 20 minutes.</li><li>Move up when it feels comfortable, not when a date arrives.</li></ol>
       <a href="{% url 'program' %}" style="font-weight:700">See the program →</a>
-      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Follow Project12</a></article>
+      <a class="p12-btn p12-btn--primary" href="{% if user.is_authenticated %}{% url 'today' %}{% else %}{% url 'signup' %}{% endif %}" data-p12-event="cta_signup">Follow Project12</a></article>
     <article>{% include "project12/includes/_icon.html" with name="sparkle" only %}<h3>Build your own</h3>
       <p>A year of training for your goal, written by the AI you already use.</p>
-      <ol><li>Answer a few questions and copy one prompt into your AI.</li><li>Upload the one file it writes.</li><li>Look through the whole year. It starts only when you approve it.</li></ol>
+      <ol><li>Answer a few questions and copy one prompt into your AI.</li><li>Upload the one file it writes, or paste its answer.</li><li>Look through the whole year and pick a start date. Nothing starts until you approve it.</li></ol>
       <span style="color:var(--p12-muted)">You need your own AI app, such as ChatGPT or Claude. You copy the prompt yourself; Project12 doesn't send it.</span>
-      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Build your own</a></article>
+      <a class="p12-btn p12-btn--primary" href="{% if user.is_authenticated and own_url %}{{ own_url }}{% else %}{% url 'signup' %}{% endif %}" data-p12-event="cta_signup">Build your own</a></article>
   </div>
   <p style="margin:0;font-size:1.1875rem;font-weight:700">Two paths. One fitness and wellness platform. Free to use, with public source code.</p>
 </div></section>

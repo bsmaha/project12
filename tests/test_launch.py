@@ -278,6 +278,13 @@ def test_home_offers_both_paths_once_own_programs_are_on(released, catalog):
     assert "og-card.png" in Client().get(reverse("program")).content.decode()  # the other pages keep theirs
 
 
+@pytest.mark.django_db
+def test_signed_in_members_are_not_sent_to_sign_up_from_their_program(released, planned_user, client_for):
+    released.P12_OWN_PROGRAM = True
+    html = client_for(planned_user).get(reverse("home")).content.decode()
+    assert f'href="{reverse("today")}" data-p12-event="cta_signup">Follow Project12' in html
+
+
 def test_own_program_switches_are_off_by_default_and_shared_needs_own():
     import os
     import subprocess
