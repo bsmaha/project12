@@ -299,6 +299,14 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-option input[type="checkbox"] + .p12-option__card::before { content: ""; position: absolute; left: 14px; top: 50%; width: 22px; height: 22px; margin-top: -13px; border: 2px solid var(--p12-ink); border-radius: 6px; background: #fff; }
 .p12-option input[type="checkbox"]:checked + .p12-option__card::before { background: var(--p12-blue); border-color: var(--p12-blue); }
 .p12-option input[type="checkbox"]:checked + .p12-option__card::after { content: ""; position: absolute; left: 22px; top: 50%; width: 6px; height: 12px; margin-top: -10px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+/* Home · Two ways to start */
+.p12-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.p12-paths article { background: var(--p12-ground); border: 1px solid var(--p12-line); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+.p12-paths article > svg { width: 40px; height: 40px; color: var(--p12-blue); }
+.p12-paths h3 { margin: 0; font-size: 1.75rem; line-height: 1.15; }
+.p12-paths p { margin: 0; font-size: 1.1875rem; line-height: 1.45; color: var(--p12-ink-2); }
+.p12-paths ol { margin: 0 0 auto; padding-left: 24px; display: grid; gap: 10px; line-height: 1.45; }
+@media (max-width: 820px) { .p12-paths { grid-template-columns: minmax(0, 1fr); } .p12-paths article { padding: 24px 20px; } }
 /* Home · What you get */
 .p12-feats-wrap { display: grid; gap: 24px; padding-top: 0; }
 .p12-feats-wrap > h2 { border-top: 1px solid var(--p12-line); padding-top: 64px; }

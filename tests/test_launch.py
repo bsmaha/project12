@@ -251,3 +251,44 @@ def test_what_the_server_has_not_released_is_coming_soon(settings, tmp_path, cat
 def test_each_switch_marks_only_its_own_features(released, switch, soon):
     setattr(released, switch, False)
     assert {name for name, tag in tags().items() if tag == "Coming soon"} == soon
+
+
+# ---- two ways to start (#66) ------------------------------------------------------------------------------------------------
+
+NEW = ["Your program.", "Follow Project12", "Build your own", "Your own program", "Shared programs", "og-card-own.png"]
+
+
+@pytest.mark.django_db
+def test_own_programs_are_not_mentioned_while_the_switch_is_off(released, catalog):
+    released.P12_SHARED_PROGRAMS = True  # does nothing alone
+    html = Client().get(reverse("home")).content.decode()
+    assert "From zero to twelve." in html and not [t for t in NEW if t in html]
+
+
+@pytest.mark.django_db
+def test_home_offers_both_paths_once_own_programs_are_on(released, catalog):
+    released.P12_OWN_PROGRAM, released.P12_SHARED_PROGRAMS = True, False
+    html = Client().get(reverse("home")).content.decode()
+    assert not [t for t in NEW if t not in html]
+    assert html.count("<h1") == 1 and html.count("Coming soon") == 1 and tags()["Shared programs"] == "Coming soon"
+    head = html.split("</head>")[0]
+    assert 'content="Project12 · My goal. Your program."' in head and "have your own AI" in head and "og-card.png" not in head
+    released.P12_SHARED_PROGRAMS = True
+    assert tags()["Shared programs"] == "Optional"
+    assert "og-card.png" in Client().get(reverse("program")).content.decode()  # the other pages keep theirs
+
+
+def test_own_program_switches_are_off_by_default_and_shared_needs_own():
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    clean = {k: v for k, v in os.environ.items() if k not in ("P12_OWN_PROGRAM", "P12_SHARED_PROGRAMS")} | {"P12_TESTING": "1"}
+    for env, want in [({}, "False False"), ({"P12_SHARED_PROGRAMS": "1"}, "False False"), ({"P12_OWN_PROGRAM": "1"}, "True False"),
+                      ({"P12_OWN_PROGRAM": "1", "P12_SHARED_PROGRAMS": "1"}, "True True")]:
+        out = subprocess.run([sys.executable, "-c", "from config import settings as s; print(s.P12_OWN_PROGRAM, s.P12_SHARED_PROGRAMS)"],
+                             check=True, text=True, capture_output=True, env=clean | env, cwd=root)
+        assert out.stdout.strip() == want
+    example = (root / "deploy" / "project12.env.example").read_text()
+    assert "\nP12_OWN_PROGRAM=0\n" in example and "\nP12_SHARED_PROGRAMS=0\n" in example

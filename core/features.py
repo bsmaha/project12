@@ -1,7 +1,8 @@
 """What the public home page says Project12 does (#49), in five groups.
 
 Each feature says whether it is part of the app from the start or something a member turns on. A feature whose server
-switch is off shows as "Coming soon", so the page never offers what this installation doesn't."""
+switch is off shows as "Coming soon", so the page never offers what this installation doesn't. The exception is bringing your
+own program (#66): it changes what the whole page says, so while it is off the page doesn't mention it at all."""
 from django.conf import settings
 
 from health import downloads
@@ -15,13 +16,20 @@ def _released():
     ai = settings.PROJECT12_COACH_ENABLED
     apps = ai and settings.P12_MCP_ENABLED
     return {"full_body": stages.full_body_released(), "photos": settings.P12_PHOTOS, "phone": downloads.current() is not None,
-            "ai": ai, "apps": apps, "food_ai": apps and settings.P12_PHOTOS}
+            "ai": ai, "apps": apps, "food_ai": apps and settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM,
+            "shared": settings.P12_OWN_PROGRAM and settings.P12_SHARED_PROGRAMS}
+
+
+OWN_PROGRAM = ("own", "shared")  # not on the page at all while P12_OWN_PROGRAM is off
 
 
 # (code, title, icon in includes/_icon.html, intro, [(name, what it does, INCLUDED or OPTIONAL, server switch or "")])
 GROUPS = [
     ("training", "Training", "dumbbell", "Pull-ups, full-body strength, indoor workouts and progress tracking.", [
         ("Pull-up program", "Five stages from easy rows to your own number, fitted to your level, equipment and time.", INCLUDED, ""),
+        ("Your own program", "Have the AI you already use write a year of training around your goal. You check the whole year before it "
+         "starts.", OPTIONAL, "own"),
+        ("Shared programs", "Give your program a name and share it if you like, or start from one that another member shared.", OPTIONAL, "shared"),
         ("Guided workouts", "Written steps, exercise videos, rest and hold timers, and one tap to log a set.", INCLUDED, ""),
         ("Indoor alternatives", "Bad weather or away from your bar? Switch that one session to what you have indoors, or to bodyweight only. "
          "It may be shorter, and some have no pulling.", INCLUDED, ""),
@@ -70,4 +78,5 @@ def groups():
     def item(name, text, kind, switch):
         tag = kind if not switch or released[switch] else SOON
         return {"name": name, "text": text, "tag": tag, "style": TAG_STYLE[tag]}
-    return [{"code": code, "title": title, "icon": icon, "intro": intro, "items": [item(*i) for i in items]} for code, title, icon, intro, items in GROUPS]
+    return [{"code": code, "title": title, "icon": icon, "intro": intro,
+             "items": [item(*i) for i in items if released["own"] or i[3] not in OWN_PROGRAM]} for code, title, icon, intro, items in GROUPS]

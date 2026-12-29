@@ -1,6 +1,6 @@
 {% extends "project12/base.html" %}{% load static %}
-{# Public home. No user data. Copy here is draft; founder story needs owner approval before launch. #}
-{% block title %}Project12 · From zero to twelve{% endblock %}
+{# Public home. No user data. own: members can bring a program from their own AI (P12_OWN_PROGRAM, #66). #}
+{% block title %}Project12 · {% if own %}My goal. Your program.{% else %}From zero to twelve{% endif %}{% endblock %}
 {% block body_class %}p12-site{% endblock %}
 {% block head %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Project12","url":"{{ canonical_url }}","description":"{{ meta_description }}"}</script>{% endblock %}
 {% block body %}
@@ -9,7 +9,15 @@
 <main>
 <section class="p12-band"><div class="p12-wrap p12-hero">
   <div style="display:grid;gap:28px">
-    <p class="p12-eyebrow">Free fitness and wellness app · built for 45+</p>
+    {% if own %}<p class="p12-eyebrow">Free fitness and wellness platform</p>
+    <h1>My goal.<br>Your program.</h1>
+    <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Follow me from zero to twelve pull-ups, or have your own AI build a year around your goal. Train, log and see your progress in one place.</p>
+    <ul class="p12-facts"><li>Two ways to start</li><li>Free to use, public source code</li><li>For 45+, open to any adult</li><li>You approve every plan</li></ul>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+      <a class="p12-btn p12-btn--primary" href="#start">Choose your path</a>
+      <a href="{% url 'login' %}" style="color:var(--p12-ink);padding:12px 8px">I have an account — Sign in</a>
+    </div>
+    {% else %}<p class="p12-eyebrow">Free fitness and wellness app · built for 45+</p>
     <h1>From zero to twelve.</h1>
     <p style="margin:0;font-size:1.625rem;line-height:1.4;color:var(--p12-ink-2)">Rebuild your strength, one day at a time. Start with short sessions and a pull-up goal you set yourself. Add meals, supplements and health tracking when you want them.</p>
     <ul class="p12-facts"><li>10–20 minutes a session</li><li>Free to use, public source code</li><li>Works with the gear you have</li><li>Rest days built in</li></ul>
@@ -17,7 +25,7 @@
       <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
       <a href="{% url 'login' %}" style="color:var(--p12-ink);padding:12px 8px">I have an account — Sign in</a>
     </div>
-    <a href="#features" style="font-weight:700">See all features →</a>
+    {% endif %}<a href="#features" style="font-weight:700">See all features →</a>
   </div>
   <figure class="p12-ladder" aria-label="A ladder of pull-up counts from 0 to 12">
     <ol reversed>
@@ -32,7 +40,24 @@
   </figure>
 </div></section>
 
-<section><div class="p12-wrap p12-section">
+{% if own %}<section id="start"><div class="p12-wrap p12-section">
+  <h2 style="margin:0;font-size:2.5rem">Two ways to start</h2>
+  <div class="p12-paths">
+    <article>{% include "project12/includes/_icon.html" with name="dumbbell" only %}<h3>Follow Project12</h3>
+      <p>The original pull-up program, from zero to twelve or to your own number.</p>
+      <ol><li>Tell us your level, equipment and days.</li><li>Start at the stage that fits. Sessions take 10 to 20 minutes.</li><li>Move up when it feels comfortable, not when a date arrives.</li></ol>
+      <a href="{% url 'program' %}" style="font-weight:700">See the program →</a>
+      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Follow Project12</a></article>
+    <article>{% include "project12/includes/_icon.html" with name="sparkle" only %}<h3>Build your own</h3>
+      <p>A year of training for your goal, written by the AI you already use.</p>
+      <ol><li>Answer a few questions and copy one prompt into your AI.</li><li>Upload the one file it writes.</li><li>Look through the whole year. It starts only when you approve it.</li></ol>
+      <span style="color:var(--p12-muted)">You need your own AI app, such as ChatGPT or Claude. You copy the prompt yourself; Project12 doesn't send it.</span>
+      <a class="p12-btn p12-btn--primary" href="{% url 'signup' %}" data-p12-event="cta_signup">Build your own</a></article>
+  </div>
+  <p style="margin:0;font-size:1.1875rem;font-weight:700">Two paths. One fitness and wellness platform. Free to use, with public source code.</p>
+</div></section>
+
+{% endif %}<section{% if own %} class="p12-band"{% endif %}><div class="p12-wrap p12-section">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">How it works</h2><span style="color:var(--p12-muted)">Screens from the app, with sample data</span></div>
   <ol class="p12-shots">
     <li><img src="{% static 'project12/img/app-today.webp' %}" width="390" height="844" loading="lazy" decoding="async" alt="Today screen: four exercises, about 15 minutes, a Start workout button and Can't train today">
@@ -45,9 +70,9 @@
 </div></section>
 
 {# What you get. groups: core.features.groups(); a feature this server hasn't switched on reads "Coming soon". #}
-<section id="features"><div class="p12-wrap p12-section p12-feats-wrap">
+<section id="features"><div class="p12-wrap p12-section{% if not own %} p12-feats-wrap{% endif %}" style="gap:24px">
   <h2 style="margin:0;font-size:2.5rem">What you get</h2>
-  <p class="p12-lede" style="font-size:1.3125rem;max-width:760px"><strong>Start with the basics. Enable the optional features you need in Settings.</strong> Everything marked Optional is off until you turn it on, and your pull-up plan works the same either way. In the app, Settings are under Profile.</p>
+  <p class="p12-lede" style="font-size:1.3125rem;max-width:760px"><strong>Start with the basics. Enable the optional features you need in Settings.</strong> Everything marked Optional is off until you turn it on, and your {% if own %}training{% else %}pull-up{% endif %} plan works the same either way. In the app, Settings are under Profile.</p>
   <div class="p12-features">{% for g in groups %}
     <details class="p12-feature" id="{{ g.code }}" name="features"{% if forloop.first %} open{% endif %}>
       <summary>{% include "project12/includes/_icon.html" with name=g.icon only %}<h3>{{ g.title }}</h3><svg class="p12-feature__arrow" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
@@ -57,12 +82,12 @@
       </ul>
     </details>{% endfor %}
   </div>
-  <p style="margin:0;color:var(--p12-muted);max-width:760px">Project12 is general fitness, not a medical service, and results aren't promised. No exercise professional has reviewed the exercises. AI can be wrong, and it can't assess an injury.</p>
+  <p style="margin:0;color:var(--p12-muted);max-width:760px">Project12 is general fitness, not a medical service, and results aren't promised. No exercise professional has reviewed the exercises{% if own %}, or any program an AI writes for you{% endif %}. AI can be wrong, and it can't assess an injury.</p>
   <p style="margin:0;font-size:1.1875rem;font-weight:700">Free to use. Public source code. Train at your own pace.</p>
 </div></section>
 
 <section class="p12-band" id="program"><div class="p12-wrap p12-section">
-  <div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">The pull-up path, in stages</h2><a href="{% url 'program' %}" style="font-weight:700">See the full program →</a></div>
+  <div style="display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap"><h2 style="margin:0;font-size:2.5rem">{% if own %}The Project12 program, in stages{% else %}The pull-up path, in stages{% endif %}</h2><a href="{% url 'program' %}" style="font-weight:700">See the full program →</a></div>
   <ol class="p12-phases">
     <li class="is-current"><span class="p12-meta">Stage 1 · about 4 weeks</span><h3 style="margin:0">Foundations</h3><p class="p12-lede">Easy rows, incline push-ups, planks, shoulder care.</p></li>
     <li><span class="p12-meta">Stage 2</span><h3 style="margin:0">Assisted pull-ups</h3><p class="p12-lede">Feet-supported reps, if comfortable. Rows progress.</p></li>
@@ -97,7 +122,7 @@
 </div></section>
 
 <section class="p12-cta"><div class="p12-wrap" style="padding-block:72px;display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap">
-  <h2 style="margin:0;font-size:2.5rem;line-height:1.1">Your first session is<br>about ten minutes.</h2>
+  <h2 style="margin:0;font-size:2.5rem;line-height:1.1">{% if own %}Follow my goal,<br>or bring your own.{% else %}Your first session is<br>about ten minutes.{% endif %}</h2>
   <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
 </div></section>
 </main>
