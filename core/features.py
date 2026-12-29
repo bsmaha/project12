@@ -59,7 +59,7 @@ GROUPS = [
          OPTIONAL, "ai"),
         ("Privacy controls", "Meals, supplements, measurements, screenings and each kind of photo have their own switch, off to start with. "
          "What an AI has already received can't be taken back.", OPTIONAL, "ai"),
-        ("Your data", "Export it, import it, or delete your account and everything in it, whenever you like.", INCLUDED, ""),
+        ("Your data", "Export it, import it, or delete your account and your data here, whenever you like.", INCLUDED, ""),
     ]),
 ]
 
