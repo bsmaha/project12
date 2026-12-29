@@ -20,7 +20,7 @@ from training import planner
 from training.models import ScheduledSession
 from wellness import services
 from wellness.models import DayEntry, ModuleSetting
-from wellness.modules import CODES, DAY_CODES
+from wellness.modules import BY_CODE, CODES, DAY_CODES
 
 pytestmark = pytest.mark.django_db
 
@@ -60,9 +60,10 @@ def test_signup_and_onboarding_never_turn_anything_on(user):
 @pytest.mark.parametrize("code", CODES)
 def test_each_module_turns_on_and_off_alone(planned_user, client_for, code):
     c = client_for(planned_user)
-    c.post(reverse("settings_features"), {"modules": [code, "made-up"]})
-    assert services.enabled(planned_user) == [code]
-    assert (services.agenda(planned_user, planned_user.profile.today()) is not None) == (code in DAY_CODES)
+    needs = [BY_CODE[code].needs] if BY_CODE[code].needs else []
+    c.post(reverse("settings_features"), {"modules": [code, "made-up", *needs]})
+    assert services.enabled(planned_user) == [*needs, code]
+    assert (services.agenda(planned_user, planned_user.profile.today()) is not None) == (code in DAY_CODES or bool(needs))
     assert c.get(reverse("today")).status_code == c.get(reverse("plan")).status_code == 200
     c.post(reverse("settings_features"), {})
     assert services.enabled(planned_user) == []
@@ -482,7 +483,7 @@ def test_export_and_deletion_work_while_the_module_is_off(planned_user, client_f
     export = reverse("data:export") + "?format=json&include="
     assert "Lentil soup" not in body(c.get(export + "profile"))  # only when asked for
     data = json.loads(c.get(export + "wellness").content)["wellness"]
-    assert [m["enabled"] for m in data["modules"]] == [False] * 5
+    assert [m["enabled"] for m in data["modules"]] == [False] * len(CODES)
     assert {e["title"] for e in data["entries"]} == {"Lentil soup", "Front"}
     assert "Nutrition and meal planning" in body(c.get(reverse("data:home")))
     c.post(reverse("features_delete"), {"modules": ["nutrition"]})  # not confirmed

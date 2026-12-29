@@ -12,6 +12,7 @@ class Module:
     missed: str = "Missed"  # shown for a past day with nothing recorded
     home: str = ""  # URL name of the module's own page, if it has one
     home_label: str = ""
+    needs: str = ""  # another module it adds to: off while that one is off. That one comes first in MODULES
 
 
 MODULES = [
@@ -24,6 +25,8 @@ MODULES = [
            "Measurement", home="measurements:home", home_label="Your measurements"),
     Module("photos", "Progress photographs", "Add dated front, side and back photos and compare two dates. Only you can see them, and an AI app if you allow it.",
            "Photo check-in", missed="No photos", home="photos:journal", home_label="Your progress photos"),
+    Module("meal_photos", "Meal photos", "Take a photo of what you eat, in your own Google Drive. Needs Nutrition and meal planning. "
+           "Only you can see them, and an AI app if you allow it.", needs="nutrition"),
     Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
 ]
 BY_CODE = {m.code: m for m in MODULES}

@@ -27,13 +27,7 @@
       <p class="p12-lede">{% if schedule %}Every {% if schedule.weeks == 1 %}week{% else %}{{ schedule.weeks }} weeks{% endif %}.{% else %}Not set.{% endif %}{% if upcoming %} Next: <a href="{% url 'photos:checkin' upcoming.pk %}">{{ upcoming.date|date:"j F Y" }}</a>.{% endif %}</p>
       <a class="p12-btn" href="{% url 'photos:schedule' %}">Change</a>
     </section>
-    {% if drive.connected %}<section class="p12-panel" aria-labelledby="p12-drive">
-      <h2 id="p12-drive" style="margin:0;font-size:1.1875rem">Google Drive</h2>
-      <p class="p12-lede" style="overflow-wrap:anywhere">Connected to {{ drive.address }}.{% if drive.folder_id %} <a href="https://drive.google.com/drive/folders/{{ drive.folder_id }}" rel="noreferrer">Open the photo folder</a>{% endif %}</p>
-      <details class="p12-more"><summary>Disconnect</summary><form method="post" action="{% url 'photos:drive_disconnect' %}" style="display:grid;gap:8px">{% csrf_token %}
-        <p class="p12-lede">Your photos stay in your Drive. Connect the same account to see them here again.</p>
-        <button class="p12-btn">Disconnect Google Drive</button></form></details>
-    </section>{% endif %}
+    {% if drive.connected %}{% include "project12/app/photos/_connected.html" with folder=drive.folder_id %}{% endif %}
   </main>
   {% include "project12/includes/_tabbar.html" with active="progress" %}
 </div>

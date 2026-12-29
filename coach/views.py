@@ -136,7 +136,7 @@ def _run(request, kind, question):
                 return render(request, "project12/app/coach/state.html", {"state": "key_rejected", "nothing_sent": True})
             shared = _shared(user, cs)
             ctx, used = context.build(user, **shared)
-        drafts = [c.split(":")[0] for c in shared["features"] if c.endswith(":draft")]
+        drafts = [c.split(":")[0] for c in shared["features"] if c.endswith(":draft") and c not in ai.CONNECTED_ONLY]
         model = cs.model or settings.COACH_MODEL
         a = CoachAnswer(user=user, kind=kind, question=question if kind == "question" else "", model=model,
                         context_version=context.CONTEXT_VERSION, limited_data=logged < REVIEW_MIN_SESSIONS,
@@ -256,16 +256,25 @@ def proposal(request, pk):
     p = get_object_or_404(CoachProposal, user=request.user, pk=pk)
     if p.module and p.module not in enabled(request.user):
         raise Http404  # what belongs to a feature that is off is hidden, also here
-    return render(request, "project12/app/coach/proposal.html", {"proposal": presenters.proposal_context(p)})
+    return _proposal(request, p, ai.log_form(p.user, p.operations[0]) if p.module == "meal_photos" and p.status == "pending" else None)
+
+
+def _proposal(request, p, form=None):
+    return render(request, "project12/app/coach/proposal.html", {"proposal": presenters.proposal_context(p), "form": form})
 
 
 @require_POST
 @flagged
 def decide(request, pk):
-    get_object_or_404(CoachProposal, user=request.user, pk=pk)
+    p = get_object_or_404(CoachProposal, user=request.user, pk=pk)
     if request.POST.get("decision") == "approve":
+        form = None
+        if p.module == "meal_photos" and p.status == "pending":  # what the member made of it is what is saved
+            form = ai.log_form(request.user, p.operations[0], request.POST)
+            if form is not None and not form.is_valid():
+                return _proposal(request, p, form)
         try:
-            proposals.apply(request.user, pk)
+            proposals.apply(request.user, pk, form)
         except proposals.Stale:
             pass  # the page shows "out of date"; nothing changed
     elif request.POST.get("decision") == "reject":

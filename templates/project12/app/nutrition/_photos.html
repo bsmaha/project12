@@ -1,0 +1,21 @@
+{# On a meal while meal photos are on. shots: its MealPhotos; drive: DriveConnection or None; can_add_photo. photos.js does the rest. #}
+<section id="p12-photos" aria-labelledby="p12-photos-h" style="display:grid;gap:12px;scroll-margin-top:16px">
+  <h2 id="p12-photos-h" style="margin:0;font-size:1.25rem">Photos</h2>
+  {% if shots %}<div class="p12-photos p12-photos--large">{% for p in shots %}<figure>
+    {% if drive.connected %}<img data-p12-photo-id="{{ p.drive_id }}" width="{{ p.width }}" height="{{ p.height }}" alt="Photo {{ forloop.counter }} of {{ entry.title }}">{% endif %}
+    <details class="p12-more"><summary>Delete<span class="p12-sr"> photo {{ forloop.counter }}</span></summary><form method="post" action="{% url 'nutrition:delete_photo' p.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--stop p12-btn--block">Delete for good</button></form></details>
+  </figure>{% endfor %}</div>{% endif %}
+  {% if not drive.connected %}{% include "project12/app/photos/_connect.html" with back=entry.pk %}
+  {% elif can_add_photo %}<form class="p12-shot-add" method="post" action="{% url 'nutrition:add_photo' entry.pk %}" data-p12-photo data-day="{{ entry.date|date:'Y-m-d' }}">{% csrf_token %}
+    <input type="hidden" name="view" value="Meal">
+    <img data-p12-preview hidden alt="The photo you chose">
+    <div class="p12-shot-add__row">
+      <label class="p12-btn p12-file">Camera<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+      <label class="p12-btn p12-file">Choose<span class="p12-sr"> a photo</span><input type="file" accept="image/jpeg,image/png,image/webp"></label>
+    </div>
+    <p role="status" hidden></p>
+    <button class="p12-btn p12-btn--primary">Save photo</button>
+  </form>
+  <p style="margin:0;color:var(--p12-muted);font-size:var(--p12-small)">Goes straight to your own Google Drive, without location or camera details.{% if row.open %} A photo doesn't mark the meal as eaten.{% endif %}</p>
+  <noscript><p class="p12-lede">Adding and seeing photos needs JavaScript.</p></noscript>{% endif %}
+</section>

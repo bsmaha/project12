@@ -40,6 +40,9 @@ FEATURE_CHECKS = {
                     "What you recorded stays. The new times start today, or tomorrow if something is already recorded today",
                     "Project12 looks for common words about timing in your directions, but can't understand them all. Check that the new times follow them",
                     "Project12 doesn't check supplements. Follow the label, or ask a pharmacist or doctor"],
+    "meal_photos": ["Only records what you ate at this meal. What you planned stays as it was",
+                    "Portions and nutrition figures from a photo are guesses. They stay marked as an estimate until you say otherwise",
+                    "Nothing is saved until you approve it, and then exactly what you see in the boxes"],
 }
 
 
@@ -158,11 +161,19 @@ def _refused(p):
     return [{"what": _what(r.get("op")), "why": r["reason"]} for r in p.refused]
 
 
+def _feature_page(p, module):
+    if p.module != "meal_photos":
+        return {"label": module.label, "url": reverse(module.home), "home_label": module.home_label}
+    pk = p.operations[0]["meal_id"]
+    there = p.user.day_entries.filter(pk=pk).exists()
+    return {"label": module.label, "url": reverse("nutrition:meal", args=[pk]) if there else reverse("nutrition:week"), "home_label": "The meal" if there else "Meals"}
+
+
 def _feature_context(p):
     module = BY_CODE[p.module]
     return {"pk": p.pk, "title": proposal_title(p), "source": p.source, "source_label": SOURCE_LABELS.get(p.source, "AI"),
             "created_at": p.created_at, "rationale": p.rationale, "status": STATUS.get(p.status, "stale"), "refused": _refused(p),
-            "checks": FEATURE_CHECKS[p.module], "feature": {"label": module.label, "url": reverse(module.home), "home_label": module.home_label},
+            "checks": FEATURE_CHECKS[p.module], "feature": _feature_page(p, module),
             "changes": [{"what": o["what"], "before": o["before"], "after": o["after"], "directions": o.get("directions")} for o in p.operations]}
 
 
@@ -188,7 +199,7 @@ def proposal_context(p):
 def _what(op):
     return {"shorten": "Shorten a session", "postpone": "Move a session", "swap": "Swap an exercise",
             "accept_suggestion": "Accept a suggestion", "add_meal": "Add a meal",
-            "retime_supplement": "Change when you take a supplement"}.get(op, "A change Project12 doesn't support")
+            "retime_supplement": "Change when you take a supplement", "log_meal": "Log what you ate"}.get(op, "A change Project12 doesn't support")
 
 
 def open_proposals(user):

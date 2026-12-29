@@ -394,7 +394,7 @@ def test_an_app_drafts_and_the_member_approves(on, full, client_for):  # noqa: F
 
 
 def test_no_tool_can_write_without_a_draft():
-    assert {n for n, t in tools.TOOLS.items() if t.write} == {"draft_plan_adjustment", "draft_meals", "draft_supplement_times"}
+    assert {n for n, t in tools.TOOLS.items() if t.write} == {"draft_plan_adjustment", "draft_meals", "draft_supplement_times", "draft_meal_log"}
     assert all(t.scope in tools.SCOPES for t in tools.TOOLS.values()) and set(ALL) < set(tools.SCOPES)
 
 

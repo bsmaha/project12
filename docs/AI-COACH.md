@@ -79,8 +79,10 @@ only shown while its feature is on.
 | `measurements:read` | The last 5 values of each body measurement, up to a year back |
 | `screenings:read` | The last 3 values of each screening result |
 | `photos:read` | Look at progress photos, one at a time. Connected apps only |
+| `meal_photos:read` | Look at photos of meals, one at a time, with what was recorded for the meal, figures included. Connected apps only |
+| `meal_photos:draft` | Suggest what was eaten at a meal with a photo. Connected apps only |
 
-- **Never shared:** notes on meals, supplements, measurements and photos. Progress photos (`photos:read`) only go to connected
+- **Never shared:** notes on meals, supplements, measurements and photos. Progress and meal photos only go to connected
   apps, never to the coach: [MCP.md](MCP.md#progress-photos).
 - **A draft needs its read switch too.** Without it the draft switch does nothing.
 - **What a draft can't do is refused in code** (`ai.check`), whatever the AI writes: a food on the member's avoid list,
@@ -100,7 +102,9 @@ only shown while its feature is on.
   notes changes. Times that go against directions the app recognises ("with breakfast", "with food", "before bed") are
   refused, and so is any move when the directions have other words about timing ("empty stomach", "in the morning", "2 hours
   after"). It knows common English words only, so the page shows the directions beside the new times and says to check them.
-- **Notice version 2** describes these switches. Members who agreed to version 1 are asked again before anything is sent.
+- **The notice version** (`NOTICE_VERSION`, now 4) goes up when a kind of sharing is added. Members who agreed to an older one are
+  asked again before anything is sent, also to an app that is already connected. Version 2 added these switches, 3 progress photos
+  and 4 meal photos.
 
 ## Provider call
 

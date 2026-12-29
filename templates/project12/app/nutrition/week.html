@@ -8,13 +8,14 @@
     {% include "project12/app/nutrition/_nav.html" with active="week" %}
     <div><h2 style="margin:0;font-size:1.1875rem">{% if is_this_week %}This week, {% endif %}{{ start|date:"j M" }} to {{ end|date:"j M" }}</h2>
       <nav aria-label="Other weeks" style="display:flex;justify-content:space-between"><a class="p12-agenda__add" href="{% url 'nutrition:week_of' previous|date:'Y-m-d' %}">← Week before</a><a class="p12-agenda__add" href="{% url 'nutrition:week_of' next|date:'Y-m-d' %}">Week after →</a></nav></div>
+    {% if photos_on and is_this_week %}<a class="p12-btn" href="{% url 'nutrition:log' %}">Photo of a meal</a>{% endif %}
     {% for d in days %}
     <section aria-labelledby="d{{ d.date|date:'Ymd' }}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3 id="d{{ d.date|date:'Ymd' }}" style="margin:0;font-size:1.0625rem">{{ d.date|date:"l j M" }}{% if d.is_today %} <span class="p12-tag p12-tag--current">Today</span>{% endif %}</h3><a class="p12-agenda__add" href="{% url 'nutrition:add' %}?date={{ d.date|date:'Y-m-d' }}" aria-label="Add meal on {{ d.date|date:'l j F' }}">Add meal</a></div>
       {% if d.rows %}<ol class="p12-agenda">{% for r in d.rows %}<li>
         <span class="p12-mono p12-agenda__time">{{ r.time }}</span>
         <a class="p12-agenda__what" href="{{ r.url }}"><strong>{{ r.title }}</strong><small>{{ r.kind_label }}</small>{% if r.warning %}<small class="p12-agenda__warn">Mentions {{ r.warning }}, which you avoid</small>{% endif %}</a>
-        <span class="p12-tag p12-tag--{{ r.status }}">{{ r.status_label }}</span></li>{% endfor %}</ol>
+        <span class="p12-tag p12-tag--{{ r.status }}">{{ r.status_label }}</span>{% include "project12/includes/_camera.html" %}</li>{% endfor %}</ol>
       {% else %}<p style="margin:0;padding:10px 0;border-top:1px solid var(--p12-line-soft);color:var(--p12-muted)">Nothing planned.</p>{% endif %}
     </section>
     {% endfor %}

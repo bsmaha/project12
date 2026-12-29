@@ -8,8 +8,10 @@ once the member approves it, after the same check again. The limits are here in 
 - a supplement the member already has can move to other times of the day, as many as before. No operation adds one, removes one
   or changes an amount;
 - measurements and screening results can only be read;
-- progress photos can only be looked at, one at a time, and only by a connected app (`connector.tools`). They are never in the
-  summaries here, so the coach never gets them."""
+- progress photos and meal photos can only be looked at, one at a time, and only by a connected app (`connector.tools`). They are
+  never in the summaries here, so the coach never gets them;
+- from a meal's photo, such an app can draft what was eaten: what it sees, with portions and figures marked as estimates. The
+  member corrects it on the review page, and only what they approve there is saved (`log_form`). The plan stays as it was."""
 import datetime as dt
 import re
 from dataclasses import dataclass
@@ -18,7 +20,7 @@ from measurements import catalog, services as measurements
 from measurements.models import Reading
 from nutrition import services as nutrition
 from nutrition.ingredients import parse
-from nutrition.models import Recipe
+from nutrition.models import FIGURES, Recipe
 from supplements import services as supplements, units
 from supplements.models import Supplement
 
@@ -53,9 +55,16 @@ SCOPES = [
           "AI apps you connect can look at your photos, one at a time. Each photo they look at is sent to the company behind that app, such as "
           "Anthropic for Claude. We fetch it from your Google Drive for that and don't keep it. They can't change or delete photos, and the "
           "coach in Project12 never gets them. No notes."),
+    Scope("meal_photos:read", "meal_photos", "Meal photos",
+          "AI apps you connect can look at the photos of your meals, one at a time, with the meal's day, name and what you recorded for it. Each photo "
+          "they look at is sent to the company behind that app, such as Anthropic for Claude, and can't be taken back from there. We fetch it from "
+          "your Google Drive for that and don't keep it. This doesn't share progress photos, and the coach in Project12 gets neither. No notes."),
+    Scope("meal_photos:draft", "meal_photos", "Draft what you ate",
+          "Those apps can suggest what was on the plate, with estimated portions and nutrition. You check and correct it before anything is saved."),
 ]
 BY_SCOPE = {s.code: s for s in SCOPES}
-PHOTOS = "photos:read"
+PHOTOS, MEAL_PHOTOS, MEAL_LOGS = "photos:read", "meal_photos:read", "meal_photos:draft"
+CONNECTED_ONLY = {PHOTOS, MEAL_PHOTOS, MEAL_LOGS}  # for apps over MCP, never for the coach
 
 
 def usable(codes, on):
@@ -139,9 +148,19 @@ def summary(user, scopes, today):
 
 # ---- drafting ---------------------------------------------------------------------------------------------------------------
 
-DRAFTS = {"nutrition": "add_meal", "supplements": "retime_supplement"}  # module -> its one operation
+DRAFTS = {"nutrition": "add_meal", "supplements": "retime_supplement", "meal_photos": "log_meal"}  # module -> its one operation
 FIELDS = {"add_meal": {"date": "string", "time": "string", "label": "string", "title": "string", "recipe_id": "integer", "idea": "string"},
-          "retime_supplement": {"supplement_id": "integer", "times": "array"}}
+          "retime_supplement": {"supplement_id": "integer", "times": "array"},
+          "log_meal": {"meal_id": "integer", "photo_ids": "array", "items": "array", "not_known": "string", **dict.fromkeys(FIGURES, "integer")}}
+MAX_ITEMS = 15
+MAX_PHOTOS = 4  # photos.services.MAX_MEAL_PHOTOS
+ITEM_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["food"], "properties": {
+    "food": {"type": "string", "maxLength": 80}, "portion": {"type": "string", "maxLength": 60},
+    "portion_confirmed": {"type": "boolean", "description": "true only if the member told you this amount; otherwise it is shown as an estimate"}}}
+MOST = {"energy_kcal": 5000, "protein_g": 500, "carbs_g": 1000, "fat_g": 500}
+NOT_A_LOG = re.compile(r"\b(deficit|surplus|fasting|detox|cleanse|starv\w*|weight[- ]loss|fat[- ]loss|lose weight|cheat (meal|day)|guilt\w*|"
+                       r"(k?cal(orie)?s?|energy|protein|carb\w*|fat|weight|macro)s? (target|goal|limit|budget|allowance)s?|"
+                       r"skip(ping)? (a |the |your )?(next )?(meals?|breakfast|lunch|dinner|eating))\b", re.I)
 NOT_A_MEAL = re.compile(r"\b(k?cals?|calories?|fasting|fasted|fast day|detox|cleanse|deficit|starv\w*|water only|weight[- ]loss|fat[- ]loss|lose weight|"
                         r"skip(ping)? (a |the |your )?(meals?|breakfast|lunch|dinner|eating)|instead of (eating|a meal)|"
                         r"supplements?|vitamins?|capsules?|tablets?|pills?|\d+\s?(mg|mcg|µg|iu))\b", re.I)
@@ -246,8 +265,91 @@ def _retime(user, op, stored):
             "summary": f"Take {s.name} at another time: {words(slots)}"}, None
 
 
+def _item(item):
+    """One line of what was eaten, or None. A portion the member didn't confirm always reads as an estimate."""
+    if not isinstance(item, dict) or set(item) - set(ITEM_SCHEMA["properties"]) or not _text(item.get("food"), 80):
+        return None
+    portion, confirmed = item.get("portion"), item.get("portion_confirmed", False)
+    if not isinstance(confirmed, bool) or (portion is not None and not _text(portion, 60)):
+        return None
+    food = " ".join(item["food"].split())
+    if portion is None:
+        return f"{food}, amount not known"
+    portion = " ".join(portion.split())
+    return f"{food}, {portion}" if confirmed else f"{food}, about {re.sub(r'^(about|approx(imately|[.])?|around|roughly|~|≈) *', '', portion, flags=re.I)} (estimate)"
+
+
+def _record_text(meal):
+    from nutrition.hooks import figures
+    return " · ".join(filter(None, [meal.instead, *meal.eaten.splitlines(), figures(meal)]))
+
+
+def _log(user, op, today, stored):
+    pk = op.get("meal_id")
+    e = nutrition.meals(user).filter(pk=pk).first() if isinstance(pk, int) and not isinstance(pk, bool) and 0 < pk < 2**63 else None
+    if e is None:
+        return None, "No such meal of yours."
+    if not today - dt.timedelta(days=DAYS) <= e.date <= today:
+        return None, f"Only meals of today and the last {DAYS} days can be logged from a photo."
+    have = {str(p) for p in e.meal_photos.values_list("pk", flat=True)}
+    if not have:
+        return None, "That meal has no photo."
+    seen = op.get("photo_ids")  # what the AI looked at. Deleting or replacing one ends the draft; the lock the caller holds keeps them
+    if not isinstance(seen, list) or not seen or not all(isinstance(p, str) for p in seen) or not set(seen) <= have:
+        return None, "Name the photos of that meal you looked at. One that was deleted can't be used."
+    if e.status == "skipped":
+        return None, "You recorded that meal as skipped."
+    basis, meal = nutrition.basis(e), nutrition.meal_of(e)
+    if stored:
+        return (op, None) if op.get("basis") == basis else (None, "You changed that meal since.")
+    items, unknown = op.get("items"), op.get("not_known")
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_ITEMS or None in (lines := [_item(i) for i in items]) or (
+            unknown is not None and not _text(unknown, 200)):
+        return None, "Needs what was on the plate, each with a short name and a portion if it can be told."
+    text = "\n".join([*lines, *([f"Not known: {' '.join(unknown.split())}"] if unknown else [])])
+    if len(text) > 1000 or NOT_A_LOG.search(text):
+        return None, "Only a short description of what was eaten can be logged: no targets, diets or judgement."
+    figures = {f: op.get(f) for f in FIGURES}
+    if any(v is not None and (not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= MOST[f]) for f, v in figures.items()):
+        return None, "Nutrition figures have to be whole numbers for one meal."
+    guessed = any(v is not None for v in figures.values())
+    if guessed and not meal.estimated and any(getattr(meal, f) is not None for f in FIGURES):
+        return None, "You entered nutrition figures for that meal yourself. An estimate can't replace them."
+    from nutrition.hooks import figures as words
+    from nutrition.models import Meal
+    after = " · ".join(filter(None, [*text.splitlines(), words(Meal(**figures, estimated=True))]))
+    return {"op": "log_meal", "meal_id": e.pk, "photo_ids": sorted(set(seen)), "eaten": text, **figures, "estimated": guessed, "basis": basis, "before": _record_text(meal), "after": after,
+            "what": f"{e.date:%a} {e.date.day} {e.date:%b}: {e.title}", "summary": f"Log what you ate: {e.title}, {e.date:%a} {e.date.day} {e.date:%b}"}, None
+
+
+def _eaten_at(user, e):
+    """When a planned meal was probably eaten, for the member to correct: when its photo was added that day, or its planned time."""
+    added = e.meal_photos.order_by("created_at").values_list("created_at", flat=True).first()
+    if added.astimezone(user.profile.tz).date() != e.date and e.time:
+        return services.local_moment(user.profile, e.date, e.time) or added
+    return added
+
+
+def log_form(user, op, data=None):
+    """The member's own version of a drafted log, starting from the draft. None when the meal is gone. Saves nothing."""
+    from nutrition.forms import EatenForm
+    e = nutrition.meals(user).filter(pk=op["meal_id"], meal_photos__isnull=False).first()
+    if e is None:
+        return None
+    if e.status != "done":
+        e.status, e.done_at = "done", _eaten_at(user, e)
+    guess = {f: op[f] for f in (*FIGURES, "estimated")} if op["estimated"] else {}
+    form = EatenForm(user.profile, e, data, initial={"eaten": op["eaten"], **guess})
+    del form.fields["note"], form.fields["instead"]
+    for field in form.fields.values():
+        field.widget.attrs["form"] = "p12-decide"  # they stand above the buttons of the review page (coach/proposal.html)
+    return form
+
+
 def check(user, module, ops, stored=False):
     """(what can be offered, [{op, reason}] for the rest). `stored`: the operations come from this function and not from an AI."""
+    make = {"add_meal": lambda op: _meal(user, op, today), "retime_supplement": lambda op: _retime(user, op, stored),
+            "log_meal": lambda op: _log(user, op, today, stored)}
     today, good, refused, seen = user.profile.today(), [], [], set()
     for op in ops:
         kind = op.get("op") if isinstance(op, dict) else None
@@ -255,8 +357,8 @@ def check(user, module, ops, stored=False):
             done, why = None, "Not something an AI can change here."
         else:
             given = op if stored else {k: op.get(k) for k in ("op", *FIELDS[kind])}
-            done, why = _meal(user, given, today) if kind == "add_meal" else _retime(user, given, stored)
-        same = done and (done["what"].casefold() if kind == "add_meal" else done["supplement_id"])
+            done, why = make[kind](given)
+        same = done and (done["what"].casefold() if kind == "add_meal" else done.get("supplement_id") or done["meal_id"])
         if done and same in seen:
             done, why = None, "The same change twice."
         if done is None:
@@ -267,9 +369,13 @@ def check(user, module, ops, stored=False):
     return good, refused
 
 
-def write(user, module, ops):
-    """Write approved operations through the feature's own services. The caller holds the feature's lock and just ran `check`."""
+def write(user, module, ops, corrected=None):
+    """Write approved operations through the feature's own services. The caller holds the feature's lock and just ran `check`.
+    `corrected`: the member's valid `log_form`, without which what an AI saw in a photo is never saved."""
     for op in ops:
+        if module == "meal_photos":
+            nutrition.log_eaten(user, op["meal_id"], corrected.cleaned_data["done_at"], corrected.actual())
+            continue
         if module == "nutrition":
             nutrition.add_meal(user, {"title": op["title"], "date": dt.date.fromisoformat(op["date"]), "time": op["time"] and dt.time.fromisoformat(op["time"]),
                                       "note": op["idea"], "label": op["label"], "recipe": _own(Recipe, user, op["recipe_id"])})

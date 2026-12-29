@@ -70,11 +70,14 @@ class Meal(MealFields):
     repeat = models.ForeignKey(MealRepeat, on_delete=models.SET_NULL, null=True, blank=True, related_name="meals")
     changed = models.BooleanField(default=False)  # this day was edited on its own: later edits of the repeat leave it alone
     instead = models.CharField(max_length=80, blank=True)  # what was eaten in its place, when done
-    # Typed in by the member if they want to. Never filled in, added up or compared with a target.
+    eaten = models.TextField(max_length=1000, blank=True)  # what was on the plate, one thing per line, when done
+    # Typed in by the member, or an AI's guess from a photo that they approved (`estimated`). Never added up or compared with
+    # a target. Only the member makes an estimate a value of their own.
     energy_kcal = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(20000)])
     protein_g = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
     carbs_g = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
     fat_g = models.DecimalField(max_digits=6, decimal_places=1, null=True, blank=True)
+    estimated = models.BooleanField(default=False)
     form_key = models.UUIDField(null=True, blank=True, db_index=True)  # the form that added it: sending it twice adds one meal
 
 

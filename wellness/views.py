@@ -59,6 +59,8 @@ def features(request):
         replanned = user.profile.full_body and "strength" not in request.POST.getlist("modules")
         services.set_enabled(user, request.POST.getlist("modules"))
         after = set(services.enabled(user))
+        if "meal_photos" in set(request.POST.getlist("modules")) - after and "meal_photos" in services.available():
+            messages.info(request, "Meal photos are off, because they need Nutrition and meal planning.")
         choose = "strength" in after - before and full_body_released()  # on, but no plan changes until it is chosen and previewed
         if before - after:
             messages.info(request, "Saved. What you turned off is hidden and sends no reminders. Its entries are kept: "
@@ -154,7 +156,11 @@ def record(request, pk):
 def delete(request, pk):
     if DayEntry.objects.filter(pk=pk, user=request.user, module="photos").exists():  # deleted there, where its photos are shown
         return redirect("photos:checkin", pk)
-    return _back_to(request, services.delete(request.user, pk))
+    try:
+        return _back_to(request, services.delete(request.user, pk))
+    except services.Refused as err:  # a meal with photos: its own page deletes those too
+        messages.error(request, str(err))
+        return redirect("nutrition:meal", pk)
 
 
 @require_POST

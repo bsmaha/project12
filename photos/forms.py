@@ -42,6 +42,10 @@ class PhotoForm(forms.Form):
     height = forms.IntegerField(min_value=100, max_value=1600)
 
 
+class MealPhotoForm(PhotoForm):
+    view = None  # a meal's photos have no names
+
+
 class ScheduleForm(forms.Form):
     weeks = forms.TypedChoiceField(choices=REPEATS, coerce=int, error_messages={"required": "Choose how often."})
     start = forms.DateField(error_messages=DAY)

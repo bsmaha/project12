@@ -4,7 +4,7 @@
 #   deploy/backup.sh [ENV_FILE]   (default $P12_ENV_FILE, else project12.env beside the checkout: deploy/_env.sh)
 #
 # Writes project12-<time>.dump, or .dump.gpg with P12_BACKUP_GPG_RECIPIENT. Nothing unencrypted is ever copied off the
-# machine. Members' progress photos are not here: they are only in their own Google Drive.
+# machine. Members' photos are not here: they are only in their own Google Drive.
 # Retention: every copy, here and off-machine, is gone within P12_BACKUP_KEEP_DAYS (at most 30, as the privacy page says).
 # That includes the copies update.sh makes before each update (predeploy-*.dump), which go after 28 days.
 set -euo pipefail

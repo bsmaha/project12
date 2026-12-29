@@ -123,7 +123,7 @@ def _optional(form, *names):
 
 PortionRow = type("PortionRow", (forms.Form,), {"label": forms.CharField(max_length=30, required=False),
                                                 **_optional(MealForm, "amount", "unit", "cook_for", "adaptation")})
-MealRow = type("MealRow", (PortionRow,), _optional(EatenForm, "instead", *FIGURES))
+MealRow = type("MealRow", (PortionRow,), _optional(EatenForm, *nutrition.ACTUAL))
 
 
 class RepeatRow(PortionRow):
@@ -207,7 +207,7 @@ def _canonical(value):
 # What the preview calls each stored value. `Check.more` refuses one that is missing here, so nothing is written unseen.
 LABELS = {
     "note": "Note", "label": "Meal", "amount": "Your portion", "unit": "Portion unit", "cook_for": "Servings to cook", "adaptation": "For others at the table",
-    "recipe": "Recipe", "kept_recipe": "Recipe as it was then", "instead": "Ate instead", "energy_kcal": "Energy (kcal)", "protein_g": "Protein (g)",
+    "recipe": "Recipe", "kept_recipe": "Recipe as it was then", "instead": "Ate instead", "eaten": "What was eaten", "estimated": "Nutrition figures are an estimate", "energy_kcal": "Energy (kcal)", "protein_g": "Protein (g)",
     "carbs_g": "Carbs (g)", "fat_g": "Fat (g)", "done_at": "Recorded at", "minutes": "Minutes", "servings": "Servings", "ingredients": "Ingredients",
     "instructions": "Directions", "strength": "Strength", "quantity": "Amount", "taken": "Amount taken", "slot": "When", "notes": "Notes",
     "stock": "Left in stock", "stock_at": "Stock counted at", "refill": "On your refill list", "from_tomorrow": "Starts tomorrow",
@@ -270,7 +270,12 @@ class Check:
         data, ok = {}, True
         for f in form_class.base_fields:
             value = row.get(names.get(f, f))
-            if isinstance(value, dict | bool) or (isinstance(value, list) and not isinstance(form_class.base_fields[f], forms.MultipleChoiceField)):
+            if isinstance(form_class.base_fields[f], forms.BooleanField):
+                if value is not None and not isinstance(value, bool):
+                    self.error(f"{path}.{names.get(f, f)}", "must be true or false.")
+                    ok = False
+                data[f] = value is True
+            elif isinstance(value, dict | bool) or (isinstance(value, list) and not isinstance(form_class.base_fields[f], forms.MultipleChoiceField)):
                 self.error(f"{path}.{names.get(f, f)}", "must be text or a number.")
                 ok = False
             elif value is not None:
@@ -508,13 +513,13 @@ class Check:
         meals = []
         for e, row, path in entries:
             extra = self.section(row, "meal", f"{path}.meal")
-            if extra and self.known(extra, {"recipe", "repeat", *nutrition.PORTION, "instead", *FIGURES}, f"{path}.meal"):
+            if extra and self.known(extra, {"recipe", "repeat", *nutrition.PORTION, *nutrition.ACTUAL}, f"{path}.meal"):
                 form = self.clean(MealRow, extra, f"{path}.meal")
                 if form is None:
                     continue
                 done = e["status"] == "done"
                 row = {**row, "clean": {**form.cleaned_data, "recipe": self.ref(extra.get("recipe"), recipes, path), **self.kept(extra, path),
-                                        **({} if done else {"instead": "", **dict.fromkeys(FIGURES)})}}
+                                        **({} if done else {"instead": "", "eaten": "", "estimated": False, **dict.fromkeys(FIGURES)})}}
             meals.append((e, row, path))
         new = self.new_entries(s, meals, bool(repeats), leaving=removing, coming=coming, more=lambda row: self.meal_more(
             {k: v for k, v in row.get("clean", {}).items() if k != "label"}, recipes))
@@ -576,7 +581,7 @@ class Check:
             return []
         if "nutrition" not in self.on:
             return []
-        planned = nutrition.meals(self.user).filter(status="planned", date__gte=days["from"], date__lte=days["to"]).order_by("date", "time", "title", "pk")
+        planned = nutrition.meals(self.user).filter(status="planned", meal_photos__isnull=True, date__gte=days["from"], date__lte=days["to"]).order_by("date", "time", "title", "pk")
         later = [e for e in nutrition.unwritten(self.user, days["to"]) if e.date >= days["from"]]
         return [e for e in sorted([*planned, *later], key=lambda e: (e.date, e.time or dt.time.max, e.title, e.origin)) if (e.date, e.time, e.title.casefold()) not in coming]
 
@@ -988,7 +993,7 @@ def _write_entries(user, module, rows):
 def _write_nutrition(user, todo):
     if todo["remove"]:
         nutrition.ensure(user, max(e.date for e in todo["remove"]))  # a repeat's coming day is written first, so that it stays deleted
-        mine = DayEntry.objects.filter(user=user, module="nutrition", status="planned")
+        mine = DayEntry.objects.filter(user=user, module="nutrition", status="planned", meal_photos__isnull=True)
         mine.filter(Q(pk__in=[e.pk for e in todo["remove"] if e.pk]) | Q(origin__in=[e.origin for e in todo["remove"] if not e.pk])).delete()
     recipes, made = {None: None}, {}
     for key, r in todo["recipes"].items():

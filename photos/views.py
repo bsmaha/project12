@@ -10,24 +10,25 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from core.ratelimit import rate_limited
+from nutrition import services as meals
 from training.views import app_view
 from wellness import services as days
 from wellness.views import OFF
 
 from . import drive, services
-from .forms import AHEAD, CheckInForm, DayForm, PhotoForm, ScheduleForm
+from .forms import AHEAD, CheckInForm, DayForm, MealPhotoForm, PhotoForm, ScheduleForm
 from .models import VIEWS, PhotoSchedule
 
 NOT_DELETED = "Google Drive didn't confirm the deletion, so {} still listed here. Try again in a few minutes."
 CONSENT_S = 15 * 60  # how long a member has to finish on Google's page
 
 
-def photo_view(view):
-    """A signed-in member with Progress photographs on. Someone else's photo or check-in is a 404 further down."""
+def photo_view(view, kinds=(services.MODULE,)):
+    """A signed-in member with Progress photographs on, or one of `kinds`. Someone else's photo or check-in is a 404 further down."""
     @functools.wraps(view)
     @app_view()
     def wrapper(request, *args, **kwargs):
-        if services.MODULE not in days.day_modules(request.user):
+        if not set(kinds) & set(days.enabled(request.user)):
             return HttpResponseForbidden(OFF, content_type="text/plain")
         request.p12_drive = True  # these pages alone may talk to Google Drive (core.middleware)
         try:
@@ -37,6 +38,15 @@ def photo_view(view):
         except ObjectDoesNotExist:  # never theirs, or deleted somewhere else meanwhile
             raise Http404 from None
     return wrapper
+
+
+def meal_photo_view(view):
+    return photo_view(view, (services.MEALS,))
+
+
+def drive_view(view):
+    """The Drive connection, which both kinds of photos use."""
+    return photo_view(view, tuple(services.MODELS))
 
 
 def _sorted(entry):
@@ -95,26 +105,37 @@ def checkin(request, pk):
 @require_POST
 @photo_view
 def add(request, pk):
+    return _add(request, services.check_ins(request.user), pk, PhotoForm(request.POST), services.add_photo, lambda p: f"{p.view} photo added.",
+                "This check-in was deleted, so the photo wasn't added.")
+
+
+@require_POST
+@meal_photo_view
+def add_to_meal(request, pk):
+    return _add(request, meals.meals(request.user), pk, MealPhotoForm(request.POST), services.add_meal_photo, lambda p: "Photo added.",
+                "This meal was deleted, so the photo wasn't added.")
+
+
+def _add(request, entries, pk, form, record, said, gone):
     """Called by photos.js once the photo is in the member's Drive. Only `refused` says for certain that this
     request didn't record it. `leftover`: its file may still be in their Drive without a photo here. The member decides
     about that file; nothing deletes it, because another tab may be recording it at this moment."""
     def refuse(message, status=400, there=True):
-        leftover = there and not services.recorded(request.POST.get("drive_id", ""))
+        leftover = there and not services.recorded(request.user, request.POST.get("drive_id", ""))
         return JsonResponse({"error": message, "refused": True, "leftover": leftover}, status=status)
 
-    form = PhotoForm(request.POST)
     try:
-        get_object_or_404(services.check_ins(request.user), pk=pk)
+        get_object_or_404(entries, pk=pk)
         if not form.is_valid():
             return refuse("That photo can't be added. Try again.")
-        photo = services.add_photo(request.user, pk, **form.cleaned_data)
+        photo = record(request.user, pk, **form.cleaned_data)
     except services.Refused as e:
         return refuse(str(e), there=not isinstance(e, services.NotThere))
     except (ObjectDoesNotExist, Http404):
-        return refuse("This check-in was deleted, so the photo wasn't added.", 404)
+        return refuse(gone, 404)
     except drive.Unavailable:
         return JsonResponse({"error": "Google Drive can't be reached right now, so the photo isn't added yet."}, status=502)
-    messages.info(request, f"{photo.view} photo added.")
+    messages.info(request, said(photo))
     return JsonResponse({"ok": True})
 
 
@@ -155,26 +176,46 @@ def delete_checkin(request, pk):
 @photo_view
 def delete_photo(request, pk):
     try:
-        entry_pk, view, how = services.delete_photo(request.user, pk)
+        photo, how = services.delete_photo(request.user, pk)
     except drive.Unavailable:
         messages.error(request, NOT_DELETED.format("the photo is"))
         return redirect("photos:checkin", get_object_or_404(services.photos(request.user), pk=pk).entry_id)
-    messages.info(request, f"{view} {PHOTO_REMOVED[how]}")
-    return redirect("photos:checkin", entry_pk)
+    messages.info(request, f"{photo.view} {PHOTO_REMOVED[how]}")
+    return redirect("photos:checkin", photo.entry_id)
+
+
+@require_POST
+@meal_photo_view
+def delete_meal_photo(request, pk):
+    try:
+        photo, how = services.delete_photo(request.user, pk, services.MEALS)
+    except drive.Unavailable:
+        messages.error(request, NOT_DELETED.format("the photo is"))
+        return redirect("nutrition:meal", get_object_or_404(services.photos(request.user, services.MEALS), pk=pk).entry_id)
+    messages.info(request, PHOTO_REMOVED[how][0].upper() + PHOTO_REMOVED[how][1:])
+    return redirect("nutrition:meal", photo.entry_id)
 
 
 # ---- Google Drive --------------------------------------------------------------------------------------------------------
 
+def _back(request, to):
+    """Where a member was when they went to connect or disconnect: a meal, the meal settings or their progress photos."""
+    if str(to).isdecimal():
+        return redirect("nutrition:meal", int(to))
+    return redirect("photos:journal" if to != "meals" and services.MODULE in days.enabled(request.user) else "nutrition:preferences")
+
+
 @require_POST
-@photo_view
+@drive_view
 def drive_connect(request):
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-    request.session["photo_drive"] = {"state": state, "verifier": verifier, "at": int(time.time())}
+    request.session["photo_drive"] = {"state": state, "verifier": verifier, "at": int(time.time()),
+                                      "back": request.POST.get("back", "")[:18]}
     return redirect(drive.authorize_url(state, verifier))
 
 
 @require_GET
-@photo_view
+@drive_view
 def drive_callback(request):
     """Where Google sends the member back to. Only an answer to a consent this very session started is used, once."""
     asked = request.session.pop("photo_drive", None)
@@ -196,11 +237,11 @@ def drive_callback(request):
             messages.error(request, str(e))
         except drive.Unavailable:
             messages.error(request, "Google Drive wasn't connected. Try again, and allow access when Google asks.")
-    return redirect("photos:journal")
+    return _back(request, (asked or {}).get("back", ""))
 
 
 @require_POST
-@photo_view
+@drive_view
 def drive_disconnect(request):
     try:
         services.disconnect(request.user)
@@ -208,18 +249,21 @@ def drive_disconnect(request):
     except drive.Unavailable:
         messages.error(request, "Google didn't confirm that our access has ended, so Google Drive is still connected here. "
                                f"Try again in a few minutes. You can also end it at Google: {drive.BY_HAND[0].lower() + drive.BY_HAND[1:]}.")
-    return redirect("photos:journal")
+    return _back(request, request.POST.get("back", ""))
 
 
 @require_POST
-@photo_view
+@drive_view
 def drive_token(request):
     """A short-lived token for photos.js, only ever for the signed-in member's own Drive. `folder`: also where to put a
-    new photo. `fresh`: the last one was refused. `key` says which connection it is for (services.add_photo)."""
+    new photo of that kind (services.MODELS), which has to be on. `fresh`: the last one was refused. `key` says which connection it is for (services.add_photo)."""
     if rate_limited("photo_token", request.user.pk, 300, 3600):
         return JsonResponse({"error": "Too many requests. Try again in an hour."}, status=429)
+    kind = request.POST.get("folder", "")
+    if kind and (kind not in services.MODELS or kind not in days.enabled(request.user)):
+        return JsonResponse({"error": "Those photos are turned off now. Load the page again."}, status=403)
     try:
-        access, conn, folder = services.drive_access(request.user, bool(request.POST.get("fresh")), bool(request.POST.get("folder")))
+        access, conn, folder = services.drive_access(request.user, bool(request.POST.get("fresh")), kind)
     except drive.NotConnected:
         return JsonResponse({"error": "Google Drive isn't connected any more, or was connected again. Load the page again."}, status=409)
     except drive.Unavailable:

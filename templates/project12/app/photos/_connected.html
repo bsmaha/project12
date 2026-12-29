@@ -1,0 +1,8 @@
+{# drive: DriveConnection; folder: the id of the folder to open, if there is one; back: "meals" on the meal pages. Both kinds of photos use it. #}
+<section class="p12-panel" aria-labelledby="p12-drive">
+  <h2 id="p12-drive" style="margin:0;font-size:1.1875rem">Google Drive</h2>
+  <p class="p12-lede" style="overflow-wrap:anywhere">Connected to {{ drive.address }}.{% if folder %} <a href="https://drive.google.com/drive/folders/{{ folder }}" rel="noreferrer">Open the photo folder</a>{% endif %}</p>
+  <details class="p12-more"><summary>Disconnect</summary><form method="post" action="{% url 'photos:drive_disconnect' %}" style="display:grid;gap:8px">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}">
+    <p class="p12-lede">{% if drive.folder_id and drive.meal_folder_id %}Progress photos and meal photos both use this. {% endif %}Your photos stay in your Drive. Connect the same account to see them here again.</p>
+    <button class="p12-btn">Disconnect Google Drive</button></form></details>
+</section>

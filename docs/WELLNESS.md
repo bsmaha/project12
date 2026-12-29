@@ -1,14 +1,16 @@
 # Optional features
 Parent issue [#25](https://github.com/bsmaha/project12/issues/25); this foundation is [#30](https://github.com/bsmaha/project12/issues/30). Code: `wellness/`.
 
-Five modules, each off until the member turns it on in Profile → Optional features: `nutrition`, `supplements`, `measurements`, `photos`, `strength`. With all of them off, every page and email is the same as without them.
+Six modules, each off until the member turns it on in Profile → Optional features: `nutrition`, `supplements`, `measurements`, `photos`, `meal_photos`, `strength`. With all of them off, every page and email is the same as without them.
 
 ## Settings
 `ModuleSetting` holds one member's choice for one module. **No row means off**, so no migration touches existing accounts and new accounts need no setup. `services.enabled(user)` lists what is on; `services.day_modules(user)` lists the ones that add entries to a day (all but `strength`, which changes the workouts themselves: [TRAINING-ENGINE.md](TRAINING-ENGINE.md#12-optional-full-body-training-29)).
 
 Turning a module off hides it everywhere, refuses its writes (403), stops its reminders and clears its reminder choice. Its entries stay stored. Turning it back on shows them again, without restarting emails. Turning `strength` off also puts future sessions back on the pull-up plan (`planner.stop_full_body`); turning it on opens the Full-body training page, and changes no plan until the member applies the preview there. The module can be turned on anywhere, but its exercises also need the server switch `P12_FULL_BODY`, off by default.
 
-`photos` needs the server switch `P12_PHOTOS`, off by default. `services.available()` lists what the server offers: a module that isn't there can't be turned on, and is off for everyone who had it on. Their choice and entries stay stored, and export and deletion under Your data still work. It also needs the Google setup in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md).
+`meal_photos` adds to `nutrition` (`Module.needs`): it can't be on without it, and turning nutrition off turns it off. Its photos belong to meals, so it has no entries of its own.
+
+`photos` and `meal_photos` need the server switch `P12_PHOTOS`, off by default. `services.available()` lists what the server offers: a module that isn't there can't be turned on, and is off for everyone who had it on. Their choice and entries stay stored, and export and deletion under Your data still work. They also need the Google setup in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md).
 
 ## Entries
 `DayEntry` is one planned thing on one local day, for every module. Workouts are not entries: `ScheduledSession` stays their only record, and neither moves the other.
@@ -35,7 +37,7 @@ Each feature is its own part of the export, unticked by default, and can be impo
 
 Nothing here goes to the AI coach or a connected app unless the member turns on that feature's own switch: [AI-COACH.md](AI-COACH.md#optional-features-27). Nothing is written to Health Connect.
 
-What was tested for the five modules together, and what the owner checks before a release: [ACCEPTANCE.md](ACCEPTANCE.md).
+What was tested for the modules together, and what the owner checks before a release: [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Supplements ([#32](https://github.com/bsmaha/project12/issues/32))
 Code: `supplements/`. A tracking tool only: it has no suggested amounts, interaction checks or advice on a missed entry, and the pages say so.
@@ -69,4 +71,4 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 
 `services.edit_url` and `services.delete` are where a module takes over its own entries.
 
-Built so far: [measurements](MEASUREMENTS.md) and [nutrition](NUTRITION.md). Supplements and [progress photos](#progress-photos) are described above.
+Built so far: [measurements](MEASUREMENTS.md) and [nutrition](NUTRITION.md) with its [meal photos](NUTRITION.md#meal-photos-59). Supplements and [progress photos](#progress-photos) are described above.

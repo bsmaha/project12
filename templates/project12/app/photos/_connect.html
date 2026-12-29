@@ -1,8 +1,8 @@
-{# Shown instead of photos until the member's Google Drive is connected. drive: DriveConnection or None. #}
+{# Shown instead of photos until the member's Google Drive is connected. drive: DriveConnection or None; back: the meal to come back to, if any. #}
 <section class="p12-panel" aria-labelledby="p12-drive">
   <h2 id="p12-drive" style="margin:0;font-size:1.1875rem">{% if drive %}Connect Google Drive again{% else %}Connect Google Drive{% endif %}</h2>
   <p class="p12-lede">{% if drive %}Your photos are in the Drive of <span style="overflow-wrap:anywhere">{{ drive.address }}</span>. Connect it to see them here.
     {% else %}Photos are saved only in your own Google Drive, in a folder this app makes. We never keep them on our server.{% endif %}</p>
   <p class="p12-lede">We can only open files made with this app, nothing else in your Drive.</p>
-  <form method="post" action="{% url 'photos:drive_connect' %}">{% csrf_token %}<button class="p12-btn p12-btn--primary p12-btn--block">Connect Google Drive</button></form>
+  <form method="post" action="{% url 'photos:drive_connect' %}">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}"><button class="p12-btn p12-btn--primary p12-btn--block">Connect Google Drive</button></form>
 </section>

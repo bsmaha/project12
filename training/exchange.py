@@ -36,7 +36,7 @@ EXPORT_PARTS = [
     ("sessions", "Workout history", "Sessions, exercises and every set, including zeros and skips", True),
     ("notes", "Notes and limitations", "Your notes, discomfort answers and private safety answers", False),
     ("health", "Health Connect", "Records imported by the Android companion, with their source and unit", False),
-    ("nutrition", "Nutrition", "Meals planned and eaten, repeats, recipes, food preferences and the shopping list", False),
+    ("nutrition", "Nutrition", "Meals planned and eaten, repeats, recipes, food preferences and the shopping list. Meal photos are in your own Google Drive", False),
     ("supplements", "Supplements", "What you track, its schedule, and what you recorded", False),
     ("measurements", "Measurements and screenings", "Body measurements, results you typed in, and their reminders", False),
     ("photos", "Photo check-ins", "Their dates, titles and notes. The photos are in your own Google Drive", False),

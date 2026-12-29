@@ -44,7 +44,7 @@ account. If you override paths, add the same variables to the cron lines. Remind
 
 ## Backup and restore
 
-`deploy/backup.sh` writes one file a night, `project12-<time>.dump.gpg`: the whole database. Members' progress photos are not in it. They are only in the members' own Google Drive ([docs/GOOGLE-DRIVE.md](../docs/GOOGLE-DRIVE.md)); the backup has the file ids and the encrypted access tokens.
+`deploy/backup.sh` writes one file a night, `project12-<time>.dump.gpg`: the whole database. Members' progress and meal photos are not in it. They are only in the members' own Google Drive ([docs/GOOGLE-DRIVE.md](../docs/GOOGLE-DRIVE.md)); the backup has the file ids and the encrypted access tokens.
 
 - **Encryption.** Set `P12_BACKUP_GPG_RECIPIENT` to a public key in the service account's keyring, and keep the private key off the server. The dump is encrypted as it is written. Without a key, the dump is not encrypted and is never copied off the machine.
 - **Retention.** Members are told that what they delete leaves the backups within 30 days. Every run first deletes its own `project12-*` files that are two days short of `P12_BACKUP_KEEP_DAYS`, here and on `P12_BACKUP_RCLONE_REMOTE`. That leaves room for one missed night. More than 30 days is not accepted. It then lists the remote and fails if an expired copy is still there. It cannot see versions, locks or a trash that the storage provider keeps, so turn those off or give them a limit that fits inside the 30 days. The dumps from before each update go after 28 days, whatever this setting is. A server that is switched off deletes nothing.

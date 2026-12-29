@@ -1,4 +1,4 @@
-// Project12 · progress photos. The browser saves photos in the member's own Google Drive and reads them from there; our
+// Project12 · progress photos and meal photos. The browser saves photos in the member's own Google Drive and reads them from there; our
 // server only keeps which file it is, never the picture. What is saved is a fresh drawing of the photo, 1600 px at most, so
 // the location and camera details stay on the device. The original is never sent anywhere.
 (function () {
@@ -146,6 +146,7 @@
     var status = form.querySelector('[role=status]');
     var view = form.querySelector('[name=view]');
     var auto = button.hasAttribute('data-p12-auto');
+    var preview = form.querySelector('img[data-p12-preview]'); // then the photo is shown before it is saved
     var file = null;
     var kept = null, send = null; // the photo on its way, and what to upload unless that is done
 
@@ -159,11 +160,19 @@
       });
     }
 
+    function look() {
+      if (!preview) return;
+      if (preview.src) URL.revokeObjectURL(preview.src);
+      preview.hidden = !file;
+      if (file) preview.src = URL.createObjectURL(file); else preview.removeAttribute('src');
+      redraw();
+    }
+
     // While a photo is on its way the form can only try that one again.
     function redraw() {
       inputs.forEach(function (i) { i.disabled = !!kept; i.parentNode.hidden = !!kept; });
       if (!auto) view.readOnly = !!kept;
-      button.hidden = auto && !kept; // choosing the photo is enough
+      button.hidden = !kept && (auto || (!!preview && !file)); // auto: choosing the photo is enough
       if (kept) button.textContent = 'Try again'; else button.replaceChildren.apply(button, label);
     }
 
@@ -179,8 +188,8 @@
         return told('That file isn\'t a photo we can read. Use a JPEG, PNG or WebP photo.');
       }).then(function (drawn) {
         photo = drawn;
-        if (Math.min(photo.width, photo.height) < SHORTEST) return told('That photo is too small to compare. Use a larger one.');
-        return token({ folder: '1' });
+        if (Math.min(photo.width, photo.height) < SHORTEST) return told('That photo is too small. Use a larger one.');
+        return token({ folder: root.dataset.folder });
       }).then(function (d) {
         folder = d.folder;
         return newId().then(function (id) {
@@ -227,6 +236,7 @@
         choose(null);
         inputs.forEach(function (i) { i.value = ''; });
         redraw();
+        look();
         say(words(e));
       });
     }
@@ -234,7 +244,8 @@
     inputs.forEach(function (input) {
       function chosen() {
         choose(input);
-        if (!file) say(''); else if (auto) go(); else say('Photo chosen. Name the view, then press Add.');
+        if (!file) say(''); else if (auto) go(); else say(preview ? 'Save this photo, or take another one.' : 'Photo chosen. Name the view, then press Add.');
+        look();
       }
       input.addEventListener('change', chosen);
       if (input.files.length) setTimeout(chosen); // picked before this script had loaded
