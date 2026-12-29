@@ -132,7 +132,7 @@ def add(request):
 
 @meals_view
 def log(request):
-    """The camera for a meal: one planned for today, or something the member didn't plan, which is then recorded as eaten now."""
+    """The camera for a meal: one planned for today, or something the member didn't plan, which is then added at this time, not yet recorded as eaten."""
     user = request.user
     if photos.MEALS not in wellness.enabled(user):
         return HttpResponseForbidden(OFF, content_type="text/plain")
@@ -143,7 +143,7 @@ def log(request):
             return HttpResponseBadRequest("Load the page again.")
         if request.POST.get("label") not in services.LOGGED:
             return HttpResponseBadRequest("Unknown meal.")
-        return redirect(reverse("nutrition:meal", args=[services.log_unplanned(user, request.POST["label"], key).pk]) + "#p12-photos")
+        return redirect(reverse("nutrition:meal", args=[services.add_unplanned(user, request.POST["label"], key).pk]) + "#p12-photos")
     today = user.profile.today()
     services.ensure(user, today)
     planned = list(services.meals(user).filter(date=today).exclude(status="skipped"))

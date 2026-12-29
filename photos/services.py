@@ -13,7 +13,7 @@ import io
 import uuid
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection as db, transaction
 from django.db.models import Q
 from PIL import Image, ImageOps
 
@@ -233,19 +233,34 @@ COPY_SIZE, COPY_BYTES = 1024, 66_000  # as base64 under 90,000 characters: what 
 
 
 def small_copy(user, photo_pk, kind=MODULE):
-    """A small JPEG of one of the member's own photos, fetched from their Drive and never stored. The caller has checked that they
-    share this kind. Not inside a transaction (drive.token)."""
+    """(a small JPEG of one of the member's own photos, the key of the connection it came through). Fetched from their Drive and
+    never stored. The caller has checked that they share this kind, and asks `still_connected` before it passes the picture on.
+    Not inside a transaction (drive.token). The file must still be in a folder for this kind, also by the time it is here: the
+    member may have moved it, and sharing one kind is not sharing the other."""
     p = photos(user, kind).filter(pk=photo_pk).first()
     if p is None:
         raise NotThere("There is no such photo.")
-    access, conn, _folder = drive_access(user)
+    conn = connection(user)
     try:
-        data = drive.download(access, p.drive_id)
+        data, there = _fetch(conn, drive.token(conn), p.drive_id, kind)
     except drive.Rejected:
-        data = drive.download(drive.token(conn, fresh=True), p.drive_id)
+        data, there = _fetch(conn, drive.token(conn, fresh=True), p.drive_id, kind)
     if data is None:
         raise NotThere("Google couldn't find this photo's file.")
-    return _shrink(data)
+    if not there:
+        raise NotThere("This photo's file isn't in its photo folder in Google Drive any more.")
+    return _shrink(data), conn.key
+
+
+def _fetch(conn, access, drive_id, kind):
+    field, old, *_rest = drive.FOLDERS[kind]
+    data = drive.download(access, drive_id)
+    return data, data is not None and drive.is_photo([getattr(conn, field), *getattr(conn, old)], access, drive_id)
+
+
+def still_connected(user, key):
+    """The member's Drive is connected, and never was disconnected since this key was read."""
+    return DriveConnection.objects.filter(user=user, key=key).exclude(refresh_token=b"").exists()
 
 
 def _shrink(data):
@@ -314,20 +329,27 @@ def view_name(user, text):
 USED = "That file is already used for another photo."
 
 
-def _known(drive_id):
-    """The photo, of either kind, that this file is recorded for."""
-    return next(filter(None, (m.objects.filter(drive_id=drive_id).first() for m in MODELS.values())), None)
+def recorded(user, drive_id):
+    """Whether this file is one of the member's own photos, of either kind. Says nothing about anyone else's."""
+    return any(photos(user, kind).filter(drive_id=drive_id).exists() for kind in MODELS)
+
+
+def _claim(drive_id):
+    """One file is one photo, across both tables and all members. The lock is on the file's id for the whole database until
+    the transaction ends, so whoever comes second sees what the first one recorded."""
+    with db.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 59))", [drive_id])
+    if any(m.objects.filter(drive_id=drive_id).exists() for m in MODELS.values()):
+        raise Refused(USED)
 
 
 def _addable(user, entry_pk, view, drive_id):
     """(check-in, locked; the view's name; this very photo when it is already recorded). Refuses what can't be added."""
     entry = _lock(user, entry_pk)
     view = view_name(user, view)
-    known = _known(drive_id)
+    known = entry.photos.filter(drive_id=drive_id, view=view).first()
     if known:
-        if isinstance(known, ProgressPhoto) and known.entry_id == entry.pk and known.view == view:
-            return entry, view, known
-        raise Refused(USED)
+        return entry, view, known
     if not view:
         raise Refused("Give the view a short name.")
     if entry.date > user.profile.today():
@@ -346,11 +368,9 @@ def _addable_meal(user, entry_pk, drive_id):
     """(meal, locked; this very photo when it is already recorded). Refuses what can't be added."""
     days.require_on(user, MEALS)
     entry = DayEntry.objects.select_for_update().get(pk=entry_pk, user=user, module=ENTRIES[MEALS])
-    known = _known(drive_id)
+    known = entry.meal_photos.filter(drive_id=drive_id).first()
     if known:
-        if isinstance(known, MealPhoto) and known.entry_id == entry.pk:
-            return entry, known
-        raise Refused(USED)
+        return entry, known
     if entry.date > user.profile.today():
         raise Refused("That meal is planned for a later day. Add photos on the day.")
     if entry.status == "skipped":
@@ -388,8 +408,10 @@ def add_photo(user, entry_pk, view, drive_id, key, width, height):
 
 
 def _add(user, kind, check, write, drive_id, key):
-    """Record a photo the member's browser has just put in their Drive. `key` is the connection it was sent with. Google is asked first whether the file is what the browser says: later we delete it by
-    this id. Saying the same thing again is fine: the browser does that when an answer got lost."""
+    """Record a photo the member's browser has just put in their Drive. `key` is the connection it was sent with. Google is
+    asked first whether the file is what the browser says: later we delete it by this id. Until Google has said that it is in the member's own folder for
+    this kind, nothing in the answer tells whether we know the file. Saying the same thing again is fine: the browser does
+    that when an answer got lost."""
     with transaction.atomic():
         _entry, known = check()
     if known:
@@ -403,9 +425,9 @@ def _add(user, kind, check, write, drive_id, key):
     folder = getattr(conn, field)
     try:
         try:
-            found = drive.is_photo(folder, drive.token(conn), drive_id)
+            found = drive.is_photo([folder], drive.token(conn), drive_id)
         except drive.Rejected:
-            found = drive.is_photo(folder, drive.token(conn, fresh=True), drive_id)
+            found = drive.is_photo([folder], drive.token(conn, fresh=True), drive_id)
     except drive.NotConnected:
         raise Refused(CHANGED) from None
     if not found:
@@ -416,11 +438,8 @@ def _add(user, kind, check, write, drive_id, key):
             return known
         if not DriveConnection.objects.select_for_update().filter(user=user, key=key, **{field: folder}).exists():
             raise Refused(CHANGED)
+        _claim(drive_id)
         return write(entry)
-
-
-def recorded(drive_id):
-    return _known(drive_id) is not None
 
 
 # ---- repeating check-ins -----------------------------------------------------------------------------------------------

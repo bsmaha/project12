@@ -13,7 +13,7 @@
         <span class="p12-tag p12-tag--{{ r.status }}">{{ r.status_label }}</span>{% include "project12/includes/_camera.html" %}</li>{% endfor %}</ol></section>{% endif %}
     <form class="p12-panel" method="post">{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
       <h2 style="margin:0;font-size:1.1875rem">Something you didn't plan</h2>
-      <p class="p12-lede">Records it as eaten now, then opens the camera page. You can correct it afterwards.</p>
+      <p class="p12-lede">Adds it to today at this time, then opens the camera page. Tap Eaten there when you've had it.</p>
       <div class="p12-shot-add__row">{% for l in labels %}<button class="p12-btn" name="label" value="{{ l }}">{{ l }}</button>{% endfor %}</div>
     </form>
   </main>

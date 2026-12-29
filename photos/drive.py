@@ -204,14 +204,14 @@ def folder(conn, access, kind="photos"):
     return made
 
 
-def is_photo(folder_id, access, file_id):
-    """Whether this is a JPEG in this folder of the member's, by Google's own description of it. Never asks for the picture."""
+def is_photo(folders, access, file_id):
+    """Whether this is a JPEG in one of these folders of the member's, by Google's own description of it. Never asks for the picture."""
     r = _call("GET", _file(file_id), access, params={"fields": "id,mimeType,trashed,parents"})
     if r.status_code == 404:
         return False
     f = _json(r)
     return (f.get("id") == file_id and f.get("mimeType") == "image/jpeg" and f.get("trashed") is False
-            and bool(folder_id) and f.get("parents") == [folder_id])
+            and f.get("parents") in [[folder] for folder in folders if folder])
 
 
 def download(access, file_id, most=8_000_000):

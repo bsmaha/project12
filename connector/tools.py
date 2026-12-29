@@ -114,6 +114,9 @@ def _validate(t, args):
                 v = dt.date.fromisoformat(v)
             except (TypeError, ValueError):
                 raise ToolError("invalid_arguments", f"{key} must be a day like 2027-01-11.") from None
+        elif kind == "ids":
+            if not isinstance(v, list) or not 0 < len(v) <= rule or not all(isinstance(i, str) and len(i) <= 36 for i in v):
+                raise ToolError("invalid_arguments", f"{key} must be a list of 1 to {rule} ids.")
         elif kind.startswith("ops") or kind == "items":
             if not isinstance(v, list) or not v or len(v) > rule or not all(isinstance(o, dict) for o in v):
                 raise ToolError("invalid_arguments", f"{key} must be a list of 1 to {rule}.")
@@ -150,15 +153,18 @@ def call(caller, name, args):
         from training.planner import withdraw_full_body
         withdraw_full_body(user)
         args = _validate(t, args)
-        with hooks.sharing(user):  # disconnecting, or turning a switch off, is seen here or waits
+        with hooks.sharing(user) as cs:  # disconnecting, or turning a switch off, is seen here or waits
             if not _connected(caller):
                 raise ToolError("not_shared", "This app was disconnected in Project12.")
             out = {"contract": CONTRACT, **t.fn(caller, **args)}
         if t.fetch:
-            image = t.fetch(caller, out)
-            with hooks.sharing(user):  # taken back, or the photo deleted, while it was on its way: then it isn't sent
+            version = cs.sharing_version
+            image, allowed = t.fetch(caller, out)
+            with hooks.sharing(user) as cs:  # taken back, or the photo deleted, while it was on its way: then it isn't sent
                 if not _connected(caller):
                     raise ToolError("not_shared", "This app was disconnected in Project12.")
+                if cs.sharing_version != version or not allowed():  # also when it was given again since
+                    raise ToolError("not_shared", "Sharing or the Google Drive connection changed in Project12 meanwhile. Ask again.")
                 t.fn(caller, **args)
                 out["image"] = image
         return out
@@ -343,11 +349,13 @@ def list_progress_photos(caller):
 
 
 def _picture(caller, out, kind="photos"):
+    """(the picture, whether the member's Drive connection it came through still stands)."""
     from photos import drive, services as photos
     if rate_limited("mcp-photo", caller.user.pk, PHOTOS_PER_HOUR, 3600):
         raise ToolError("rate_limited", "Too many photos in an hour. Try again later.")
     try:
-        return photos.small_copy(caller.user, out["photo_id"], kind)
+        image, key = photos.small_copy(caller.user, out["photo_id"], kind)
+        return image, lambda: photos.still_connected(caller.user, key)
     except drive.NotConnected:
         raise ToolError("unavailable", "Google Drive isn't connected in Project12. The member can connect it where their photos are.") from None
     except drive.Unavailable:
@@ -451,11 +459,11 @@ def draft_supplement_times(caller, rationale, operations, idempotency_key):
 
 @tool("draft_meal_log", "Draft what was eaten", ai.MEAL_LOGS,
       "Draft what the member ate at one meal that has a photo, for them to check, correct and approve in Project12. Look at the photo first, and ask "
-      "about what it can't show. items: each food with its portion; portion_confirmed only if the member told you the amount, otherwise it is shown "
+      "about what it can't show. photo_ids: the photos of this meal you looked at; if one is deleted, the draft ends. items: each food with its portion; portion_confirmed only if the member told you the amount, otherwise it is shown "
       "as an estimate. not_known: what you couldn't tell, such as oil or sauce. The nutrition figures are optional whole numbers for what was "
       "eaten, always shown as an estimate; leave out what you can't estimate. The rationale says what you based it on. No targets, diets or "
       "judgement. The plan never changes. Use a new idempotency_key per draft. Never saves anything.",
-      params={"meal_id": ("int", True, (1, 2**53 - 1)), "items": ("items", True, ai.MAX_ITEMS), "not_known": ("str", False, 200),
+      params={"meal_id": ("int", True, (1, 2**53 - 1)), "photo_ids": ("ids", True, ai.MAX_PHOTOS), "items": ("items", True, ai.MAX_ITEMS), "not_known": ("str", False, 200),
               **{f: ("int", False, (0, most)) for f, most in ai.MOST.items()},
               "rationale": ("str", True, 1000), "idempotency_key": ("str", True, 64)}, write=True)
 def draft_meal_log(caller, rationale, idempotency_key, **log):

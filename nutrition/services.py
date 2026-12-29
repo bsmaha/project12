@@ -312,13 +312,13 @@ LOGGED = ["Breakfast", "Lunch", "Dinner", "Snack", "Meal"]
 
 
 @transaction.atomic
-def log_unplanned(user, label, form_key):
-    """Something the member eats now without having planned it: an ordinary meal, already recorded. Sending the form twice adds one."""
+def add_unplanned(user, label, form_key):
+    """Something the member eats now without having planned it: an ordinary meal at this time, still to be recorded: opening
+    the camera is no record, and the photo may never come. Sending the form twice adds one."""
     lock(user)
     now = timezone.now().astimezone(user.profile.tz)
-    entry = add_meal(user, {"title": label, "label": label, "date": now.date(), "time": now.time().replace(second=0, microsecond=0), "note": ""},
-                     form_key=form_key)
-    return record_meal(user, entry.pk, "done") if entry.status == "planned" else entry
+    return add_meal(user, {"title": label, "label": label, "date": now.date(), "time": now.time().replace(second=0, microsecond=0), "note": ""},
+                    form_key=form_key)
 
 
 ACTUAL = ["instead", "eaten", *FIGURES, "estimated"]  # what a recorded meal has beyond its plan

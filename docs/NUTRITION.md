@@ -33,7 +33,7 @@ Made from the recipes of the meals in a range of up to 31 days, scaled to the se
 ## Meal photos ([#59](https://github.com/bsmaha/project12/issues/59))
 Its own optional feature, `meal_photos`, off by default. It needs this one, and the server switch `P12_PHOTOS`. The code is that of [progress photos](GOOGLE-DRIVE.md): `photos/services.py` takes a `kind`, and each kind has its own table, Drive folder, switch and AI permission.
 
-- **Camera button** on every meal and snack that isn't in the future, on Today, the day page and the week. **Photo of a meal** (`/app/meals/photo/`) lists today's meals, and adds one that wasn't planned: it is recorded as eaten now, then opens the camera page.
+- **Camera button** on every meal and snack that isn't in the future, on Today, the day page and the week. **Photo of a meal** (`/app/meals/photo/`) lists today's meals, and adds one that wasn't planned: it is put on today at the current time, not recorded as eaten, and the camera page opens. Leaving without a photo leaves that meal, which can be deleted like any other.
 - **A photo never marks a meal as eaten.** Only the member does. At most 4 photos a meal, none on a later day or a skipped meal.
 - **A meal keeps its photos.** Changing or ending a repeat leaves meals with photos alone, they can't move to a later day, and an import doesn't replace them. Deleting a meal deletes its files from Drive first; if Google doesn't answer, the meal stays, so it can be tried again.
 - **Turning it off** hides the buttons and the photos. Nothing is deleted, and turning it on shows them again. Your data deletes them, also while it is off. Deleting nutrition deletes them too.

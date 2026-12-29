@@ -100,8 +100,9 @@ Bohdan decided on 2026-12-28 that a connected AI, as the member's trainer, may s
   photo goes to the company behind the app. Turning either off, or the feature, or disconnecting, stops it at once.
 - The server fetches the file from the member's own Drive, draws a small JPEG in memory and answers. It writes the picture
   nowhere: no disk, database, cache, log or backup. `photos.services.small_copy`.
-- Google is asked outside the database locks. The switch, the permission and the photo are then checked again, so a photo
-  isn't sent if something was taken back meanwhile.
+- Google is asked outside the database locks. The switch, the permission, the photo and the Drive connection are then checked
+  again, so a photo isn't sent if something was taken back meanwhile, also when it was given again since.
+- The file must still be in the member's photo folder for that kind. One they moved elsewhere isn't sent.
 - 60 photos an hour. No tool changes or deletes a photo. The coach (#5) never gets one.
 - The answer is an image without `structuredContent`, because some clients drop the picture when both are there. The size fits
   Claude's [limits](https://claude.com/docs/connectors/building.md#design-within-the-size-and-timeout-limits): about 150,000
@@ -111,14 +112,14 @@ Bohdan decided on 2026-12-28 that a connected AI, as the member's trainer, may s
 
 [#59](https://github.com/bsmaha/project12/issues/59). The rules above for fetching, sizes, limits and switches are the same, and the 60 photos an hour are shared.
 - Its own permission and its own switch. Allowing progress photos doesn't allow meal photos, or the other way round.
-- `draft_meal_log` takes `items` (food, portion, `portion_confirmed`), `not_known` and optional whole-number figures. A portion
+- `draft_meal_log` takes `photo_ids` (the photos of that meal the AI looked at), `items` (food, portion, `portion_confirmed`), `not_known` and optional whole-number figures. A portion
   the member didn't confirm to the AI is written as an estimate, and the figures always are. The tool descriptions tell the AI to
   ask about oil, sauce, scale and how much was eaten instead of guessing silently.
 - Refused in code: a meal without a photo, older than 14 days, later than today or skipped; targets, diets and judgement (common
   words only); figures in place of ones the member typed in themselves.
 - The review page has the draft in boxes. What is saved is what the member sees there when they press the button. The estimate
   tick stays unless they remove it. The plan doesn't change.
-- If the meal changed after the draft, or the switch, permission, feature or app was taken away, the draft is out of date and saves
+- If the meal changed or one of those photos was deleted after the draft, or the switch, permission, feature or app was taken away, the draft is out of date and saves
   nothing. The same `idempotency_key` returns the same draft, and approving twice saves once.
 
 ## Threat model (summary)

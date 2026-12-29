@@ -151,8 +151,9 @@ def summary(user, scopes, today):
 DRAFTS = {"nutrition": "add_meal", "supplements": "retime_supplement", "meal_photos": "log_meal"}  # module -> its one operation
 FIELDS = {"add_meal": {"date": "string", "time": "string", "label": "string", "title": "string", "recipe_id": "integer", "idea": "string"},
           "retime_supplement": {"supplement_id": "integer", "times": "array"},
-          "log_meal": {"meal_id": "integer", "items": "array", "not_known": "string", **dict.fromkeys(FIGURES, "integer")}}
+          "log_meal": {"meal_id": "integer", "photo_ids": "array", "items": "array", "not_known": "string", **dict.fromkeys(FIGURES, "integer")}}
 MAX_ITEMS = 15
+MAX_PHOTOS = 4  # photos.services.MAX_MEAL_PHOTOS
 ITEM_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["food"], "properties": {
     "food": {"type": "string", "maxLength": 80}, "portion": {"type": "string", "maxLength": 60},
     "portion_confirmed": {"type": "boolean", "description": "true only if the member told you this amount; otherwise it is shown as an estimate"}}}
@@ -290,8 +291,12 @@ def _log(user, op, today, stored):
         return None, "No such meal of yours."
     if not today - dt.timedelta(days=DAYS) <= e.date <= today:
         return None, f"Only meals of today and the last {DAYS} days can be logged from a photo."
-    if not e.meal_photos.exists():
+    have = {str(p) for p in e.meal_photos.values_list("pk", flat=True)}
+    if not have:
         return None, "That meal has no photo."
+    seen = op.get("photo_ids")  # what the AI looked at. Deleting or replacing one ends the draft; the lock the caller holds keeps them
+    if not isinstance(seen, list) or not seen or not all(isinstance(p, str) for p in seen) or not set(seen) <= have:
+        return None, "Name the photos of that meal you looked at. One that was deleted can't be used."
     if e.status == "skipped":
         return None, "You recorded that meal as skipped."
     basis, meal = nutrition.basis(e), nutrition.meal_of(e)
@@ -313,7 +318,7 @@ def _log(user, op, today, stored):
     from nutrition.hooks import figures as words
     from nutrition.models import Meal
     after = " · ".join(filter(None, [*text.splitlines(), words(Meal(**figures, estimated=True))]))
-    return {"op": "log_meal", "meal_id": e.pk, "eaten": text, **figures, "estimated": guessed, "basis": basis, "before": _record_text(meal), "after": after,
+    return {"op": "log_meal", "meal_id": e.pk, "photo_ids": sorted(set(seen)), "eaten": text, **figures, "estimated": guessed, "basis": basis, "before": _record_text(meal), "after": after,
             "what": f"{e.date:%a} {e.date.day} {e.date:%b}: {e.title}", "summary": f"Log what you ate: {e.title}, {e.date:%a} {e.date.day} {e.date:%b}"}, None
 
 

@@ -94,24 +94,75 @@ def test_only_the_members_own_photos(app, member, google):  # noqa: F811
     assert result(call(app, "list_progress_photos"))["structuredContent"]["days"] == [] and not google.calls
 
 
-@pytest.mark.parametrize("how", ["switch", "feature", "disconnect", "deleted"])
-def test_a_photo_on_its_way_is_not_sent_once_it_was_taken_back(app, member, google, client_for, monkeypatch, how):  # noqa: F811
-    p, c, real = picture(member, google), client_for(member), services.small_copy
+@pytest.fixture(params=["photos", "meal_photos"])
+def either(request, on, member, google, client_for):  # noqa: F811
+    """(a look at one photo, that photo, a second one of the other kind, the switches to share this kind) for both kinds."""
+    from tests.test_meal_photos import snap
+    days.set_enabled(member, ["nutrition", "photos", "meal_photos"])
+    services.drive_access(member, folder="meal_photos")
+    found = {"photos": picture(member, google), "meal_photos": snap(member, google, data=jpeg())}
+    scope, tool = f"{request.param}:read", {"photos": "get_progress_photo", "meal_photos": "get_meal_photo"}[request.param]
+    share(client_for(member), scope)
+    token = connect_app(member, scope=f"training:read {scope}")[0]["access_token"]
+    p = found.pop(request.param)
+    return lambda: result(call(token, tool, {"photo_id": str(p.pk)})), p, *found.values(), scope
 
-    def meanwhile(user, pk, kind):
-        data = real(user, pk, kind)
-        if how == "switch":
+
+@pytest.mark.parametrize("how", ["switch", "switch off and on", "feature", "app disconnected", "photo deleted", "Drive disconnected",
+                                 "Drive disconnected and connected", "Drive deleted"])
+def test_a_photo_on_its_way_is_not_sent_once_it_was_taken_back(either, member, google, client_for, how):  # noqa: F811
+    see, p, _other, scope = either
+    c = client_for(member)
+    assert see()["content"][0]["type"] == "image"
+
+    def meanwhile(method, path):
+        if not path.endswith(p.drive_id):
+            return
+        google.before = None  # once, while Google is sending the picture
+        if how.startswith("switch"):
             share(c)
+            if how != "switch":
+                share(c, scope)
         elif how == "feature":
             days.set_enabled(member, [])
-        elif how == "disconnect":
+        elif how == "app disconnected":
             tools.revoke_all(member)
+        elif how == "photo deleted":
+            type(p).objects.all().delete()
+        elif how == "Drive deleted":
+            services.connection(member).delete()
         else:
-            p.delete()
-        return data
-    monkeypatch.setattr(services, "small_copy", meanwhile)
-    out = look(app, p)
-    assert out["isError"] and [x["type"] for x in out["content"]] == ["text"]
+            real, google.live = dict(google.live), dict(google.live)
+            services.disconnect(member)
+            if how != "Drive disconnected":
+                connect_drive(member, google)
+            google.live.update(real)  # Google had already let this download through
+    google.before = meanwhile
+    out = see()
+    assert google.before is None and out["isError"] and [x["type"] for x in out["content"]] == ["text"]
+
+
+def test_a_file_moved_out_of_its_folder_is_not_shown(either, member, google):  # noqa: F811
+    see, p, other, _scope = either
+    home, elsewhere = google.files[p.drive_id]["parent"], google.files[other.drive_id]["parent"]
+    for parent in (elsewhere, "somewhere"):
+        google.files[p.drive_id]["parent"] = parent
+        out = see()
+        assert out["isError"] and "isn't in its photo folder" in out["structuredContent"]["message"]
+    google.files[p.drive_id]["parent"] = home
+    assert see()["content"][0]["type"] == "image"
+
+    def moved(method, path):  # while it is on its way
+        google.files[p.drive_id]["parent"] = elsewhere
+    google.before = moved
+    assert see()["isError"]
+
+
+def test_a_photo_in_a_folder_that_was_replaced_is_still_shown(app, member, google):  # noqa: F811
+    p = picture(member, google)
+    google.files[services.connection(member).folder_id]["trashed"] = True
+    services.drive_access(member, folder="photos")
+    assert look(app, p)["content"][0]["type"] == "image"
 
 
 def test_google_problems_are_said_and_an_old_token_is_renewed(app, member, google):  # noqa: F811

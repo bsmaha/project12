@@ -64,6 +64,8 @@ def _prop(kind, rule):
         return {"type": "string", "maxLength": rule}
     if kind == "date":
         return {"type": "string", "format": "date"}
+    if kind == "ids":
+        return {"type": "array", "maxItems": rule, "minItems": 1, "items": {"type": "string", "maxLength": 36}}
     if kind == "items":
         from wellness.ai import ITEM_SCHEMA
         return {"type": "array", "maxItems": rule, "minItems": 1, "items": ITEM_SCHEMA}

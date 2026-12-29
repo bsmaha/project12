@@ -21,6 +21,7 @@ from photos.models import DriveConnection, MealPhoto, ProgressPhoto
 from tests.test_mcp import call, connect as connect_app, on, result, rpc  # noqa: F401
 from tests.test_photo_ai import jpeg, share
 from tests.test_photos import commit, google, photo as progress_photo, sent as sent_view  # noqa: F401
+from tests.test_wellness import _while_locked
 from wellness import ai, services as days
 from wellness.models import DayEntry
 
@@ -118,7 +119,7 @@ def test_the_camera_is_on_planned_meals_everywhere_and_a_photo_is_no_record(memb
     assert google.folders[services.connection(member).meal_folder_id]["name"] == drive.MEAL_FOLDER != drive.FOLDER
 
 
-def test_an_unplanned_meal_is_recorded_once_at_the_members_own_time(catalog, client_for, google):  # noqa: F811
+def test_an_unplanned_meal_is_added_once_at_the_members_own_time_and_not_as_eaten(catalog, client_for, google):  # noqa: F811
     from unittest import mock
     from training import planner
     now = dt.datetime(2027, 1, 5, 7, 30, tzinfo=dt.UTC)  # still the 4th in Los Angeles
@@ -130,9 +131,31 @@ def test_an_unplanned_meal_is_recorded_once_at_the_members_own_time(catalog, cli
         urls = {c.post(reverse("nutrition:log"), data)["Location"] for _ in range(2)}
         e = DayEntry.objects.get()
         assert urls == {reverse("nutrition:meal", args=[e.pk]) + "#p12-photos"}
-        assert (e.date, e.time, e.status, e.title, e.done_at) == (dt.date(2027, 1, 4), dt.time(23, 30), "done", "Snack", now)
+        assert (e.date, e.time, e.status, e.title, e.done_at) == (dt.date(2027, 1, 4), dt.time(23, 30), "planned", "Snack", None)
         assert c.post(reverse("nutrition:log"), {**data, "label": "Poison"}).status_code == 400
         assert c.post(reverse("nutrition:log"), {"label": "Snack", "form_key": "x"}).status_code == 400
+
+
+@pytest.mark.parametrize("how", ["left again", "no Drive", "failed upload", "photo added"])
+def test_opening_the_camera_never_records_a_meal_as_eaten(planned_user, client_for, google, how):  # noqa: F811
+    days.set_enabled(planned_user, ["nutrition", "meal_photos"])
+    if how != "no Drive":
+        link(planned_user, google)
+    c = client_for(planned_user)
+    url = c.post(reverse("nutrition:log"), {"label": "Lunch", "form_key": str(uuid.uuid4())})["Location"]
+    e = DayEntry.objects.get()
+    page = body(c.get(url))
+    assert ("Connect Google Drive" in page) == (how == "no Drive")
+    if how == "failed upload":
+        assert c.post(reverse("nutrition:add_photo", args=[e.pk]), sent(planned_user, google, drive_id="file_999999999999")).status_code == 400
+    elif how == "photo added":
+        assert c.post(reverse("nutrition:add_photo", args=[e.pk]), sent(planned_user, google)).json() == {"ok": True}
+    e.refresh_from_db()
+    m = Meal.objects.get(entry=e)
+    assert (e.status, e.done_at, m.eaten, m.energy_kcal, m.estimated) == ("planned", None, "", None, False)
+    c.post(reverse("nutrition:record", args=[e.pk]), {"status": "done"})  # only the member's own tap does
+    e.refresh_from_db()
+    assert e.status == "done" and e.done_at
 
 
 def test_without_drive_the_meal_page_offers_to_connect_and_comes_back_there(planned_user, client_for, google):  # noqa: F811
@@ -190,6 +213,13 @@ def test_progress_and_meal_photos_stay_apart(member, client_for, google):  # noq
     # a file of one kind can't be recorded as the other, whichever way
     wrong = c.post(reverse("nutrition:add_photo", args=[lunch.entry_id]), sent(member, google, kind="photos"))
     assert wrong.status_code == 400 and "isn't in your photo folder" in wrong.json()["error"]
+    ours = {"key": conn.key, **SIZE}
+    for url, known in ((reverse("nutrition:add_photo", args=[lunch.entry_id]), front), (reverse("photos:add", args=[front.entry_id]), lunch)):
+        r = c.post(url, {"view": "Side", "drive_id": known.drive_id, **ours})
+        assert r.json() == c.post(url, {"view": "Side", "drive_id": "file_999999999999", **ours}).json()  # as if we had never seen it
+        assert "isn't in your photo folder" in r.json()["error"] and not r.json()["leftover"]
+    # also when the member moved it into the folder of the other kind: still one photo
+    google.files[front.drive_id]["parent"], google.files[lunch.drive_id]["parent"] = conn.meal_folder_id, conn.folder_id
     assert "already used" in c.post(reverse("nutrition:add_photo", args=[lunch.entry_id]), sent(member, google, drive_id=front.drive_id)).json()["error"]
     assert "already used" in c.post(reverse("photos:add", args=[front.entry_id]), {**sent_view("Side"), "drive_id": lunch.drive_id, "key": conn.key}).json()["error"]
     assert c.post(reverse("photos:add", args=[lunch.entry_id]), sent_view("Front")).status_code == 404
@@ -197,6 +227,34 @@ def test_progress_and_meal_photos_stay_apart(member, client_for, google):  # noq
     assert c.post(reverse("nutrition:delete_photo", args=[front.pk])).status_code == c.post(reverse("photos:delete_photo", args=[lunch.pk])).status_code == 404
     assert lunch.drive_id not in body(c.get(reverse("photos:journal")))
     assert ProgressPhoto.objects.count() == MealPhoto.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["photos", "meal_photos"])
+def test_one_file_never_becomes_two_photos_at_the_same_moment(catalog, google, monkeypatch, first):  # noqa: F811
+    from django.db import connection, transaction
+    u = make_user(onboarded_at=timezone.now())
+    days.set_enabled(u, ["nutrition", "photos", "meal_photos"])
+    link(u, google)
+    services.drive_access(u, folder="photos")
+    drive_id, key = upload(u, google), services.connection(u).key
+    check_in, lunch = DayEntry.objects.create(user=u, module="photos", title="x", date=u.profile.today()), meal(u)
+    monkeypatch.setattr(drive, "is_photo", lambda *a: True)  # moved between the folders just then: each finds it in its own
+    add = {"photos": lambda: services.add_photo(u, check_in.pk, "Front", drive_id, key, 300, 400),
+           "meal_photos": lambda: services.add_meal_photo(u, lunch.pk, drive_id, key, 300, 400)}
+    second = add.pop("meal_photos" if first == "photos" else "photos")
+    out = _while_locked(add[first], second)
+    assert isinstance(out, services.Refused) and "already used" in str(out)
+    assert ProgressPhoto.objects.count() + MealPhoto.objects.count() == services.photos(u, first).count() == 1
+    # and across members, who have no lock in common but this one
+    ProgressPhoto.objects.all().delete()
+    MealPhoto.objects.all().delete()
+
+    def claim():
+        with transaction.atomic(), connection.cursor():
+            services._claim(drive_id)
+            return "claimed"
+    assert _while_locked(lambda: services._claim(drive_id), claim) == "claimed"
 
 
 @pytest.mark.parametrize("gone, stays", [("photos", "meal_photos"), ("meal_photos", "photos")])
@@ -245,6 +303,30 @@ def test_someone_elses_meal_photos_are_out_of_reach(member, client_for, google):
     assert c.post(reverse("nutrition:add_photo", args=[p.entry_id]), {}).status_code == 404
     assert c.post(reverse("nutrition:delete_photo", args=[p.pk])).status_code == 404
     assert MealPhoto.objects.exists() and p.drive_id in google.files
+
+
+def test_nothing_tells_whether_someone_else_has_a_file(member, client_for, google):  # noqa: F811
+    days.set_enabled(member, ["nutrition", "photos", "meal_photos"])
+    services.drive_access(member, folder="photos")
+    theirs = [snap(member, google).drive_id, progress_photo(member, google).drive_id]
+    other = make_user("other@example.com", onboarded_at=timezone.now())
+    days.set_enabled(other, ["nutrition", "photos", "meal_photos"])
+    google.account, google.address = "perm-2", "other@example.com"
+    link(other, google)
+    for kind in services.MODELS:
+        services.drive_access(other, folder=kind)
+    c, lunch, later = client_for(other), meal(other), meal(other, ago=-1)
+    check_in = DayEntry.objects.create(user=other, module="photos", title="x", date=other.profile.today())
+    key = services.connection(other).key
+    for url, change in ((reverse("nutrition:add_photo", args=[lunch.pk]), {}), (reverse("nutrition:add_photo", args=[later.pk]), {}),
+                        (reverse("nutrition:add_photo", args=[lunch.pk]), {"key": uuid.uuid4()}), (reverse("nutrition:add_photo", args=[lunch.pk]), {"width": "x"}),
+                        (reverse("nutrition:add_photo", args=[999999]), {}), (reverse("photos:add", args=[check_in.pk]), {}), (reverse("photos:add", args=[999999]), {})):
+        answers = []
+        for drive_id in [*theirs, "file_999999999999"]:
+            google.calls.clear()
+            r = c.post(url, {"view": "Front", "key": key, **SIZE, "drive_id": drive_id, **change})
+            answers.append((r.status_code, r.json(), len(google.calls)))
+        assert answers[0] == answers[1] == answers[2] and answers[0][0] >= 400, url
 
 
 # ---- deleting ----------------------------------------------------------------------------------------------------------------------
@@ -363,7 +445,8 @@ def ask(token, name, **args):
 
 
 def draft(token, e, key="draft-0001", **kw):
-    return ask(token, "draft_meal_log", **{"meal_id": e.pk, "items": [{"food": "Rice", "portion": "about 150 g"}, {"food": "Chicken", "portion": "2 pieces", "portion_confirmed": True},
+    shots = [str(p) for p in e.meal_photos.values_list("pk", flat=True)] or [str(uuid.uuid4())]
+    return ask(token, "draft_meal_log", **{"meal_id": e.pk, "photo_ids": shots, "items": [{"food": "Rice", "portion": "about 150 g"}, {"food": "Chicken", "portion": "2 pieces", "portion_confirmed": True},
                                                                        {"food": "Salad"}], "not_known": "oil used for cooking", "energy_kcal": 600, "protein_g": 40,
                                            "rationale": "What I see on the plate.", "idempotency_key": key, **kw})
 
@@ -497,6 +580,34 @@ def test_what_was_recorded_is_shown_first_and_a_change_since_makes_the_draft_sta
     approve(c, pk)
     e.refresh_from_db()
     assert e.done_at == at  # when it was eaten stays
+
+
+@pytest.mark.parametrize("how", ["deleted", "replaced", "another deleted", "one added"])
+def test_a_draft_ends_with_a_photo_it_was_based_on(app, member, google, client_for, how):  # noqa: F811
+    c, e = client_for(member), meal(member)
+    a, b = snap(member, google, e), snap(member, google, e)
+    pk = draft(app, e, photo_ids=[str(a.pk)])["draft_id"]
+    if how in ("deleted", "replaced"):
+        services.delete_photo(member, a.pk, "meal_photos")
+    if how == "another deleted":
+        services.delete_photo(member, b.pk, "meal_photos")
+    if how in ("replaced", "one added"):
+        snap(member, google, e)
+    approve(c, pk)
+    e.refresh_from_db()
+    fits = how in ("another deleted", "one added")
+    assert (e.status, CoachProposal.objects.get().status) == (("done", "applied") if fits else ("planned", "stale"))
+    assert bool(Meal.objects.get(entry=e).eaten) == fits
+
+
+def test_a_draft_names_photos_of_that_very_meal(app, member, google):  # noqa: F811
+    e, other = meal(member), meal(member, title="Rice")
+    p, q = snap(member, google, e), snap(member, google, other)
+    for wrong in ([str(q.pk)], [str(p.pk), str(q.pk)], [str(uuid.uuid4())], ["nonsense"]):
+        assert "photos of that meal" in draft(app, e, photo_ids=wrong)["message"]
+    for wrong in ([], [5], [str(p.pk)] * 5, "x"):
+        assert draft(app, e, photo_ids=wrong)["error"] == "invalid_arguments"
+    assert not CoachProposal.objects.exists() and ai.MAX_PHOTOS == services.MAX_MEAL_PHOTOS
 
 
 @pytest.mark.parametrize("change, answer", [

@@ -55,7 +55,7 @@ def draft(u, e):
         "consent_training_at": e.created_at, "consent_provider": "openai", "consent_version": NOTICE_VERSION,
         "features": ["meal_photos:read", "meal_photos:draft"]})
     return proposals.create_feature(u, "mcp", "synthetic-0001", "meal_photos", {"rationale": "I can see rice, chicken and something green. You said it was one plate.", "operations": [
-        {"op": "log_meal", "meal_id": e.pk, "items": [{"food": "Rice", "portion": "150 g"}, {"food": "Chicken thigh", "portion": "2 pieces", "portion_confirmed": True},
+        {"op": "log_meal", "meal_id": e.pk, "photo_ids": [str(p.pk) for p in e.meal_photos.all()], "items": [{"food": "Rice", "portion": "150 g"}, {"food": "Chicken thigh", "portion": "2 pieces", "portion_confirmed": True},
                                                       {"food": "Green beans", "portion": "80 g"}], "not_known": "how much oil was used", "energy_kcal": 600, "protein_g": 40}]})
 
 
@@ -95,7 +95,7 @@ def test_something_unplanned_and_an_upload_that_breaks_off(drive_page, google): 
     page.click("text=Photo of a meal")
     page.click("button:has-text('Snack')")
     page.wait_for_url(re.compile(r"#p12-photos$"))
-    assert DayEntry.objects.get().status == "done"
+    assert DayEntry.objects.get().status == "planned"
 
     def lose(route):  # our server records the photo, and its answer never arrives
         route.fetch()

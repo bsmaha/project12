@@ -121,7 +121,7 @@ def _add(request, entries, pk, form, record, said, gone):
     request didn't record it. `leftover`: its file may still be in their Drive without a photo here. The member decides
     about that file; nothing deletes it, because another tab may be recording it at this moment."""
     def refuse(message, status=400, there=True):
-        leftover = there and not services.recorded(request.POST.get("drive_id", ""))
+        leftover = there and not services.recorded(request.user, request.POST.get("drive_id", ""))
         return JsonResponse({"error": message, "refused": True, "leftover": leftover}, status=status)
 
     try:

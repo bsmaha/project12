@@ -73,7 +73,7 @@ Not tried with a real phone, Google account or AI app yet. Use a plate of anythi
 - [ ] Turn it on. It says that Nutrition and meal planning is needed if that is off.
 - [ ] Tap the camera button on a planned meal, then Camera. The phone's camera opens; the photo shows before it is saved, and can be taken again.
 - [ ] Save it. It is in "Project12 meal photos" in Drive, not in the progress photo folder, and its details show no location. The meal still says Planned.
-- [ ] Photo of a meal → Snack. A snack is recorded with today's date and your own local time, and the camera page opens.
+- [ ] Photo of a meal → Snack. A snack is on today at your own local time, still Planned, and the camera page opens. Tap Eaten to record it.
 - [ ] Turn on flight mode while saving, turn it off and try again: one file in Drive.
 - [ ] Delete one photo: gone from the meal and from Drive. Delete a meal with a photo: both are gone.
 - [ ] Turn Meal photos off and on: the photos are hidden, then back. Progress photos work all the time.
