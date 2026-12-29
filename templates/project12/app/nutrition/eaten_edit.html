@@ -12,10 +12,9 @@
       {% if form.done_date %}{% include "project12/app/nutrition/_field.html" with f=form.done_date %}
       {% include "project12/app/nutrition/_field.html" with f=form.done_time %}
       {% include "project12/app/nutrition/_field.html" with f=form.instead %}{% endif %}
+      {% if form.eaten %}{% include "project12/app/nutrition/_field.html" with f=form.eaten %}{% endif %}
       {% include "project12/app/nutrition/_field.html" with f=form.note %}
-      {% if form.figures %}<details class="p12-more"><summary>Nutrition figures (optional)</summary><div style="display:grid;gap:16px">
-        <p style="margin:0;color:var(--p12-muted)">Only if you want to keep them, for example from a label. Nothing is estimated, added up or compared with a target.</p>
-        {% for f in form.figures %}{% include "project12/app/nutrition/_field.html" %}{% endfor %}</div></details>{% endif %}
+      {% if form.figures %}{% include "project12/app/nutrition/_figures.html" with open=form.estimated.value %}{% endif %}
       <button class="p12-btn p12-btn--primary">Save</button>
     </form>
   </main>

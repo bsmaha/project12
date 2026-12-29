@@ -96,20 +96,23 @@ class EatenForm(RecordedForm):
     """Correct a recorded meal: when, what was eaten instead, a note, and nutrition figures if the member wants to keep any."""
 
     instead = forms.CharField(label="Ate something else (optional)", max_length=80, required=False)
+    eaten = forms.CharField(label="What you ate (optional)", max_length=1000, required=False, widget=forms.Textarea(attrs={"rows": 4}),
+                            help_text="One thing per line, with how much if you know it.")
     energy_kcal = forms.IntegerField(label="Energy, kcal", min_value=0, max_value=20000, required=False)
     protein_g = forms.DecimalField(label="Protein, g", min_value=0, max_digits=6, decimal_places=1, required=False)
     carbs_g = forms.DecimalField(label="Carbohydrate, g", min_value=0, max_digits=6, decimal_places=1, required=False)
     fat_g = forms.DecimalField(label="Fat, g", min_value=0, max_digits=6, decimal_places=1, required=False)
+    estimated = forms.BooleanField(label="These figures are an estimate", required=False)
 
     def __init__(self, profile, entry, *args, **kwargs):
         meal = services.meal_of(entry)
         at = entry.done_at.astimezone(profile.tz) if entry.done_at else None
         initial = {"note": entry.note, "done_date": at and at.date(), "done_time": at and at.time(),
-                   **{f: getattr(meal, f) for f in ["instead", *FIGURES]}}
+                   **{f: getattr(meal, f) for f in services.ACTUAL}, **(kwargs.pop("initial", None) or {})}
         super().__init__(profile, entry, *args, initial=initial, **kwargs)
         self.fields["note"].label = "Note (optional)"
         if entry.status != "done":
-            for f in ["instead", *FIGURES]:
+            for f in services.ACTUAL:
                 del self.fields[f]
         else:
             self.fields["done_date"].widget, self.fields["done_date"].label = _input("date", "%Y-%m-%d"), "Eaten on"
@@ -119,7 +122,10 @@ class EatenForm(RecordedForm):
         return [self[f] for f in FIGURES if f in self.fields]
 
     def actual(self):
-        return {f: self.cleaned_data[f] for f in ["instead", *FIGURES] if f in self.fields}
+        out = {f: self.cleaned_data[f] for f in services.ACTUAL if f in self.fields}
+        if out and all(out[f] is None for f in FIGURES):
+            out["estimated"] = False  # of nothing
+        return out
 
 
 class RecipeForm(forms.ModelForm):

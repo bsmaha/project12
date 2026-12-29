@@ -98,8 +98,8 @@ def test_only_the_members_own_photos(app, member, google):  # noqa: F811
 def test_a_photo_on_its_way_is_not_sent_once_it_was_taken_back(app, member, google, client_for, monkeypatch, how):  # noqa: F811
     p, c, real = picture(member, google), client_for(member), services.small_copy
 
-    def meanwhile(user, pk):
-        data = real(user, pk)
+    def meanwhile(user, pk, kind):
+        data = real(user, pk, kind)
         if how == "switch":
             share(c)
         elif how == "feature":

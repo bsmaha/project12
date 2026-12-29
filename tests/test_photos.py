@@ -201,7 +201,7 @@ def test_connecting_asks_only_for_the_apps_own_files_and_keeps_tokens_encrypted(
     assert google.form["code"] == "synthetic-code" and len(google.form["code_verifier"]) >= 43 and google.form["code_verifier"] not in str(asked)
     conn = services.connection(newcomer)
     assert conn.connected and b"Synthetic" not in bytes(conn.refresh_token) + bytes(conn.access_token)
-    got = c.post(reverse("photos:drive_token"), {"folder": "1"})
+    got = c.post(reverse("photos:drive_token"), {"folder": "photos"})
     assert got["Cache-Control"] == "no-store, private" and set(got.json()) == {"ok", "token", "key", "folder"}
     assert google.folders[got.json()["folder"]]["name"] == drive.FOLDER
     assert "refresh-Synthetic" not in body(got)
@@ -277,12 +277,12 @@ def test_tokens_are_bound_to_their_owner_and_never_logged(member, client_for, go
 
 def test_a_folder_in_the_trash_or_gone_is_made_again(member, client_for, google):
     c = client_for(member)
-    first = c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"]
-    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"] == first
+    first = c.post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"]
+    assert c.post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"] == first
     google.files[first]["trashed"] = True
-    second = c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"]
+    second = c.post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"]
     del google.files[second]
-    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"] not in (first, second)
+    assert c.post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"] not in (first, second)
 
 
 def test_only_the_photo_pages_may_talk_to_google(member, client_for):
@@ -487,7 +487,7 @@ def test_a_folder_google_no_longer_shows_the_app_is_never_called_trashed(member,
     services.disconnect(member)
     reconnect(member, google)
     c = client_for(member)
-    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"] != folder  # new photos get a new one
+    assert c.post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"] != folder  # new photos get a new one
     page = unescape(c.post(reverse("features_delete"), {"modules": ["photos"], "confirm": "delete"}, follow=True))
     assert "may still be in your Google Drive" in page and "is in the trash of" not in page and not google.files[folder]["trashed"]
 
@@ -513,7 +513,7 @@ def test_a_used_up_token_is_replaced_while_deleting_and_adding(member, client_fo
     google.live.clear()
     assert c.post(reverse("photos:add", args=[p.entry_id]), data).json() == {"ok": True}
     google.live.clear()
-    assert c.post(reverse("photos:drive_token"), {"folder": "1"}).status_code == 200
+    assert c.post(reverse("photos:drive_token"), {"folder": "photos"}).status_code == 200
 
 
 @pytest.mark.parametrize("trouble", [{"fails": {("POST", "/revoke"): 503}}, {"fails": {("POST", "/revoke"): 400}}, {"down": True}])
@@ -715,7 +715,7 @@ def test_a_photo_sent_to_a_folder_that_was_replaced_is_not_recorded(member, clie
     e = check_in(member)
     data = sent("Front", member, google)
     google.files[services.connection(member).folder_id]["trashed"] = True
-    assert client_for(member).post(reverse("photos:drive_token"), {"folder": "1"}).status_code == 200
+    assert client_for(member).post(reverse("photos:drive_token"), {"folder": "photos"}).status_code == 200
     assert "isn't in your photo folder" in client_for(member).post(reverse("photos:add", args=[e.pk]), data).json()["error"]
 
 
@@ -723,7 +723,7 @@ def test_folders_that_were_replaced_are_cleaned_up_too(member, client_for, googl
     first = services.connection(member).folder_id
     photo(member, google)
     google.files[first]["trashed"] = True
-    second = client_for(member).post(reverse("photos:drive_token"), {"folder": "1"}).json()["folder"]
+    second = client_for(member).post(reverse("photos:drive_token"), {"folder": "photos"}).json()["folder"]
     google.files[first]["trashed"] = False  # the member took it out of the trash again
     with commit():
         days.delete_entries(member, "photos")
@@ -740,7 +740,7 @@ def test_two_first_photos_at_once_share_one_folder(planned_user, google):
     def go():
         try:
             gate.wait(10)
-            got.append(services.drive_access(planned_user, folder=True)[2])
+            got.append(services.drive_access(planned_user, folder="photos")[2])
         finally:
             db.close()
     threads = [threading.Thread(target=go) for _ in range(2)]

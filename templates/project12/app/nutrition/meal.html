@@ -9,8 +9,10 @@
       <h1 class="p12-h1">{{ entry.title }}</h1>
       <p class="p12-lede">{{ meal.label|default:"Meal" }} · {{ entry.date|date:"D j M" }}{% if entry.time %}, {{ row.time }}{% endif %}{% if meal.repeat %} · {{ meal.repeat.get_every_display }}{% if meal.changed %}, this day changed{% endif %}{% endif %}</p></div>
     {% if row.warning %}<p class="p12-alert" style="margin:0">Mentions {{ row.warning }}, which you avoid. This only compares words, so always check the label.</p>{% endif %}
-    {% if portion or meal.instead or meal.adaptation or entry.note %}<dl class="p12-facts-list">
+    {% if portion or meal.instead or meal.eaten or figures or meal.adaptation or entry.note %}<dl class="p12-facts-list">
       {% if meal.instead %}<div><dt>Had instead</dt><dd>{{ meal.instead }}</dd></div>{% endif %}
+      {% if meal.eaten %}<div><dt>What you ate</dt><dd>{{ meal.eaten|linebreaksbr }}</dd></div>{% endif %}
+      {% if figures %}<div><dt>Nutrition <span class="p12-tag{% if meal.estimated %} p12-tag--warning{% endif %}">{% if meal.estimated %}Estimate{% else %}Entered by you{% endif %}</span></dt><dd>{{ figures }}</dd></div>{% endif %}
       {% if portion %}<div><dt>Your portion</dt><dd>{{ portion }}</dd></div>{% endif %}
       {% if meal.adaptation %}<div><dt>For others</dt><dd>{{ meal.adaptation }}</dd></div>{% endif %}
       {% if entry.note %}<div><dt>Note</dt><dd>{{ entry.note }}</dd></div>{% endif %}
@@ -28,12 +30,15 @@
       {% if lines %}<ul style="margin:0;padding-left:1.2em">{% for l in lines %}{% if l.strip %}<li>{{ l }}</li>{% endif %}{% endfor %}</ul>{% endif %}
       {% if recipe.instructions %}<div class="p12-prose">{{ recipe.instructions|linebreaks }}</div>{% endif %}
     </section>{% endif %}
+    {% if photos_on %}{% include "project12/app/nutrition/_photos.html" %}{% endif %}
     <a class="p12-btn" href="{% url 'nutrition:edit' entry.pk %}">{% if row.open %}Change this meal{% else %}Correct this record{% endif %}</a>
     <details class="p12-more"><summary>Delete</summary>
       <form method="post" action="{% url 'nutrition:delete' entry.pk %}" style="display:grid;gap:8px">{% csrf_token %}
+        {% if shots %}<p class="p12-lede">Its {{ shots|length }} photo{{ shots|length|pluralize }} will be deleted{% if drive.connected %} from your Google Drive{% endif %} too.</p>{% endif %}
         <button class="p12-btn p12-btn--stop" name="scope" value="day">Delete this day</button>
         {% if can_delete_later %}<button class="p12-btn p12-btn--stop" name="scope" value="later">Delete this and later days</button>{% endif %}
       </form></details>
   </main>
 </div>
 {% endblock %}
+{% block scripts %}{% if photos_on and drive.connected %}{% include "project12/app/photos/_drive.html" with folder="meal_photos" %}{% endif %}{% endblock %}

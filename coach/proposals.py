@@ -193,6 +193,8 @@ def validate_feature(user, module, payload, stored=False):
         raise Invalid("The draft had no usable explanation.")
     if module == "nutrition" and ai.NOT_A_MEAL.search(rationale):
         raise Invalid("An AI can only suggest meals: no calorie targets, fasting, skipped meals or supplements.")
+    if module == "meal_photos" and ai.NOT_A_LOG.search(rationale):
+        raise Invalid("An AI can only describe what was eaten: no targets, diets, skipped meals or judgement.")
     if not isinstance(ops, list) or not ops or len(ops) > ai.MAX_OPS:
         raise Invalid(f"A draft needs 1 to {ai.MAX_OPS} changes.")
     good, refused = ai.check(user, module, ops, stored)
@@ -235,11 +237,12 @@ def _swap(session, slug, alt_slug):
     a.save(update_fields=["substituted_from", "exercise", "unit", "substitution_reason", "load", "load_chosen"])
 
 
-def apply(user, pk):
+def apply(user, pk, corrected=None):
     """Apply a pending proposal the member owns: all of it, after re-checking each change, or nothing.
-    A proposal that no longer fits is marked stale (that is committed) and Stale is raised."""
+    A proposal that no longer fits is marked stale (that is committed) and Stale is raised.
+    `corrected`: the member's own version, for a draft they check on the review page (wellness.ai.log_form)."""
     module = CoachProposal.objects.filter(user=user, pk=pk).values_list("module", flat=True).first()
-    problem = _apply_feature(user, pk, module) if module else _apply(user, pk)
+    problem = _apply_feature(user, pk, module, corrected) if module else _apply(user, pk)
     if problem:
         raise Stale(problem)
     return CoachProposal.objects.get(user=user, pk=pk)
@@ -278,7 +281,7 @@ def _apply(user, pk):
 
 
 @transaction.atomic
-def _apply_feature(user, pk, module):
+def _apply_feature(user, pk, module, corrected):
     """As _apply, for a draft of an optional feature. Locks in the order of hooks.lock_settings."""
     from wellness import ai
     from wellness.services import ModuleOff
@@ -300,7 +303,7 @@ def _apply_feature(user, pk, module):
     if refused or f"{module}:draft" not in hooks.feature_scopes(user, cs):
         _close(p, "stale")
         return gone
-    ai.write(user, module, ops)
+    ai.write(user, module, ops, corrected)
     _close(p, "applied")
     return None
 

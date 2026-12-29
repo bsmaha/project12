@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from photos import services as photos
 from training.views import app_view
 from wellness import services as wellness
 from wellness.models import DayEntry
@@ -81,7 +82,7 @@ def week(request, day=None):
         by_day.setdefault(e.date, []).append(row)
     days = [{"date": d, "is_today": d == today, "rows": by_day.get(d, [])} for d in (start + dt.timedelta(days=i) for i in range(7))]
     return render(request, "project12/app/nutrition/week.html", {
-        "days": days, "start": start, "end": end, "any": bool(entries), "is_this_week": start <= today <= end,
+        "photos_on": photos.MEALS in wellness.enabled(user), "days": days, "start": start, "end": end, "any": bool(entries), "is_this_week": start <= today <= end,
         "previous": start - dt.timedelta(days=7), "next": start + dt.timedelta(days=7),
         "copy_form": CopyWeekForm(today, initial={"start": start, "target": max(start, today - dt.timedelta(days=today.weekday()))
                                                   + dt.timedelta(days=7), "weeks": 1})})
@@ -130,12 +131,37 @@ def add(request):
 
 
 @meals_view
+def log(request):
+    """The camera for a meal: one planned for today, or something the member didn't plan, which is then recorded as eaten now."""
+    user = request.user
+    if photos.MEALS not in wellness.enabled(user):
+        return HttpResponseForbidden(OFF, content_type="text/plain")
+    if request.method == "POST":
+        try:
+            key = uuid.UUID(request.POST.get("form_key", ""))
+        except ValueError:
+            return HttpResponseBadRequest("Load the page again.")
+        if request.POST.get("label") not in services.LOGGED:
+            return HttpResponseBadRequest("Unknown meal.")
+        return redirect(reverse("nutrition:meal", args=[services.log_unplanned(user, request.POST["label"], key).pk]) + "#p12-photos")
+    today = user.profile.today()
+    services.ensure(user, today)
+    planned = list(services.meals(user).filter(date=today).exclude(status="skipped"))
+    return render(request, "project12/app/nutrition/log.html", {"rows": _rows(user, planned), "labels": services.LOGGED, "form_key": uuid.uuid4()})
+
+
+@meals_view
 def meal(request, pk):
     entry = _entry(request, pk)
     user = request.user
     recipe = services.recipe_of(entry, user.profile.today())
     m = services.meal_of(entry)
+    with_photos = photos.MEALS in wellness.enabled(user)
+    request.p12_drive = with_photos  # this page may then talk to Google Drive (core.middleware)
+    shots = list(entry.meal_photos.all())
     return render(request, "project12/app/nutrition/meal.html", {
+        "photos_on": with_photos, "shots": shots, "drive": photos.connection(user) if with_photos or shots else None, "figures": hooks.figures(m),
+        "can_add_photo": entry.date <= user.profile.today() and entry.status != "skipped" and len(shots) < photos.MAX_MEAL_PHOTOS,
         "entry": entry, "meal": m, "row": _rows(user, [entry])[0], "recipe": recipe, "portion": hooks.portion(m),
         "lines": recipe["ingredients"].splitlines() if recipe else [], "back": _week_url(request, entry.date),
         "can_delete_later": m.repeat and entry.date >= user.profile.today()})
@@ -192,13 +218,27 @@ def record(request, pk):
 @meals_view
 def delete(request, pk):
     entry = _entry(request, pk)
+    back = redirect("nutrition:meal", pk)
+    how = None
+    if entry.meal_photos.exists():  # their files in Drive first, so that what fails can be tried again
+        try:
+            how = photos.delete_photos_of(request.user, pk, photos.MEALS)
+        except photos.PartlyDeleted as err:
+            messages.error(request, f"Only {err.done} photo{'' if err.done == 1 else 's'} removed. Google Drive didn't confirm the rest, so the meal is "
+                                    "still here. Try again in a few minutes.")
+            return back
+        except photos.drive.Unavailable:
+            messages.error(request, "Google Drive didn't confirm the deletion, so the meal and its photos are still here. Try again in a few minutes.")
+            return back
     later = request.POST.get("scope") == "later" and entry.date >= request.user.profile.today()
     try:
         services.delete_meal(request.user, pk, later)
     except wellness.Refused as err:
         messages.error(request, str(err))
-        return redirect("nutrition:meal", pk)
-    messages.info(request, "Deleted this and the later days. Days you recorded or changed on their own stay." if later else "Deleted.")
+        return back
+    messages.info(request, ("Deleted this and the later days. Days you recorded or changed on their own stay." if later else "Deleted.") + {
+        photos.NOT_FOUND: " Google couldn't find every photo, so some may still be in your Google Drive. You can delete them there.",
+        photos.NOT_CONNECTED: " Google Drive isn't connected, so its photos are still in your Drive."}.get(how, ""))
     return redirect(_week_url(request, entry.date))
 
 
@@ -305,6 +345,7 @@ def preferences(request):
         services.set_preferences(user, on=False)
         messages.info(request, "Turned off, and what you wrote is deleted.")
         return redirect("nutrition:preferences")
+    drive = photos.connection(user) if photos.MEALS in wellness.enabled(user) else None
     form = None
     if prefs:
         form = PreferencesForm(request.POST or None, initial={"avoid": prefs.avoid, "likes": prefs.likes})
@@ -312,4 +353,4 @@ def preferences(request):
             services.set_preferences(user, **form.cleaned_data)
             messages.info(request, "Saved.")
             return redirect("nutrition:week")
-    return render(request, "project12/app/nutrition/preferences.html", {"form": form})
+    return render(request, "project12/app/nutrition/preferences.html", {"form": form, "drive": drive})

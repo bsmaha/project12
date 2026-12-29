@@ -8,25 +8,43 @@ from wellness.models import DayEntry
 VIEWS = ["Front", "Side", "Back"]
 
 
-class ProgressPhoto(models.Model):
-    """One photo in a check-in. The check-in itself (day, name, note, status) is the shared DayEntry.
-
-    The picture is only in the member's own Google Drive. This row says which file it is there; the server never has
+class DrivePhoto(models.Model):
+    """The picture is only in the member's own Google Drive. This row says which file it is there; the server never has
     the picture."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    entry = models.ForeignKey(DayEntry, on_delete=models.CASCADE, related_name="photos")
-    view = models.CharField(max_length=40)  # Front, Side, Back or the member's own name for it
     drive_id = models.CharField(max_length=128, unique=True)
     width = models.PositiveSmallIntegerField()
     height = models.PositiveSmallIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        abstract = True
+
+
+class ProgressPhoto(DrivePhoto):
+    """One photo in a check-in. The check-in itself (day, name, note, status) is the shared DayEntry."""
+
+    entry = models.ForeignKey(DayEntry, on_delete=models.CASCADE, related_name="photos")
+    view = models.CharField(max_length=40)  # Front, Side, Back or the member's own name for it
+
+    class Meta:
         constraints = [models.UniqueConstraint(fields=["entry", "view"], name="one_photo_per_view")]
 
     def __str__(self):
         return f"photo {self.pk}"
+
+
+class MealPhoto(DrivePhoto):
+    """A photo of a meal in the nutrition calendar (#59), planned or not. It says nothing about whether the meal was eaten."""
+
+    entry = models.ForeignKey(DayEntry, on_delete=models.CASCADE, related_name="meal_photos")
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+    def __str__(self):
+        return f"meal photo {self.pk}"
 
 
 class PhotoSchedule(models.Model):
@@ -39,7 +57,7 @@ class PhotoSchedule(models.Model):
 
 
 class DriveConnection(models.Model):
-    """The Google Drive a member's photos are in. It stays, without its tokens, after they disconnect or Google ends the
+    """The Google Drive a member's photos are in, each kind in a folder of its own. It stays, without its tokens, after they disconnect or Google ends the
     access, so that connecting again finds the same photos (drive.py).
 
     One Google account belongs to one member here: Google gives access per account and app, so two members sharing one
@@ -51,6 +69,8 @@ class DriveConnection(models.Model):
     address = models.CharField(max_length=254)  # shown to the member, so they know which account it is
     folder_id = models.CharField(max_length=128, blank=True)
     old_folders = models.JSONField(default=list, blank=True)  # replaced ones: the member can take them out of the trash again
+    meal_folder_id = models.CharField(max_length=128, blank=True)
+    old_meal_folders = models.JSONField(default=list, blank=True)
     refresh_token = models.BinaryField(default=bytes)  # both encrypted (coach.vault); empty = not connected
     access_token = models.BinaryField(default=bytes)
     expires_at = models.DateTimeField(null=True, blank=True)

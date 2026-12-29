@@ -1,0 +1,6 @@
+{# form: EatenForm; open: show them at once. #}
+<details class="p12-more"{% if open %} open{% endif %}><summary>Nutrition figures (optional)</summary><div style="display:grid;gap:16px">
+  <p style="margin:0;color:var(--p12-muted)">Only if you want to keep them, for example from a label. Nothing is added up or compared with a target.</p>
+  {% for f in form.figures %}{% include "project12/app/nutrition/_field.html" %}{% endfor %}
+  <label style="display:flex;gap:10px;align-items:center;min-height:48px">{{ form.estimated }} {{ form.estimated.label }}</label>
+  <p style="margin:0;color:var(--p12-muted)">Leave it ticked for a guess. Untick it only for values you know, such as from a label or a scale.</p></div></details>

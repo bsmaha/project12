@@ -1,4 +1,4 @@
-"""The member's own Google Drive, where their progress photos live (docs/GOOGLE-DRIVE.md).
+"""The member's own Google Drive, where their progress and meal photos live (docs/GOOGLE-DRIVE.md).
 
 The browser sends and reads photos itself (photos.js) with the short-lived access token from `token`. The one time a photo
 passes through this server is `download`, for an AI app the member lets look at it; it is never stored. The server keeps the
@@ -30,6 +30,11 @@ TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
 API = "https://www.googleapis.com/drive/v3"
 FOLDER = "Project12 progress photos"
+MEAL_FOLDER = "Project12 meal photos"
+# Each kind of photo (the module it belongs to) has its own folder: the fields of DriveConnection for it and the ones it
+# replaced, its name in Drive, and what the member calls it.
+FOLDERS = {"photos": ("folder_id", "old_folders", FOLDER, "progress photos"),
+           "meal_photos": ("meal_folder_id", "old_meal_folders", MEAL_FOLDER, "meal photos")}
 FOLDER_TYPE = "application/vnd.google-apps.folder"
 TIMEOUT = (3, 6)  # seconds; the server has two workers
 SPARE = dt.timedelta(minutes=10)  # an access token handed out lasts at least this long
@@ -180,30 +185,33 @@ def _file(file_id):
 
 
 @transaction.atomic
-def folder(conn, access):
-    """The id of the photo folder, made again when it is gone or in the trash: a photo added there would be lost with it.
+def folder(conn, access, kind="photos"):
+    """The id of the folder for this kind of photo, made again when it is gone or in the trash: a photo added there would be lost with it.
     The connection stays locked meanwhile, so two first photos at once get the same folder."""
     now = DriveConnection.objects.select_for_update().filter(pk=conn.pk, key=conn.key).first()
     if now is None:
         raise NotConnected
-    if now.folder_id:
-        r = _call("GET", _file(now.folder_id), access, params={"fields": "trashed"})
+    field, old, name, _what = FOLDERS[kind]
+    have = getattr(now, field)
+    if have:
+        r = _call("GET", _file(have), access, params={"fields": "trashed"})
         if r.status_code != 404 and not _json(r).get("trashed"):
-            return now.folder_id
-        now.old_folders = [*now.old_folders, now.folder_id]
-    now.folder_id = _json(_call("POST", f"{API}/files", access, params={"fields": "id"}, json={"name": FOLDER, "mimeType": FOLDER_TYPE}))["id"]
-    now.save(update_fields=["folder_id", "old_folders"])
-    return now.folder_id
+            return have
+        setattr(now, old, [*getattr(now, old), have])
+    made = _json(_call("POST", f"{API}/files", access, params={"fields": "id"}, json={"name": name, "mimeType": FOLDER_TYPE}))["id"]
+    setattr(now, field, made)
+    now.save(update_fields=[field, old])
+    return made
 
 
-def is_photo(conn, access, file_id):
-    """Whether this is a JPEG in the member's photo folder, by Google's own description of it. Never asks for the picture."""
+def is_photo(folder_id, access, file_id):
+    """Whether this is a JPEG in this folder of the member's, by Google's own description of it. Never asks for the picture."""
     r = _call("GET", _file(file_id), access, params={"fields": "id,mimeType,trashed,parents"})
     if r.status_code == 404:
         return False
     f = _json(r)
     return (f.get("id") == file_id and f.get("mimeType") == "image/jpeg" and f.get("trashed") is False
-            and bool(conn.folder_id) and f.get("parents") == [conn.folder_id])
+            and bool(folder_id) and f.get("parents") == [folder_id])
 
 
 def download(access, file_id, most=8_000_000):
@@ -255,13 +263,22 @@ def parting_words():
     return text
 
 
-def _to_trash(conn):
-    """True when Google confirmed that every photo folder is in the trash. A folder it can't find may still be there
+def _say(words):
+    _left.set(" ".join(filter(None, [_left.get(), words])))
+
+
+def _kinds(conn):
+    """The kinds of photo that have a folder in this Drive."""
+    return [k for k, (field, *_rest) in FOLDERS.items() if getattr(conn, field)]
+
+
+def _to_trash(conn, kinds):
+    """True when Google confirmed that every folder for these kinds is in the trash. A folder it can't find may still be there
     (`delete`)."""
     done = True
     try:
         access = _stored(conn) or _refresh(conn)["access_token"]
-        for folder_id in filter(None, [conn.folder_id, *conn.old_folders]):
+        for folder_id in [f for k in kinds for f in (getattr(conn, FOLDERS[k][0]), *getattr(conn, FOLDERS[k][1])) if f]:
             r = _call("PATCH", _file(folder_id), access, params={"fields": "id"}, json={"trashed": True})
             if r.status_code != 200:
                 log.warning("google drive: folder not moved to the trash, answered %s", r.status_code)
@@ -271,18 +288,36 @@ def _to_trash(conn):
     return done
 
 
-def leave(conn):
-    """After a member deleted all their photos here, or their account, or chose another Google account: the folder goes to
-    the trash of their Drive, where they have 30 days to take it back, and our access ends. The connection is already
-    deleted here, so whatever Google doesn't confirm is for the member to finish: `parting_words` tells them."""
+def _trash_words(conn, kinds):
+    """Move the folders of these kinds to the trash, and what to tell the member about it."""
+    if not kinds:
+        return ""
+    what = " and ".join(FOLDERS[k][3] for k in kinds)
     if not conn.connected:
-        _left.set("Your progress photos are still in your Google Drive, because it wasn't connected." if conn.folder_id else "")
+        return f"Your {what} are still in your Google Drive, because it wasn't connected."
+    folder, is_, it = ("photo folders", "are", "them") if len(kinds) > 1 else ("photo folder" if kinds == ["photos"] else "meal photo folder", "is", "it")
+    if _to_trash(conn, kinds):
+        return f"Your {folder} {is_} in the trash of your Google Drive."
+    return (f"Google didn't confirm that your {folder} {is_} in the trash, so {'they' if it == 'them' else it} may still be in your Google Drive. "
+            f"You can delete {it} there.")
+
+
+def leave_folder(conn, kind):
+    """After a member deleted one kind of photo here and keeps the other. `conn` is as it was before."""
+    _say(_trash_words(conn, [k for k in _kinds(conn) if k == kind]))
+
+
+def leave(conn):
+    """After a member deleted all their photos here, or their account, or chose another Google account: the folders go to
+    the trash of their Drive, where they have 30 days to take them back, and our access ends. The connection is already
+    deleted here, so whatever Google doesn't confirm is for the member to finish: `parting_words` tells them."""
+    words = _trash_words(conn, _kinds(conn))
+    if not conn.connected:
+        _say(words)
         return
-    words = ("Your photo folder is in the trash of your Google Drive." if _to_trash(conn) else
-             "Google didn't confirm that your photo folder is in the trash, so it may still be in your Google Drive. You can delete it there.") if conn.folder_id else ""
     try:
         end(conn)
     except Unavailable:
         log.warning("google drive: access of a deleted connection not confirmed as ended")
         words += f" Google didn't confirm that our access has ended. {BY_HAND}."
-    _left.set(words.strip())
+    _say(words.strip())

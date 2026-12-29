@@ -1,12 +1,14 @@
-# Progress photos in the member's own Google Drive
+# Photos in the member's own Google Drive
 Progress photos ([#31](https://github.com/bsmaha/project12/issues/31), [WELLNESS.md](WELLNESS.md#progress-photos)) are saved only in a folder in each member's own Google Drive. A member without a connected Drive can't add photos. Code: `photos/drive.py` and `static/project12/js/photos.js`.
+
+Meal photos ([#59](https://github.com/bsmaha/project12/issues/59), [NUTRITION.md](NUTRITION.md#meal-photos-59)) use the same connection and code, with their own folder, "Project12 meal photos". Everything below goes for both. A member can use either without the other. The connection ends when the last kind is deleted under Your data; deleting one kind while the other is in use only moves its own folder to the trash.
 
 ## How it works
 - **Photos are never kept on our server,** and pass through it in one case only: an AI app the member allowed to look asks for one ([MCP.md](MCP.md#progress-photos)). Otherwise the browser handles them: it draws a fresh JPEG of at most 1600 px, so location and camera details stay behind, and sends it straight to Google. It reads photos back the same way. The pages need JavaScript.
 - **Access is limited to files this app made** (scope `drive.file`). The app can't list or open anything else in the member's Drive.
 - **What we store:** Google's id for the account, its email address (shown to the member), the ids of the photo folder and of any it replaced, each photo's file id, view and size, and Google's two access tokens. The tokens are encrypted with `P12_COACH_SECRET` and bound to the member.
-- **What the browser gets:** a token that works for about an hour, for that member's files only. Only the photo pages may contact Google (`core/middleware.py`).
-- **Files** are named by day and view as they were when added, such as `2027-01-04 Front.jpg`. Correcting the day later doesn't rename the file.
+- **What the browser gets:** a token that works for about an hour, for that member's files only. Only the pages that show or add photos may contact Google (`core/middleware.py`).
+- **Files** are named by day and view as they were when added, such as `2027-01-04 Front.jpg` or `2027-01-04 Meal.jpg`. Correcting the day later doesn't rename the file.
 - **Uploading** uses the documented `multipart/related` format. The browser first gets the file id from Google (`files.generateIds`) and keeps it in the tab until our server confirms the photo, so trying again, also after loading the page again or signing in, never makes a second file. Only our server's own `ok` counts as yes. The browser never deletes a file: another tab may be recording it at that moment, or Drive may have been connected again. When our server refuses a photo, the page gives the file's name, so that the member can delete it in the photo folder. If the tab is closed before our server answers, a file can also stay there that isn't shown here.
 - **Recording:** before a photo is recorded, the server reads its description from Google (never the picture): it has to be a JPEG, not in the trash, directly in the member's current photo folder, and not used for another photo. Only recorded ids are ever deleted.
 - **One Google account belongs to one member here,** also while it is disconnected, because Google gives access per account and app.
@@ -57,4 +59,5 @@ The tests use a stand-in for Google (`tests/fake_drive.py`). These need the real
 - [ ] Turn off the network while a photo is being saved, turn it on, and press Try again. There is one file in Drive.
 - [ ] Under Your data, delete all progress photographs. The folder is in Drive's trash, and the app is gone from the connections.
 - [ ] Remove the app's access in the Google account's own settings, and see that the page asks to connect again.
+- [ ] Meal photos: the steps in [ACCEPTANCE.md](ACCEPTANCE.md#meal-photos-59).
 - [ ] Come back after 8 days and see that it is still connected.

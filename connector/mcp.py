@@ -62,6 +62,11 @@ def _prop(kind, rule):
         return {"type": "integer", "minimum": rule[0], "maximum": rule[1]}
     if kind == "str":
         return {"type": "string", "maxLength": rule}
+    if kind == "date":
+        return {"type": "string", "format": "date"}
+    if kind == "items":
+        from wellness.ai import ITEM_SCHEMA
+        return {"type": "array", "maxItems": rule, "minItems": 1, "items": ITEM_SCHEMA}
     if kind.startswith("ops:"):
         from wellness.ai import json_schema
         items = dict(json_schema([kind[4:]])["properties"]["operations"]["items"])

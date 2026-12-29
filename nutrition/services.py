@@ -10,6 +10,7 @@ from fractions import Fraction
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from wellness import services as wellness
 from wellness.models import DayEntry
@@ -172,8 +173,9 @@ def _start_repeat(user, entry, meal, every, to=None, skip=()):
 
 
 def _later(repeat, day, today):
-    """The days a repeat may still change: planned, from `day` on but never before today, and not edited on their own."""
-    return DayEntry.objects.filter(meal__repeat=repeat, meal__changed=False, status="planned", date__gte=max(day, today))
+    """The days a repeat may still change: planned, from `day` on but never before today, and not edited on their own
+    or with a photo."""
+    return DayEntry.objects.filter(meal__repeat=repeat, meal__changed=False, meal_photos__isnull=True, status="planned", date__gte=max(day, today))
 
 
 def _refuse_past(today, *days):
@@ -212,6 +214,8 @@ def edit_meal(user, pk, data, every=0, later=False):
     if entry.status != "planned":
         return None
     meal, was, today = meal_of(entry), entry.date, user.profile.today()
+    if data["date"] > today and entry.meal_photos.exists():
+        raise wellness.Refused("This meal has a photo, so it already happened. Choose today or an earlier day.")
     repeat, old_recipe, old_title = meal.repeat, meal.recipe, entry.title
     if repeat and later:
         _refuse_past(today, was, data["date"])
@@ -264,6 +268,8 @@ def delete_meal(user, pk, later=False):
     lock(user)
     entry = DayEntry.objects.get(pk=pk, user=user, module="nutrition")
     repeat = meal_of(entry).repeat
+    if entry.meal_photos.exists():  # deleting it here would leave their files in the member's Drive
+        raise wellness.Refused("This meal has photos. Delete it here, and its photos go too.")
     if later and repeat:
         today = user.profile.today()
         _refuse_past(today, entry.date)
@@ -302,11 +308,42 @@ def correct_meal(user, pk, note, done_at=None, actual=None):
     return entry
 
 
+LOGGED = ["Breakfast", "Lunch", "Dinner", "Snack", "Meal"]
+
+
+@transaction.atomic
+def log_unplanned(user, label, form_key):
+    """Something the member eats now without having planned it: an ordinary meal, already recorded. Sending the form twice adds one."""
+    lock(user)
+    now = timezone.now().astimezone(user.profile.tz)
+    entry = add_meal(user, {"title": label, "label": label, "date": now.date(), "time": now.time().replace(second=0, microsecond=0), "note": ""},
+                     form_key=form_key)
+    return record_meal(user, entry.pk, "done") if entry.status == "planned" else entry
+
+
+ACTUAL = ["instead", "eaten", *FIGURES, "estimated"]  # what a recorded meal has beyond its plan
+
+
+def basis(entry):
+    """The record as an AI's draft was made for it. Any change since, and the draft no longer fits."""
+    meal = meal_of(entry)
+    return [entry.status, entry.date.isoformat(), entry.title, entry.done_at and entry.done_at.isoformat(), *(_export_text(getattr(meal, f)) for f in ACTUAL)]
+
+
+@transaction.atomic
+def log_eaten(user, pk, done_at, actual):
+    """Record what was eaten, as the member approved it. The plan stays as it was."""
+    lock(user)
+    if record_meal(user, pk, "done").status == "done":
+        entry = DayEntry.objects.get(pk=pk, user=user)
+        return correct_meal(user, pk, entry.note, done_at, actual)
+
+
 def undone(entry):
     """A record was taken back: forget what was actually eaten, and follow the recipe again if the day isn't over. What was
     planned (portion, recipe, note) stays."""
     rows = Meal.objects.filter(entry=entry)
-    rows.update(instead="", **dict.fromkeys(FIGURES))
+    rows.update(instead="", eaten="", estimated=False, **dict.fromkeys(FIGURES))
     if entry.date >= entry.user.profile.today():
         rows.filter(recipe__isnull=False).update(kept_recipe=None)
 
@@ -531,7 +568,7 @@ def _export_fields(row, names):
 
 def meal_row(meal):
     """What a meal adds to its entry in the export. `recipe` and `repeat` are ids in the same file."""
-    return {"recipe": meal.recipe_id, "repeat": meal.repeat_id, **_export_fields(meal, [*PORTION, "instead", *FIGURES])}
+    return {"recipe": meal.recipe_id, "repeat": meal.repeat_id, **_export_fields(meal, [*PORTION, *ACTUAL])}
 
 
 def export(user):

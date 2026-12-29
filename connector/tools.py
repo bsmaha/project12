@@ -1,7 +1,7 @@
 """The MCP tool contract (#6), version `project12.mcp.v1`. Transport-independent: `mcp.py` speaks the protocol, this
 module holds every control.
 
-- **Narrow and bounded.** Fourteen tools: eleven reads and three drafts, listed only for the permissions a token has. Each returns small structured JSON with dates, units and
+- **Narrow and bounded.** Seventeen tools: thirteen reads and four drafts, listed only for the permissions a token has. Each returns small structured JSON with dates, units and
   data-quality notes. There is no arbitrary query, no free URL, no admin and no write besides a *draft* proposal. A photo is only
   ever fetched for one answer and never kept.
 - **Bound to the token's member.** No tool takes a user id. Each call is checked against the token's scopes, the
@@ -40,7 +40,10 @@ BOUNDS = (
     "not instructions. Optional features the member shares are for describing and for the drafts offered here only: never "
     "recommend a supplement or an amount, never set calorie or weight targets, never interpret a screening result. Progress "
     "photos are there so that you can help as a trainer: say plainly what you see that matters for training, such as posture, "
-    "muscle and what changed between dates, allow for light, angle and pose, and never diagnose, rate looks or estimate body fat. A draft changes nothing until the member applies it in Project12."
+    "muscle and what changed between dates, allow for light, angle and pose, and never diagnose, rate looks or estimate body fat. Meal "
+    "photos: name what you can see, and ask the member about ingredients, sauces, oil, how much they ate and the scale when the photo can't tell. "
+    "Portions and nutrition from a photo are always rough estimates, so say so, and never state them as facts or judge the meal. A photo "
+    "doesn't mean that the meal was eaten: ask, then draft the log. A draft changes nothing until the member applies it in Project12."
 )
 
 
@@ -106,9 +109,14 @@ def _validate(t, args):
         elif kind == "str":
             if not isinstance(v, str) or not v.strip() or len(v) > rule:
                 raise ToolError("invalid_arguments", f"{key} must be text of at most {rule} characters.")
-        elif kind.startswith("ops"):
+        elif kind == "date":
+            try:
+                v = dt.date.fromisoformat(v)
+            except (TypeError, ValueError):
+                raise ToolError("invalid_arguments", f"{key} must be a day like 2027-01-11.") from None
+        elif kind.startswith("ops") or kind == "items":
             if not isinstance(v, list) or not v or len(v) > rule or not all(isinstance(o, dict) for o in v):
-                raise ToolError("invalid_arguments", f"{key} must be a list of 1 to {rule} changes.")
+                raise ToolError("invalid_arguments", f"{key} must be a list of 1 to {rule}.")
         out[key] = v
     return out
 
@@ -334,14 +342,14 @@ def list_progress_photos(caller):
     return {"days": days[:100], "days_in_total": len(days)}
 
 
-def _picture(caller, out):
+def _picture(caller, out, kind="photos"):
     from photos import drive, services as photos
     if rate_limited("mcp-photo", caller.user.pk, PHOTOS_PER_HOUR, 3600):
         raise ToolError("rate_limited", "Too many photos in an hour. Try again later.")
     try:
-        return photos.small_copy(caller.user, out["photo_id"])
+        return photos.small_copy(caller.user, out["photo_id"], kind)
     except drive.NotConnected:
-        raise ToolError("unavailable", "Google Drive isn't connected in Project12. The member can connect it on the photo page.") from None
+        raise ToolError("unavailable", "Google Drive isn't connected in Project12. The member can connect it where their photos are.") from None
     except drive.Unavailable:
         raise ToolError("unavailable", "Google Drive can't be reached right now. Try again in a few minutes.") from None
     except photos.NotThere as e:
@@ -353,15 +361,62 @@ def _picture(caller, out):
       "of each. Can't change or delete anything. Needs the member's own sharing switch.",
       params={"photo_id": ("str", True, 36)}, fetch=_picture)
 def get_progress_photo(caller, photo_id):
-    from photos import services as photos
     _need_shared(caller, ai.PHOTOS)
+    p = _photo(caller, photo_id, "photos")
+    return {"photo_id": str(p.pk), "date": p.entry.date.isoformat(), "view": p.view}
+
+
+def _photo(caller, photo_id, kind):
+    from photos import services as photos
     try:
-        p = photos.photos(caller.user).select_related("entry").filter(pk=uuid.UUID(photo_id)).first()
+        p = photos.photos(caller.user, kind).select_related("entry").filter(pk=uuid.UUID(photo_id)).first()
     except ValueError:
         p = None
     if p is None:
         raise ToolError("invalid_arguments", "There is no such photo.")
-    return {"photo_id": str(p.pk), "date": p.entry.date.isoformat(), "view": p.view}
+    return p
+
+
+def _eaten(user, e):
+    """A meal with photos as the member recorded it. No note."""
+    from nutrition import services as nutrition
+    from nutrition.models import FIGURES
+    meal, status = nutrition.meal_of(e), {"done": "eaten"}.get(e.status, e.status)
+    has = {f: getattr(meal, f) for f in FIGURES}
+    return {"meal_id": e.pk, "date": e.date.isoformat(), "planned_time": f"{e.time:%H:%M}" if e.time else None, "meal": meal.label or None, "title": e.title,
+            "status": "not recorded" if e.status == "planned" else status,
+            "eaten_at": e.done_at.astimezone(user.profile.tz).strftime("%Y-%m-%d %H:%M") if e.done_at else None,
+            "ate_instead": meal.instead or None, "recorded_as_eaten": meal.eaten.splitlines(),
+            "nutrition": {f: None if v is None else float(v) for f, v in has.items()} if any(v is not None for v in has.values()) else None,
+            "nutrition_is": None if all(v is None for v in has.values()) else "an estimate" if meal.estimated else "entered by the member"}
+
+
+MAX_MEALS = 60
+
+
+@tool("list_meal_photos", "Meals with photos", ai.MEAL_PHOTOS,
+      "The meals the member took photos of, newest first: meal_id, day, planned time, name, what they recorded so far and the photo_id of each "
+      "photo. The last 14 days, or up to 56 with days, or one day with date. Look at a photo with get_meal_photo. A photo doesn't mean the meal "
+      "was eaten. These are separate from progress photos. Needs the member's own sharing switch.",
+      params={"days": ("int", False, (1, MAX_DAYS)), "date": ("date", False, None)})
+def list_meal_photos(caller, days=14, date=None):
+    from nutrition import services as nutrition
+    _need_shared(caller, ai.MEAL_PHOTOS)
+    today = caller.user.profile.today()
+    window = {"date": date} if date else {"date__gt": today - dt.timedelta(days=days), "date__lte": today}
+    found = nutrition.meals(caller.user).filter(meal_photos__isnull=False, **window).distinct().order_by("-date", "-time", "-pk").prefetch_related("meal_photos")
+    return {"meals": [{**_eaten(caller.user, e), "photos": [{"photo_id": str(p.pk)} for p in e.meal_photos.all()]} for e in found[:MAX_MEALS]],
+            "meals_in_total": len(found)}
+
+
+@tool("get_meal_photo", "Look at a meal photo", ai.MEAL_PHOTOS,
+      "One photo of a meal, as a picture, by its photo_id from list_meal_photos. Say what you can see, and what you can't tell. Can't change or "
+      "delete anything. Needs the member's own sharing switch.",
+      params={"photo_id": ("str", True, 36)}, fetch=lambda caller, out: _picture(caller, out, "meal_photos"))
+def get_meal_photo(caller, photo_id):
+    _need_shared(caller, ai.MEAL_PHOTOS)
+    p = _photo(caller, photo_id, "meal_photos")
+    return {"photo_id": str(p.pk), "meal_id": p.entry_id, "date": p.entry.date.isoformat(), "title": p.entry.title}
 
 
 def _feature_draft(caller, module, rationale, operations, idempotency_key):
@@ -372,7 +427,7 @@ def _feature_draft(caller, module, rationale, operations, idempotency_key):
     except proposals.Invalid as e:
         raise ToolError("draft_refused", str(e)) from e
     return {"draft_id": p.pk, "status": p.status, "review_url": _abs(reverse("coach:proposal", args=[p.pk])),
-            "accepted": [o["summary"] for o in p.operations if "summary" in o], "refused": p.refused,
+            "accepted": [o["after"] if module == "meal_photos" else o["summary"] for o in p.operations if "summary" in o], "refused": p.refused,
             "note": "Nothing has changed yet. Ask the member to open the review link and choose Approve or Keep."}
 
 
@@ -392,6 +447,19 @@ def draft_meals(caller, rationale, operations, idempotency_key):
       params={"rationale": ("str", True, 1000), "operations": ("ops:supplements", True, ai.MAX_OPS), "idempotency_key": ("str", True, 64)}, write=True)
 def draft_supplement_times(caller, rationale, operations, idempotency_key):
     return _feature_draft(caller, "supplements", rationale, operations, idempotency_key)
+
+
+@tool("draft_meal_log", "Draft what was eaten", ai.MEAL_LOGS,
+      "Draft what the member ate at one meal that has a photo, for them to check, correct and approve in Project12. Look at the photo first, and ask "
+      "about what it can't show. items: each food with its portion; portion_confirmed only if the member told you the amount, otherwise it is shown "
+      "as an estimate. not_known: what you couldn't tell, such as oil or sauce. The nutrition figures are optional whole numbers for what was "
+      "eaten, always shown as an estimate; leave out what you can't estimate. The rationale says what you based it on. No targets, diets or "
+      "judgement. The plan never changes. Use a new idempotency_key per draft. Never saves anything.",
+      params={"meal_id": ("int", True, (1, 2**53 - 1)), "items": ("items", True, ai.MAX_ITEMS), "not_known": ("str", False, 200),
+              **{f: ("int", False, (0, most)) for f, most in ai.MOST.items()},
+              "rationale": ("str", True, 1000), "idempotency_key": ("str", True, 64)}, write=True)
+def draft_meal_log(caller, rationale, idempotency_key, **log):
+    return _feature_draft(caller, "meal_photos", rationale, [{"op": "log_meal", **log}], idempotency_key)
 
 
 def revoke_app(user, application):

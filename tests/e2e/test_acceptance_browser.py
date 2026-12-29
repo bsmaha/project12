@@ -138,7 +138,7 @@ def test_share_meals_ask_and_approve_a_draft(new_page, monkeypatch, google):  # 
     page.get_by_label("API key").fill("sk-test-" + "x" * 24 + "WXYZ")
     page.get_by_role("button", name="Save and test").click()
     names = [s.get_attribute("aria-label") for s in page.get_by_role("switch").all()]
-    assert len([n for n in names if n.startswith("Allow:")]) == 7
+    assert len([n for n in names if n.startswith("Allow:")]) == 9
     assert not any(s.is_checked() for s in page.locator("input[name=features]").all())
     page.get_by_role("switch", name="Share training summary").locator("xpath=..").click()
     for code in ("nutrition:read", "nutrition:draft"):

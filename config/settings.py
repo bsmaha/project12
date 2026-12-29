@@ -214,6 +214,8 @@ OAUTH2_PROVIDER = {
         "measurements:read": "Read your last body measurements",
         "screenings:read": "Read your last screening results",
         "photos:read": "Look at your progress photos (each one it looks at is sent to the company behind this app)",
+        "meal_photos:read": "Look at your meal photos, and what you recorded for those meals (each photo it looks at is sent to the company behind this app)",
+        "meal_photos:draft": "Draft what you ate from a meal photo, for you to check and correct in Project12",
     },
     "DEFAULT_SCOPES": ["training:read"],
     "OAUTH2_VALIDATOR_CLASS": "connector.oauth.Project12Validator",

@@ -26,7 +26,7 @@ ANALYTICS_SRC = {
 }
 
 
-# Only on the progress photo pages (photos.views): the browser reads and saves photos in the member's own Drive itself.
+# Only on the pages with progress or meal photos (photos.views): the browser reads and saves photos in the member's own Drive itself.
 DRIVE_SRC = {"img-src": "blob:", "connect-src": "https://www.googleapis.com", "form-action": "https://accounts.google.com"}
 
 

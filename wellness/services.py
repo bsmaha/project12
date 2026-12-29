@@ -31,13 +31,18 @@ class ModuleOff(Exception):
 def available():
     """Codes of the modules this server offers. One that isn't is off for everyone, whatever they chose before; their
     choice and entries stay stored, and they can still export and delete them."""
-    return [c for c in CODES if c != "photos" or settings.P12_PHOTOS]
+    return [c for c in CODES if c not in ("photos", "meal_photos") or settings.P12_PHOTOS]
+
+
+def _usable(codes):
+    """Without the ones that add to a module that isn't there too."""
+    return [c for c in CODES if c in codes and (not BY_CODE[c].needs or BY_CODE[c].needs in codes)]
 
 
 def enabled(user):
     """Codes of the modules this member has turned on and the server offers, in display order."""
     on = set(ModuleSetting.objects.filter(user=user, enabled=True).values_list("module", flat=True))
-    return [c for c in available() if c in on]
+    return _usable([c for c in available() if c in on])
 
 
 def day_modules(user):
@@ -54,7 +59,7 @@ def set_enabled(user, codes):
     """Turn on exactly `codes`. Turning a module off keeps its entries and clears its reminder choice, so turning it
     back on never restarts emails by itself."""
     from coach.hooks import feature_off
-    on = set(enabled(user))
+    on, codes = set(enabled(user)), _usable([c for c in available() if c in codes])
     for code in available():
         if (code in codes) != (code in on):
             ModuleSetting.objects.update_or_create(user=user, module=code, defaults={"enabled": code in codes, "reminders": False})
@@ -70,6 +75,8 @@ def set_enabled(user, codes):
 def require_on(user, code):
     """Every write to a module's data starts here, inside its transaction. The setting stays locked until the write
     commits, so turning the module off at the same moment waits for it or refuses it. Lock this before any entry."""
+    if BY_CODE[code].needs:
+        require_on(user, BY_CODE[code].needs)
     if code not in available() or not ModuleSetting.objects.select_for_update().filter(user=user, module=code, enabled=True).exists():
         raise ModuleOff(code)
 
@@ -127,7 +134,7 @@ def delete(user, pk):
     e = lock_entry(user, pk)
     day = e.date
     if e.module == "nutrition":
-        nutrition.delete(user, pk)
+        nutrition.delete(user, pk)  # refuses while it has photos: those are deleted first, on its own page
         return day
     if e.module == measurements.MODULE:
         measurements.entry_deleted(e)
@@ -188,7 +195,9 @@ def row(e, profile, today):
 
 def links(user):
     """Each module's own page, for the modules that are on and have one."""
-    return [{"label": BY_CODE[c].home_label, "url": reverse(BY_CODE[c].home)} for c in enabled(user) if BY_CODE[c].home]
+    on = enabled(user)
+    extra = [{"label": "Photo of a meal", "url": reverse("nutrition:log")}] if "meal_photos" in on else []
+    return extra + [{"label": BY_CODE[c].home_label, "url": reverse(BY_CODE[c].home)} for c in on if BY_CODE[c].home]
 
 
 def agenda(user, day):
@@ -243,7 +252,8 @@ def stored(user):
     found["nutrition"] += nutrition.stored(user)
     found[supplements.MODULE] += supplements.count(user)
     found[measurements.MODULE] += measurements.stored_count(user)
-    found["photos"] += photos.stored(user)
+    for kind in photos.MODELS:
+        found[kind] += photos.stored(user, kind)
     found["strength"] += loads.count(user.profile.strength_gear)  # its own data is the list of weights
     return [(m.code, m.label, found[m.code]) for m in MODULES if found[m.code]]
 
@@ -254,7 +264,7 @@ def delete_entries(user, code):
     something being added to one of these entries is either saved first and deleted too, or refused."""
     if code not in BY_CODE:
         raise ValueError(code)
-    list(ModuleSetting.objects.select_for_update().filter(user=user, module=code))
+    lock_settings(user, {code, "nutrition", "meal_photos"} if code in ("nutrition", "meal_photos") else {code})
     from .exchange import forget_previews
     forget_previews(user=user)  # an import waiting for an answer can hold the same data
     from coach.hooks import feature_deleted
@@ -266,6 +276,10 @@ def delete_entries(user, code):
     own = {supplements.MODULE: supplements.delete_all, measurements.MODULE: measurements.delete_all, "nutrition": nutrition.delete_all,
            "photos": photos.delete_all}
     n = own[code](user) if code in own else 0
+    if code in ("nutrition", "meal_photos"):  # a meal's photos can't stay without the meal
+        n += photos.delete_all(user, photos.MEALS)
+    if code == "nutrition":
+        feature_deleted(user, "meal_photos")
     return n + DayEntry.objects.filter(user=user, module=code).delete()[1].get(DayEntry._meta.label, 0)
 
 

@@ -11,6 +11,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). The evidence be
 | [#31](https://github.com/bsmaha/project12/issues/31) Photos | PR 39, then moved to Google Drive | [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) | `test_photos.py`, `e2e/test_photos_browser.py` |
 | [#29](https://github.com/bsmaha/project12/issues/29) Full-body training | PR 37 | [TRAINING-ENGINE.md](TRAINING-ENGINE.md#12-optional-full-body-training-29) | `test_full_body.py`, `e2e/test_full_body_browser.py` |
 | [#27](https://github.com/bsmaha/project12/issues/27) Exchange, AI, acceptance | this one | [DATA-EXCHANGE.md](DATA-EXCHANGE.md#optional-features-27), [AI-COACH.md](AI-COACH.md#optional-features-27) | `test_wellness_exchange.py`, `test_feature_ai.py`, `test_acceptance.py`, `e2e/test_acceptance_browser.py` |
+| [#59](https://github.com/bsmaha/project12/issues/59) Meal photos | not yet | [NUTRITION.md](NUTRITION.md#meal-photos-59), [MCP.md](MCP.md#meal-photos) | `test_meal_photos.py`, `e2e/test_meal_photos_browser.py` |
 
 `test_acceptance.py` and its browser counterpart cover the features together:
 - off for new and existing members, and off again gives the original pages back;
@@ -28,7 +29,7 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). The evidence be
 | Data | Kept | Leaves the server only when |
 |---|---|---|
 | Meals, supplements, measurements, screening results | Database, until the member deletes them | The member downloads an export, or turns on that feature's AI switch and then asks the coach or uses a connected app |
-| Progress photos | Only in the member's own Google Drive. Here: file ids, the Google address and encrypted tokens, until deleted | Between the member's browser and Google. To a connected AI app only with its own permission and switch, through our server, which keeps nothing |
+| Progress photos and meal photos | Only in the member's own Google Drive. Here: file ids, the Google address and encrypted tokens, until deleted | Between the member's browser and Google. To a connected AI app only with the permission and switch for that kind, through our server, which keeps nothing |
 | An uploaded import file | Database, at most about a day | Never |
 | AI drafts | Database, with the feature's data | They come from the AI; nothing is sent |
 | All of it | Encrypted nightly backups | The operator set up off-machine copies |
@@ -63,5 +64,26 @@ For parent [#25](https://github.com/bsmaha/project12/issues/25). The evidence be
 - [ ] AI asks you to agree again, and every optional feature's switch is off.
 - [ ] Turn on one switch, ask one question, and check "What the coach will see".
 - [ ] Turn the feature off and on again: the AI switch is off.
+
+### Meal photos (#59)
+Not tried with a real phone, Google account or AI app yet. Use a plate of anything, nothing private.
+
+*Phone and Drive*
+- [ ] After the update, Today and Meals look as before: no camera button until Meal photos is on under Optional features.
+- [ ] Turn it on. It says that Nutrition and meal planning is needed if that is off.
+- [ ] Tap the camera button on a planned meal, then Camera. The phone's camera opens; the photo shows before it is saved, and can be taken again.
+- [ ] Save it. It is in "Project12 meal photos" in Drive, not in the progress photo folder, and its details show no location. The meal still says Planned.
+- [ ] Photo of a meal → Snack. A snack is recorded with today's date and your own local time, and the camera page opens.
+- [ ] Turn on flight mode while saving, turn it off and try again: one file in Drive.
+- [ ] Delete one photo: gone from the meal and from Drive. Delete a meal with a photo: both are gone.
+- [ ] Turn Meal photos off and on: the photos are hidden, then back. Progress photos work all the time.
+
+*Connected AI*
+- [ ] After the update, AI asks you to agree again, and both meal photo switches are off. Until you save, connected apps get nothing.
+- [ ] With only Progress photos shared, ask the app for your meal photos: it can't get them.
+- [ ] Turn on Meal photos and Draft what you ate, connect the app again with both permissions, and start a new chat.
+- [ ] Ask what is on the plate. It sees the picture, calls portions estimates and asks about what it can't see.
+- [ ] Ask it to draft the log. Nothing is saved yet. Open the review link, correct one portion and approve: the meal has your version, marked as an estimate.
+- [ ] Turn the Meal photos switch off: the same chat can't open another photo.
 
 **If something is wrong:** `deploy/rollback.sh --with-db` goes back to before the update. It loses what was entered since, so read [Update and rollback](../deploy/DEPLOY.md#update-and-rollback) first.

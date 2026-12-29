@@ -317,6 +317,8 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-photos img, .p12-photocmp__pair img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; background: var(--p12-quiet); border-radius: 8px; }
 .p12-photos figcaption, .p12-photocmp figcaption { font-size: var(--p12-small); font-weight: 700; padding-top: 4px; overflow-wrap: anywhere; }
 .p12-shot-add { display: grid; gap: 8px; padding: 12px 14px; border: 2px dashed #8A8F96; border-radius: var(--p12-radius-lg); }
+.p12-shot-add > img { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto; border-radius: 8px; }
+.p12-shot-add > img[hidden] { display: none; }
 .p12-shot-add h3 { margin: 0; font-size: 1.1875rem; }
 .p12-shot-add p { margin: 0; font-weight: 700; }
 .p12-shot-add__row, .p12-photocmp__dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -341,6 +343,8 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-agenda form { grid-column: 2 / -1; display: flex; gap: 8px; }
 .p12-agenda form .p12-btn { min-height: var(--p12-tap); font-size: 1rem; }
 .p12-agenda form .p12-btn--text { padding: 0; }
+.p12-camera { min-height: var(--p12-tap); min-width: var(--p12-tap); padding: 0 12px; gap: 6px; }
+.p12-agenda li > .p12-camera { grid-column: 3; justify-self: end; }
 .p12-agenda__add { font-weight: 700; min-height: var(--p12-tap); display: inline-flex; align-items: center; }
 .p12-more > summary { font-weight: 700; min-height: var(--p12-tap); display: flex; align-items: center; color: var(--p12-blue); cursor: pointer; }
 .p12-plan__note { display: block; font-size: var(--p12-small); font-weight: 500; color: var(--p12-muted); }
