@@ -14,7 +14,7 @@ import copy
 import datetime as dt
 import math
 
-from . import catalog, loads
+from . import catalog, library, loads
 from . import stages as S
 
 TEMPLATE_SCHEMA = "project12.template.v2"
@@ -23,7 +23,7 @@ WINDOW_DAYS = 28  # evidence older than this is stale
 PAIN_LOOKBACK_DAYS = 14
 ABSENCE_DAYS = 14
 PULL = "Pull"
-EXERCISES = {e["slug"]: e for e in catalog.EXERCISES}
+EXERCISES = library.EXERCISES
 ALTERNATIVES = {}
 for _a, _b, _note in catalog.ALTERNATIVES:
     if EXERCISES[_a].get("unit", "reps") == EXERCISES[_b].get("unit", "reps"):  # same unit: the dose carries over
@@ -63,7 +63,7 @@ def usable(slug, inp):
         return False
     if e.get("overhead") and inp["overhead_restricted"]:
         return False
-    if not set(catalog.ALSO_NEEDS.get(slug, [])) <= set(inp["equipment"]):
+    if not {*catalog.ALSO_NEEDS.get(slug, []), *(e.get("equipment_all") or [])} <= set(inp["equipment"]):
         return False
     need = e.get("equipment_any") or []
     return not need or bool(set(need) & set(inp["equipment"]))
@@ -317,7 +317,7 @@ def items_of(template, kind="strength"):
 
 def load_note(slug, load):
     """" · 8 kg dumbbell" for a weighted exercise, "" for every other one."""
-    return f" · {load or 'choose a weight'}" if slug in catalog.LOADED else ""
+    return f" · {load or 'choose a weight'}" if library.takes(slug) else ""
 
 
 def load_of(template, slug):

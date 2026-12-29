@@ -55,10 +55,15 @@ def codes(gear):
     return out
 
 
+def needs(kinds):
+    """The equipment codes of which one is enough for an exercise that takes these kinds of weight."""
+    return sorted({{"pair": "dumbbell_pair", "dumbbell": "dumbbells", "kettlebell": "kettlebell"}[k] for k in kinds})
+
+
 def options(slug, gear):
     """The listed weights this exercise can use, lightest first. Empty for an exercise that takes no weight."""
-    from .catalog import LOADED
-    kinds, gear = LOADED.get(slug, ()), gear or {}
+    from .library import takes
+    kinds, gear = takes(slug), gear or {}
     unit = gear.get("unit") or "kg"
     found = []
     if "pair" in kinds:

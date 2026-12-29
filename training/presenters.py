@@ -29,7 +29,7 @@ def video_queue(exercise, user=None):
 
 
 def exercise_view(exercise, user=None):
-    return SimpleNamespace(pk=exercise.pk, slug=exercise.slug, name=exercise.name, cue=exercise.cue,
+    return SimpleNamespace(pk=exercise.pk, slug=exercise.slug, name=exercise.name, cue=exercise.cue, own=exercise.program_id is not None,
                            instructions=exercise.instructions, videos=video_queue(exercise, user))
 
 

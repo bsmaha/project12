@@ -11,7 +11,7 @@ Server switch: `P12_OWN_PROGRAM` (off by default). Code: `training/program_file.
 |---|---|---|
 | Questions | Goal, experience, any days, minutes, equipment and weights, optional age, sex and notes | A private draft |
 | Prompt | Shown in full, copied by the member. It holds only those answers, the pull-ups they can do, "no hanging" if their safety answers say so, and the exercises they can use | Nothing |
-| Load | One file or a pasted answer (text around the JSON is fine), up to 64 KB, with or without the questions | The checked draft, or nothing |
+| Load | One file or a pasted answer (text around the JSON is fine), up to 128 KB, with or without the questions | The checked draft, or nothing |
 | Preview | Every stage, a typical week, the months ahead, notes, what changes in the settings | Nothing |
 | Approve | A start date from today to four weeks ahead | Everything in one transaction. A second tap starts nothing twice |
 
@@ -19,8 +19,25 @@ Server switch: `P12_OWN_PROGRAM` (off by default). Code: `training/program_file.
 
 `{format, name, summary, minutes, stages: [{name, purpose, weeks, workouts: [{day, title, exercises: [{id, sets, reps | seconds,
 progress, up_to, rest_seconds}]}], move_on_when: {exercise, sets, reps | seconds}}]}`. The JSON Schema is at `/app/program/format/`.
-One typical week per stage, 1 to 8 stages, 4 to 60 weeks together. Exercises come from the existing library only. No weights: the member
+One typical week per stage, 1 to 8 stages, 4 to 60 weeks together. No weights: the member
 picks those in the workout. Unknown fields are refused. A new version of the format gets a new `format` value.
+
+### Exercises the file brings itself
+
+`exercises: [{id: "my-…", name, type, unit, each_side, equipment, other_equipment, weights, overhead, steps, stop_if, rest_seconds, video}]`,
+up to 40, used in the workouts by their ID. Name, type, unit, equipment, `overhead` and 2 to 10 steps are required.
+
+- They become private `Exercise` rows (`own-<program>-…`) in the same transaction as the start, and are deleted with the account.
+  `Exercise.objects` leaves them out, so the library, plan imports, videos and Admin never show them. `Exercise.every` is for the code that
+  looks up one member's plan (`planner.exercises_for`).
+- `overhead` says whether the member hangs or works above the head. If the name or steps say so while the file says no, the app takes it as
+  yes. A member whose safety answers rule it out can't load it, and later answers take it out of the plan.
+- `equipment` codes and `weights` are checked. `other_equipment` is text, shown as a note: the app can't check it, and logs no weight for it.
+- They have no approved alternatives, so without the equipment they are left out rather than replaced.
+- `video` is optional. Only an https link to one YouTube video is kept, by its ID; any other link is left out with a note. The app doesn't
+  fetch it when loading, shows it in the same click-to-load player, and says that nobody checked it. The weekly availability check of
+  approved videos asks YouTube whether it still exists. The member can replace or remove it.
+- Every page that shows one says that nobody reviewed it.
 
 ## Who decides what
 
@@ -58,5 +75,7 @@ preview and in the plan that nobody reviewed the program. Plan imports and rollb
 Tried by hand on 2026-12-29 with one prompt (three days, 15 minutes): **Gemini** and **Grok**. Both files loaded unchanged; Grok's had
 workouts over the chosen time, which gives notes. ChatGPT, Claude and others are not tested, so the app doesn't promise that they work.
 
-Tests: `tests/test_own_program.py` (format, notes, atomic start, a year of workouts through every stage, privacy, switch) and
+Those files used library exercises only. No AI was tried with exercises of its own yet.
+
+Tests: `tests/test_own_exercises.py`, `tests/test_own_program.py` (format, notes, atomic start, a year of workouts through every stage, privacy, switch) and
 `tests/e2e/test_own_program_browser.py` (phone, small phone, desktop).

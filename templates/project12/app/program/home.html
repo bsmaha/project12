@@ -12,6 +12,9 @@ maybe a checked file; errors and fix after a file that didn't load.{% endcomment
     <p class="p12-lede">{% if waiting %}Starts on {{ active.starts|date:"l j F" }}. Until then you keep your current workouts.{% else %}You've followed your own program since {{ active.starts|date:"j F Y" }}.{% endif %}</p>
     {% if active.data.summary %}<p style="margin:0">{{ active.data.summary }}</p>{% endif %}
     <div class="p12-program__links"><a class="p12-btn" href="{% url 'year' %}">See the whole year</a><a class="p12-btn" href="{% url 'own_program_file' %}">Download the file</a><a class="p12-btn" href="{% url 'own_program_leave' %}">Go back to the Project12 plan</a></div>
+    {% if exercises %}<section class="p12-panel" aria-labelledby="p12-own"><h2 id="p12-own" style="margin:0;font-size:1.25rem">Exercises from your file</h2>
+      <p style="margin:0">Only you see these. Nobody reviewed them.</p>
+      {% for e in exercises %}<a class="p12-agenda__add" href="{% url 'own_program_exercise' e.pk %}">{{ e.name }}</a>{% endfor %}</section>{% endif %}
     {% if open %}<h2 style="margin:12px 0 0;font-size:1.5rem">Change it with your AI</h2>
     <p style="margin:0">Your program goes on as it is until you approve a new one. In the notes, tell your AI how far you got and what you want to change.</p>{% endif %}
     {% else %}

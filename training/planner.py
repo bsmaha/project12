@@ -9,6 +9,7 @@ Rules (docs/WORKOUTS.md):
 import datetime as dt
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import WEEKDAY_CODES
@@ -73,6 +74,11 @@ def new_version(user, template, source, effective_date, rationale="", stage=None
     return PlanVersion.objects.create(
         user=user, number=(prev.number + 1) if prev else 1, stage=stage or (prev.stage if prev else 1),
         source=source, template=template, rationale=rationale, effective_date=effective_date)
+
+
+def exercises_for(user):
+    """{slug: Exercise} of the catalog and the member's own programs, never anyone else's."""
+    return {e.slug: e for e in Exercise.every.filter(Q(program__isnull=True) | Q(program__user=user)).prefetch_related("alternative_links__alternative")}
 
 
 def resolve_exercise(slug, profile, exercises, stage=1, place="", fits=None):
@@ -173,7 +179,7 @@ def extend(user, until=None, start=None):
     day = programs.not_before(user, day)
     seqs = {k: existing.filter(kind=k).count() for k in ("strength", "mobility")}
     anchor = plan_anchor(user)
-    exercises = {e.slug: e for e in Exercise.objects.prefetch_related("alternative_links__alternative")}
+    exercises = exercises_for(user)
     made = 0
     while day <= until:
         kind = slot_kind(profile, day)

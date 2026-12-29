@@ -17,10 +17,10 @@ from django.db.models import Max
 
 from accounts.models import Profile
 
-from . import engine, loads, planner
+from . import engine, library, loads, planner, videos
 from . import program_file as F
 from . import stages as S
-from .models import PlanVersion, Program, ScheduledSession, SessionExercise, SetResult
+from .models import Exercise, ExerciseVideo, PlanVersion, Program, ScheduledSession, SessionExercise, SetResult
 
 RULES_VERSION = "own-program.2026-12.v1"
 START_WITHIN_DAYS = 28
@@ -100,13 +100,16 @@ def save_answers(user, answers):
 
 
 @transaction.atomic
-def save_file(user, raw):
-    """Check a file or a pasted answer and keep it for the preview. Returns the errors; with any, nothing is written."""
+def save_file(user, raw, notes=None):
+    """Check a file or a pasted answer and keep it for the preview. Returns the errors; with any, nothing is written.
+    `notes` collects what was left out of the file: the preview reads the kept version, so it can't tell any more."""
     data = F.parse(raw)
     d = _open_draft(user)
-    errors, _, clean = check(user, data, d.answers)
+    errors, warnings, clean = check(user, data, d.answers)
     if errors:
         return errors
+    if notes is not None:
+        notes += [w for w in warnings if "left out" in w]
     d.data = clean
     d.save()
     return []
@@ -167,6 +170,54 @@ def template(program_id, data, k, starts, profile, carry=None, same_stage=False)
                     "starts": starts.isoformat()}}}
 
 
+def running(program):
+    """The file of a started program with its own exercises under the names they are stored by."""
+    mine = {d["id"]: library.installed_slug(program.pk, d["id"]) for d in program.data.get("exercises") or []}
+    if not mine:
+        return program.data
+    data = copy.deepcopy(program.data)
+    for s in data["stages"]:
+        for w in s["workouts"]:
+            for x in w["exercises"]:
+                x["id"] = mine.get(x["id"], x["id"])
+        if s.get("move_on_when"):
+            s["move_on_when"]["exercise"] = mine.get(s["move_on_when"]["exercise"], s["move_on_when"]["exercise"])
+    return data
+
+
+def _install(program):
+    """The program's own exercises as private rows, with the video links the file gave. They live and go with the program."""
+    from accounts.models import EQUIPMENT_LABELS
+    for d in program.data.get("exercises") or []:
+        words = [{"bench": "Sturdy bench"}.get(c) or EQUIPMENT_LABELS[c] for c in d["equipment"]]
+        words += [" or ".join({"pair": "two dumbbells", "dumbbell": "a dumbbell", "kettlebell": "a kettlebell"}[k] for k in d["weights"])] if d["weights"] else []
+        words += [d["other_equipment"]] if d["other_equipment"] else []
+        entry = library.entry("", d)
+        ex = Exercise.every.create(
+            program=program, slug=library.installed_slug(program.pk, d["id"]), takes=entry["loads"], published=False, review_status="draft",
+            equipment_label=", ".join(words)[:80] or "None", cue=d["steps"][0][:200], steps=d["steps"], stop_if=d["stop_if"],
+            instructions="\n".join([*d["steps"], *([f"Stop if: {d['stop_if']}"] if d["stop_if"] else [])]),
+            **{k: entry[k] for k in ("name", "pattern", "stage", "unit", "per_side", "equipment_any", "equipment_all", "overhead", "default_rest_seconds")})
+        set_video(ex, d["video"])
+
+
+def own_exercises(user):
+    """The private exercises of the program the member follows."""
+    return Exercise.every.filter(program__user=user, program__status="active").order_by("name")
+
+
+def set_video(exercise, url):
+    """Show this YouTube video with the member's own exercise, or none for an empty link. False when it isn't a link to one."""
+    found = videos.linked_id(url) if url else None
+    if url and not found:
+        return False
+    ExerciseVideo.objects.filter(exercise=exercise).delete()
+    if found:
+        ExerciseVideo.objects.create(exercise=exercise, provider_id=found, channel="Your program's link, not checked", review_state="approved",
+                                     reviewed_by="The member's own link (not checked)")
+    return True
+
+
 def _of(user, own):
     return Program.objects.get(user=user, pk=own["id"])
 
@@ -174,12 +225,12 @@ def _of(user, own):
 def rebuilt(user, prev, profile):
     """The same stage for changed settings (equipment, weights, safety answers), keeping progress."""
     own = engine.own_program(prev.template)
-    return template(own["id"], _of(user, own).data, own["stage"] - 1, dt.date.fromisoformat(own["starts"]), profile, prev.template, True)
+    return template(own["id"], running(_of(user, own)), own["stage"] - 1, dt.date.fromisoformat(own["starts"]), profile, prev.template, True)
 
 
 def next_stage(user, version):
     own = engine.own_program(version.template)
-    return template(own["id"], _of(user, own).data, own["stage"], dt.date.fromisoformat(own["starts"]), user.profile, version.template)
+    return template(own["id"], running(_of(user, own)), own["stage"], dt.date.fromisoformat(own["starts"]), user.profile, version.template)
 
 
 def rationale(t):
@@ -230,7 +281,8 @@ def approve(user, seen, start):
     new.status, new.data, new.previous, new.starts = "active", data, previous, start
     new.save()
     before = planner.latest_version(user)
-    t = template(new.pk, data, 0, start, profile, before.template if before else None)
+    _install(new)
+    t = template(new.pk, running(new), 0, start, profile, before.template if before else None)
     v = planner.new_version(user, t, "program", start, f"{data['name']}: started from your own file", stage=1)
     planner.regenerate(user, v, start)
     trim_before_start(user)
@@ -295,7 +347,7 @@ def status(user, versions, today):
     """`engine.stage_status` for a member's own program: the same shape, checks and decisions."""
     t = versions[0].template
     own = engine.own_program(t)
-    data = _of(user, own).data
+    data = running(_of(user, own))
     stage = data["stages"][own["stage"] - 1]
     out = {"stage": own["stage"], "name": own["stage_name"], "review": "own", "mode": "build", "checks": [], "next": None, "program": own["name"]}
     starts = dt.date.fromisoformat(own["starts"])

@@ -254,7 +254,7 @@ def own_outlook(user, today, own):
     """The same page for a member's own program (#66): the weeks its file plans, from where the member is now."""
     from . import programs
     versions = list(PlanVersion.objects.filter(user=user).order_by("-number"))
-    data = programs.current(user).data
+    data = programs.running(programs.current(user))
     began = max(programs._stage_versions(versions, own)[-1].effective_date, dt.date.fromisoformat(own["starts"]))
     k, done = own["stage"] - 1, max(0, (today - began).days // 7)
     status = programs.status(user, versions, today)["decision"]

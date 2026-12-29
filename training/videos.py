@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 from django.conf import settings
@@ -39,6 +40,25 @@ def parse_id(value):
         return value
     m = re.search(r"(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})", value)
     return m.group(1) if m else None
+
+
+def linked_id(url):
+    """The video ID of a YouTube link a member or their file gives, or None. Only the address is read: nothing is fetched."""
+    try:
+        u = urlsplit(url.strip()) if isinstance(url, str) and len(url) <= 300 else None
+        host, plain = (u.hostname or "", u.port is None and not u.username) if u else ("", False)
+    except ValueError:
+        return None
+    if not plain or u.scheme != "https":
+        return None
+    path = u.path.strip("/").split("/")
+    if host == "youtu.be":
+        found = path[0]
+    elif host in ("www.youtube.com", "youtube.com", "m.youtube.com", "www.youtube-nocookie.com"):
+        found = (parse_qs(u.query).get("v") or [""])[0] if path == ["watch"] else path[1] if len(path) > 1 and path[0] in ("shorts", "embed") else ""
+    else:
+        return None
+    return found if ID_RE.match(found) else None
 
 
 def queries(exercise):
