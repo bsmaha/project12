@@ -98,6 +98,21 @@ def _shares(user, scope):
     return hooks.flag() and scope in hooks.feature_scopes(user)
 
 
+def _shared_with(user):
+    """[(who, whether they also get the notes)]: everyone who may see something of the journal now, by the member's own current choices."""
+    return [("AI", _shares(user, "alcohol_notes:read"))] if _shares(user, "alcohol:read") else []
+
+
+def _privacy(user, notes=False):
+    """Who can see the journal now, or only its notes, in a sentence for the page."""
+    shared = _shared_with(user)
+    if notes:
+        who = " and ".join(name for name, also in shared if also)
+        return "Private unless you choose to share your notes. " + (f"Right now you share them with {who}." if who else "Right now you don't.")
+    what = " and ".join(f"the summary{', notes and context' if also else ''} with {name}" for name, also in shared)
+    return "This journal is private unless you choose to share it. " + (f"Right now you share {what}." if what else "Right now you don't share it with anyone.")
+
+
 # ---- a day ----------------------------------------------------------------------------------------------------------------------
 
 def _day_context(user, date):
@@ -119,7 +134,7 @@ def day(request, date=None):
     ctx = _day_context(user, at)
     return render(request, "project12/app/alcohol/day.html", {
         **ctx, "prev_url": _url(max(at - dt.timedelta(days=1), services.EARLIEST), user), "next_url": _url(at + dt.timedelta(days=1), user) if at < today else None,
-        "favorites": _favorites(user, at), "full": len(ctx["episodes"]) >= services.MAX_PER_DAY})
+        "favorites": _favorites(user, at), "full": len(ctx["episodes"]) >= services.MAX_PER_DAY, "privacy": _privacy(user)})
 
 
 @module_view
@@ -172,7 +187,7 @@ def _show(request, form, date, episode=None, **extra):
     user = request.user
     return render(request, "project12/app/alcohol/episode.html", {
         "form": form, "episode": episode, "back": _url(date, user), "day_label": _label(date, user.profile.today()), "today": user.profile.today(),
-        "energy": services.with_energy(user), "meals": _meals(user, date, episode), **extra})
+        "energy": services.with_energy(user), "meals": _meals(user, date, episode), "privacy": _privacy(user, notes=True), **extra})
 
 
 @module_view
@@ -333,7 +348,7 @@ def settings(request):
         "back": reverse("alcohol:day_today"), "reminder": services.MODULE in wellness.reminder_modules(user), "unit": services.unit(user),
         "favorites": [{"pk": f.pk, "label": ", ".join(filter(None, [f.name or KINDS[f.kind], _amount(f)])), "url": reverse("alcohol:favorite_edit", args=[f.pk]),
                        "detail": " · ".join(filter(None, [KINDS[f.kind], _amount(f), _strength(f)]))} for f in favorites],
-        "full": len(favorites) >= services.MAX_FAVORITES, "ai_offered": hooks.flag(), "ai_on": _shares(user, "alcohol:read"),
+        "full": len(favorites) >= services.MAX_FAVORITES, "ai_offered": hooks.flag(), "ai_on": _shares(user, "alcohol:read"), "ai_notes": _shares(user, "alcohol_notes:read"),
         "counts": {"episodes": Episode.objects.filter(user=user).count(), "free_days": AlcoholFreeDay.objects.filter(user=user).count()}})
 
 

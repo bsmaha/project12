@@ -60,7 +60,7 @@ def test_a_member_keeps_the_journal(new_page, size):
     page.click(".p12-chip:has-text('Spirits')")
     page.fill("[name=start_time]", "22:00")
     page.click("button:has-text('Save')")
-    page.wait_for_selector("text=2 drinks")
+    page.wait_for_selector("text=2 recorded drinks")
     shot(page, f"{size}-day")
 
     page.click("a:has-text('Rioja')")
@@ -99,7 +99,7 @@ def test_a_member_keeps_the_journal(new_page, size):
 
     page.goto(f"/app/alcohol/day/{yesterday}/")
     page.click("text=Recorded by mistake?")
-    page.wait_for_selector("text=This day has 2 drinks recorded")
+    page.wait_for_selector("text=This day has 2 recorded drinks")
     shot(page, f"{size}-confirm")
     page.click("button:has-text('mark no alcohol')")
     page.wait_for_selector("text=You marked this day as no alcohol")
