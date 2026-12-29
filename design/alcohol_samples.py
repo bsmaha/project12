@@ -115,7 +115,7 @@ def _states():
 
 def _month_rows():
     rows = []
-    for n, (wine, spirit, beer) in enumerate([(3, 1, 2), (2, 2, 1), (4, 0, 3), (2, 1, 2)]):
+    for wine, spirit, beer in [(3, 1, 2), (2, 2, 1), (4, 0, 3), (2, 1, 2)]:
         rows += [_drink("wine", "175", "13.5")] * wine + [_drink("spirits", "25", "40")] * spirit + [_drink("beer", "330", "5")] * beer
     rows += [_drink("beer", None, "5"), _drink("other", "200", None)]
     t = Totals()
@@ -130,7 +130,7 @@ def _trend():
     top = 12
     start = TODAY - dt.timedelta(days=TODAY.weekday() + 7 * 11)
     rows = [NS(label=(start + dt.timedelta(weeks=i)).strftime("%-d %b"), value=v, pct=0 if v is None else round(v / top * 100), unknown=u)
-            for i, (v, u) in enumerate(zip(vals, unknown))]
+            for i, (v, u) in enumerate(zip(vals, unknown, strict=True))]
     return NS(rows=rows)
 
 
@@ -162,15 +162,15 @@ def contexts():
         "project12/app/alcohol/episode.html#saved": dict(form=_form(kind="wine", name="Rioja", amount="250", abv="13.5", start_time=dt.time(17, 40)), episode=None, back=back,
                                                       day_label="Today", favorites=[], energy=False, today=TODAY, problem="saved"),
         "project12/app/alcohol/confirm_free.html": dict(day=_day(TODAY - dt.timedelta(days=1), "recorded", EPISODES), episodes=EPISODES, back="/x/alcohol/day/2027-04-08/"),
-        "project12/app/alcohol/history.html#month": dict(by="month", back=back, kinds=KINDS, kind="", period=NS(label="March 2027", prev_url="#", next_url="#", week_url="#", month_url="#"),
+        "project12/app/alcohol/history.html#month": dict(by="month", back=back, kinds=KINDS, kind="", period=NS(date=TODAY, label="March 2027", prev_url="#", next_url="#", week_url="#", month_url="#"),
                                                       weeks=_calendar(2027, 3, _states()), counts=NS(recorded=13, alcohol_free=13, not_recorded=5), totals=_month_rows(), energy=False, trend=_trend()),
-        "project12/app/alcohol/history.html#month_now": dict(by="month", back=back, kinds=KINDS, kind="", period=NS(label="April 2027", prev_url="#", next_url=None, week_url="#", month_url="#"),
+        "project12/app/alcohol/history.html#month_now": dict(by="month", back=back, kinds=KINDS, kind="", period=NS(date=TODAY, label="April 2027", prev_url="#", next_url=None, week_url="#", month_url="#"),
                                                           weeks=_calendar(2027, 4, _states()), counts=NS(recorded=4, alcohol_free=3, not_recorded=1), totals=_month_rows(), energy=False, trend=_trend()),
-        "project12/app/alcohol/history.html#week": dict(by="week", back=back, kinds=KINDS, kind="wine", period=NS(label="5–11 Apr 2027", prev_url="#", next_url=None, week_url="#", month_url="#"),
+        "project12/app/alcohol/history.html#week": dict(by="week", back=back, kinds=KINDS, kind="wine", period=NS(date=TODAY, label="5–11 Apr 2027", prev_url="#", next_url=None, week_url="#", month_url="#"),
                                                      rows=[NS(label=(dt.date(2027, 4, 5) + dt.timedelta(days=i)).strftime("%a %-d %b"), state=s, n=n, today=i == 4, future=i > 4, url="#",
-                                                              totals=NS(standard_drinks=v)) for i, (s, n, v) in enumerate([("alcohol_free", 0, None), ("alcohol_free", 0, None), ("recorded", 1, Decimal("1.9")), ("not_recorded", 0, None), ("recorded", 2, Decimal("1.9")), ("not_recorded", 0, None), ("not_recorded", 0, None)])],
+                                                              totals=NS(standard_drinks=v, episodes=n)) for i, (s, n, v) in enumerate([("alcohol_free", 0, None), ("alcohol_free", 0, None), ("recorded", 1, Decimal("1.9")), ("not_recorded", 0, None), ("recorded", 2, Decimal("1.9")), ("not_recorded", 0, None), ("not_recorded", 0, None)])],
                                                      counts=NS(recorded=2, alcohol_free=2, not_recorded=1), totals=_totals([EPISODES[0], EPISODES[0]]), energy=False, trend=_trend()),
-        "project12/app/alcohol/settings.html": dict(back=back, reminder=False, unit="ml", favorites=FAVORITES, full=False, counts=NS(episodes=58, free_days=41), ai_on=False),
+        "project12/app/alcohol/settings.html": dict(back=back, ai_offered=True, reminder=False, unit="ml", favorites=FAVORITES, full=False, counts=NS(episodes=58, free_days=41), ai_on=False),
         "project12/app/alcohol/favorite.html": dict(form=_form(kind="wine", name="Red wine", amount="175", abv="13.5"), favorite=NS(pk=1), energy=True),
     }
     return c

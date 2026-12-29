@@ -18,7 +18,7 @@ from wellness.errors import Refused
 from wellness.models import DayEntry
 
 from .estimates import Totals
-from .models import AlcoholFreeDay, Episode, Favorite
+from .models import AlcoholFreeDay, Episode, Favorite, Preferences
 
 MODULE = "alcohol"
 MAX_PER_DAY = 24  # technical limits, not advice
@@ -186,9 +186,17 @@ def delete(user, pk, revision):
     return e.date
 
 
-def last_unit(user):
-    """The unit a new form starts with: the one last used."""
-    return Episode.objects.filter(user=user).order_by("-created_at", "-pk").values_list("unit", flat=True).first() or "ml"
+def unit(user):
+    """The unit a new form starts with."""
+    return Preferences.objects.filter(user=user).values_list("unit", flat=True).first() or "ml"
+
+
+@transaction.atomic
+def set_unit(user, value):
+    if value not in dict(Episode.UNITS):
+        raise ValueError(value)
+    wellness.require_on(user, MODULE)
+    Preferences.objects.update_or_create(user=user, defaults={"unit": value})
 
 
 # ---- favorites ------------------------------------------------------------------------------------------------------
@@ -204,6 +212,16 @@ def save_favorite(user, fields):
     if Favorite.objects.filter(user=user).count() >= MAX_FAVORITES:
         raise Refused(f"You can keep up to {MAX_FAVORITES} favorites. Remove one first.")
     return Favorite.objects.create(user=user, **fields)
+
+
+@transaction.atomic
+def update_favorite(user, pk, fields):
+    wellness.require_on(user, MODULE)
+    favorite = Favorite.objects.select_for_update().get(pk=pk, user=user)
+    for f in DRINK:
+        setattr(favorite, f, fields[f])
+    favorite.save()
+    return favorite
 
 
 @transaction.atomic
@@ -282,7 +300,7 @@ def count(user):
 @transaction.atomic
 def delete_all(user):
     n = count(user)
-    for model in (Episode, AlcoholFreeDay, Favorite):
+    for model in (Episode, AlcoholFreeDay, Favorite, Preferences):
         model.objects.filter(user=user).delete()
     return n
 

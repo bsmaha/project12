@@ -56,6 +56,13 @@ class Episode(DrinkFields):
         return f"episode {self.pk}"
 
 
+class Preferences(models.Model):
+    """How the member likes the form. No row means millilitres."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="alcohol_preferences")
+    unit = models.CharField(max_length=5, choices=DrinkFields.UNITS, default="ml")
+
+
 class AlcoholFreeDay(models.Model):
     """The member said that they drank no alcohol on this day. Never written because nothing was recorded."""
 

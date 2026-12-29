@@ -167,6 +167,7 @@ def test_the_public_schema_and_privacy_page_name_it_only_where_it_is_offered(cli
         settings.P12_ALCOHOL = offered
         assert ("alcohol" in client.get(reverse("data:optional_schema")).content.decode()) == offered
         assert ("lcohol" in client.get(reverse("privacy")).content.decode()) == offered
+        assert ("It never sees your notes, email" in client.get(reverse("privacy")).content.decode()) != offered  # an AI app can get these notes
 
 
 # ---- AI -------------------------------------------------------------------------------------------------------------------------
@@ -190,7 +191,7 @@ def test_the_coach_gets_each_part_only_with_its_own_switch(full, client_for, fak
     c = client_for(full)
     connect(c)
     page = c.get(reverse("ai:consent")).content.decode()
-    assert "Alcohol records" in page and "Alcohol notes and context" in page
+    assert "Alcohol summary" in page and "Alcohol notes and context" in page
     share(c, "nutrition:read", notes="on")
     ask(c)
     assert "lcohol" not in json.dumps(fake.sent_context())

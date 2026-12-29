@@ -63,7 +63,7 @@ def test_each_module_turns_on_and_off_alone(planned_user, client_for, code):
     needs = [BY_CODE[code].needs] if BY_CODE[code].needs else []
     c.post(reverse("settings_features"), {"modules": [code, "made-up", *needs]})
     assert services.enabled(planned_user) == [*needs, code]
-    assert (services.agenda(planned_user, planned_user.profile.today()) is not None) == (code in DAY_CODES or bool(needs))
+    assert (services.agenda(planned_user, planned_user.profile.today()) is not None) == (code in DAY_CODES or bool(needs) or code == "alcohol")
     assert c.get(reverse("today")).status_code == c.get(reverse("plan")).status_code == 200
     c.post(reverse("settings_features"), {})
     assert services.enabled(planned_user) == []

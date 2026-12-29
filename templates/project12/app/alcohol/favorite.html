@@ -8,14 +8,16 @@ Forms: POST alcohol:favorite_add or alcohol:favorite_edit pk; POST alcohol:favor
   <main class="p12-screen__body">
     <h1 class="p12-h1">{% if favorite %}Change favorite{% else %}Add a favorite{% endif %}</h1>
     <p class="p12-lede">It fills in the form when you add a drink. You can still change anything before saving.</p>
-    {% if form.errors %}<div class="p12-alert" role="alert"><span>Not saved yet. Check the fields marked below.</span></div>{% endif %}
+    {% if form.errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% empty %}<span>Not saved yet. Check the fields marked below.</span>{% endfor %}</div>{% endif %}
     <fieldset class="p12-chips p12-alc-kinds"><legend>Type</legend>
       {% for v, l in form.kind.field.choices %}<label class="p12-chip"><input type="radio" name="kind" value="{{ v }}" required{% if v == form.kind.value %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
-    <label class="p12-field">Name (optional)<input type="text" name="name" maxlength="80" value="{{ form.name.value|default_if_none:'' }}"></label>
+    <div class="p12-field">{% include "project12/app/supplements/_errors.html" with f=form.kind %}</div>
+    <label class="p12-field">Name (optional)<input type="text" name="name" maxlength="80" value="{{ form.name.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.name %}</label>
     <div class="p12-supp-pair"><label class="p12-field">Amount (optional)<input type="number" name="amount" min="0" step="any" inputmode="decimal" value="{{ form.amount.value|default_if_none:'' }}"></label>
       <label class="p12-field">Unit<select name="unit">{% for v, l in form.unit.field.choices %}<option value="{{ v }}"{% if v == form.unit.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label></div>
-    <label class="p12-field">Strength, % alcohol (optional)<input type="number" name="abv" min="0" max="100" step="any" inputmode="decimal" value="{{ form.abv.value|default_if_none:'' }}"></label>
-    {% if energy %}<label class="p12-field">Energy of the whole drink, kcal (optional)<input type="number" name="energy_kcal" min="0" step="1" inputmode="numeric" value="{{ form.energy_kcal.value|default_if_none:'' }}"></label>{% endif %}
+    <div class="p12-field">{% include "project12/app/supplements/_errors.html" with f=form.amount %}</div>
+    <label class="p12-field">Strength, % alcohol (optional)<input type="number" name="abv" min="0" max="100" step="any" inputmode="decimal" value="{{ form.abv.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.abv %}</label>
+    {% if energy %}<label class="p12-field">Energy of the whole drink, kcal (optional)<input type="number" name="energy_kcal" min="0" step="1" inputmode="numeric" value="{{ form.energy_kcal.value|default_if_none:'' }}">{% include "project12/app/supplements/_errors.html" with f=form.energy_kcal %}</label>{% endif %}
   </main>
   <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">Save favorite</button><a href="{% url 'alcohol:settings' %}" class="p12-alc-cancel">Cancel</a></div>
 </form>

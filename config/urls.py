@@ -7,6 +7,7 @@ from connector import mcp as connector_mcp, oauth as connector_oauth
 from core import launch, views as core
 from donations import views as donate
 from health import api as health_api, views as hv
+from alcohol import views as alv
 from measurements import views as mv
 from nutrition import views as nv
 from photos import views as pv
@@ -49,6 +50,21 @@ wellness = ([
     path("entry/<int:pk>/delete/", wv.delete, name="delete"),
     path("<str:day>/", wv.day, name="day"),
 ], "wellness")
+alcohol = ([
+    path("", alv.day, name="day_today"),
+    path("day/", alv.day_pick, name="day_pick"),
+    path("day/<str:date>/", alv.day, name="day"),
+    path("add/", alv.add, name="add"),
+    path("drink/<int:pk>/", alv.edit, name="edit"),
+    path("drink/<int:pk>/delete/", alv.delete, name="delete"),
+    path("none/", alv.free, name="free"),
+    path("none/undo/", alv.undo_free, name="undo_free"),
+    path("look-back/", alv.history, name="history"),
+    path("settings/", alv.settings, name="settings"),
+    path("favorite/", alv.favorite, name="favorite_add"),
+    path("favorite/<int:pk>/", alv.favorite, name="favorite_edit"),
+    path("favorite/<int:pk>/delete/", alv.favorite_delete, name="favorite_delete"),
+], "alcohol")
 measurements = ([
     path("", mv.home, name="home"),
     path("add/<slug:group>/", mv.add, name="add"),
@@ -239,6 +255,7 @@ urlpatterns = [
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),
+    path("app/alcohol/", include(alcohol)),
     path("app/progress/measurements/", include(measurements)),
     path("app/history/", tv.history, name="history"),
     path("app/profile/", sv.profile, name="profile"),

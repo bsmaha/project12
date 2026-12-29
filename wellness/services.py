@@ -97,6 +97,13 @@ def set_reminders(user, codes):
             s.save(update_fields=["reminders", "updated_at"])
 
 
+@transaction.atomic
+def set_reminder(user, code, on):
+    """One module's reminder choice, from its own page."""
+    require_on(user, code)
+    ModuleSetting.objects.filter(user=user, module=code).update(reminders=on, updated_at=timezone.now())
+
+
 # ---- entries ------------------------------------------------------------------------------------------------------
 
 def entries(user, start, end):
@@ -193,17 +200,19 @@ def row(e, profile, today):
             "url": reverse("wellness:edit", args=[e.pk])}
 
 
-def links(user):
-    """Each module's own page, for the modules that are on and have one."""
+def links(user, day=None):
+    """Each module's own page, for the modules that are on and have one. `day`: the past day a page is about, for the one that has its own."""
     on = enabled(user)
     extra = [{"label": "Photo of a meal", "tile": "Photo of a meal", "icon": "camera", "url": reverse("nutrition:log")}] if "meal_photos" in on else []
-    return extra + [{"label": m.home_label, "tile": m.tile, "icon": m.icon, "url": reverse(m.home)} for m in (BY_CODE[c] for c in on) if m.home]
+    return extra + [{"label": m.home_label, "tile": m.tile, "icon": m.icon,
+                     "url": reverse("alcohol:day", args=[day.isoformat()]) if day and m.code == alcohol.MODULE else reverse(m.home)} for m in (BY_CODE[c] for c in on) if m.home]
 
 
 def agenda(user, day):
-    """The day's entries for Today and the day page, or None when no module that has entries is on."""
+    """The day's entries for Today and the day page, or None when no module that has entries or a page for the day is on. Nothing the
+    alcohol journal holds is in it, only the way there."""
     on = day_modules(user)
-    if not on:
+    if not on and alcohol.MODULE not in enabled(user):
         return None
     if "nutrition" in on:
         nutrition.prepare(user, day)
@@ -213,7 +222,7 @@ def agenda(user, day):
     rows = [row(e, profile, today) for e in found]
     if "nutrition" in on:
         nutrition.describe(user, found, rows)
-    return {"date": day, "rows": rows, "links": links(user)}
+    return {"date": day, "rows": rows, "links": links(user, day if day < today else None), "can_add": bool(on)}
 
 
 def calendar_notes(user, start, end):

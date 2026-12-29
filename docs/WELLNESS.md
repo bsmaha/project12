@@ -71,4 +71,4 @@ Code: `supplements/`. A tracking tool only: it has no suggested amounts, interac
 
 `services.edit_url` and `services.delete` are where a module takes over its own entries.
 
-Built so far: [measurements](MEASUREMENTS.md), the [alcohol journal](ALCOHOL.md) (without its pages yet) and [nutrition](NUTRITION.md) with its [meal photos](NUTRITION.md#meal-photos-59). Supplements and [progress photos](#progress-photos) are described above.
+Built so far: [measurements](MEASUREMENTS.md), the [alcohol journal](ALCOHOL.md) and [nutrition](NUTRITION.md) with its [meal photos](NUTRITION.md#meal-photos-59). Supplements and [progress photos](#progress-photos) are described above.
