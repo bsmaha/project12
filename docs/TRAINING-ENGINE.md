@@ -358,7 +358,7 @@ workout close as skipped. Logged sets, finished sessions, the saved choice and t
 later changes no plan by itself: the member reviews and applies it again.
 
 **Turning it on** is the owner's decision: set `P12_FULL_BODY=1` and restart. `deploy/update.sh` loads the exercises; on a local
-server, run `load_catalog`. The owner of project12.hashcp.com turned it on there on 2026-12-28, without a professional review.
+server, run `load_catalog`. The public Exercises, Program and Equipment pages then show it too (`catalog.public`). The owner of project12.hashcp.com turned it on there on 2026-12-28, without a professional review.
 If there ever is one, record it in `docs/reviews/full-body.md` (who, date, changes, rules version).
 
 **Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in

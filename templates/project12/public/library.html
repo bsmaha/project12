@@ -1,5 +1,5 @@
 {% extends "project12/base.html" %}
-{% comment %} exercises: [{slug, name, pattern, stage_label, blurb, equipment_label, video_state: "approved"|"in_review"|"none"}]
+{% comment %} exercises: [{slug, name, pattern, stage_label, blurb, equipment_label, full_body, video}]; full_body: any shown needs full-body training
    patterns: [(value, label)], current_pattern: value or "" (filter is a plain GET link, no JS). {% endcomment %}
 {% block title %}Exercise library · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
@@ -8,13 +8,13 @@
 <main class="p12-wrap" style="padding-block:56px 88px;display:grid;gap:28px">
   <div style="display:grid;gap:12px;max-width:720px">
     <h1 style="margin:0;font-size:clamp(2.25rem,5vw,3rem);line-height:1.05">Exercise library</h1>
-    <p class="p12-lede" style="font-size:1.25rem">Every movement in the program, with plain instructions, a demo video where we have one, and a safe alternative for different equipment.</p>
+    <p class="p12-lede" style="font-size:1.25rem">Every exercise your plan can include, from the first easy row to a strict pull-up. Open one for the steps, common mistakes and when to stop.</p>
   </div>
   <nav class="p12-chip-row" aria-label="Filter by movement">
     <a href="{% url 'exercises' %}"{% if not current_pattern %} aria-current="true"{% endif %}>All</a>
     {% for value, label in patterns %}<a href="?pattern={{ value }}"{% if value == current_pattern %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
-  <p style="margin:0;color:var(--p12-muted)">{{ exercises|length }} exercise{{ exercises|length|pluralize }}</p>
+  <p style="margin:0;color:var(--p12-muted);max-width:720px">{{ exercises|length }} exercise{{ exercises|length|pluralize }}. The stage is the earliest one that can use it.{% if full_body %} Those marked Full body are used only if you turn on full-body training.{% endif %}</p>
   <ul class="p12-cards">
     {% for x in exercises %}
     <li><a href="{% url 'exercise' x.slug %}" data-p12-event="library_exercise">
@@ -22,12 +22,13 @@
       <strong style="font-size:1.4375rem;line-height:1.15">{{ x.name }}</strong>
       <span class="p12-lede">{{ x.blurb }}</span>
       <span class="p12-tags"><span class="p12-tag">{{ x.equipment_label }}</span>
-        {% if x.video_state == "approved" %}<span class="p12-tag p12-tag--video">Demo video</span>{% elif x.video_state == "in_review" %}<span class="p12-tag p12-tag--review">Written steps</span>{% else %}<span class="p12-tag">Written steps</span>{% endif %}</span>
+        {% if x.full_body %}<span class="p12-tag">Full body</span>{% endif %}
+        {% if x.video %}<span class="p12-tag p12-tag--video">Demo video</span>{% else %}<span class="p12-tag">Written steps</span>{% endif %}</span>
     </a></li>
     {% empty %}<li class="p12-lede">No exercises match this filter.</li>
     {% endfor %}
   </ul>
-  <p style="margin:0;color:var(--p12-muted)">Most demo videos are picked from YouTube by an AI, by title and channel. Nobody on our side has watched them all and no professional has checked them, so the written steps are the reference. If a video looks wrong, tap Report video.</p>
+  <p style="margin:0;color:var(--p12-muted)">No exercise professional has reviewed these exercises. Most demo videos are picked from YouTube by an AI, by title and channel. Nobody on our side has watched them all and no professional has checked them, so the written steps are the reference. If a video looks wrong, tap Report video.</p>
 </main>
 {% include "project12/includes/_site_footer.html" %}
 {% endblock %}

@@ -98,13 +98,13 @@ EXERCISES = [
     dict(slug="assisted-pull-up", name="Foot-assisted pull-up", pattern="Pull", stage=2, equipment_any=["high_bar"],
          equipment_label="Secure bar with stable foot support", overhead=True, default_rest_seconds=90,
          cue="Feet on a stable step, use your legs only as much as you need.",
-         summary="Stage 2, after review: a pull-up with your feet helping.", published=True, review_status="draft",
+         summary="A pull-up with your feet on a step, so your legs take part of the weight.", published=True, review_status="draft",
          steps=["Place a stable step under a secure bar.", "Grip the bar, feet on the step.", "Pull up using legs as little as you can.", "Lower slowly."],
          cues=["2–3 reps in reserve."], mistakes=["Kipping or jumping."], stop_if="Shoulder or elbow pain."),
     dict(slug="negative-pull-up", name="Slow lowering pull-up", pattern="Pull", stage=3, equipment_any=["high_bar"],
          equipment_label="Secure bar and a stable step", overhead=True, default_rest_seconds=90, review_status="draft",
          cue="Step up to the top position, then lower yourself slowly over 3–5 seconds.",
-         summary="Stage 3, draft pending review: the lowering half of a pull-up, starting from a step at the top.",
+         summary="The lowering half of a pull-up, starting from a step at the top.",
          steps=["Stand on a stable step under a secure bar.", "Step up so your chin is above the bar, hands gripping it.",
                 "Take your feet off and lower yourself slowly, 3–5 seconds, until your arms are straight.",
                 "Put your feet back on the step. Never drop into a hang."],
@@ -113,7 +113,7 @@ EXERCISES = [
     dict(slug="pull-up", name="Strict pull-up", pattern="Pull", stage=3, equipment_any=["high_bar"],
          equipment_label="Secure pull-up bar", overhead=True, default_rest_seconds=120, review_status="draft",
          cue="From a still hang, pull until your chin clears the bar, lower slowly. No swinging.",
-         summary="Stages 3–5, draft pending review: strict pull-ups in small sets, always a rep or two short of your limit.",
+         summary="The movement the program builds toward: strict pull-ups in small sets, always a rep or two short of your limit.",
          steps=["Step up to the bar and take an overhand grip a little wider than your shoulders.",
                 "Hang still with your feet off the ground, shoulders gently pulled down.",
                 "Pull until your chin clears the bar.", "Lower slowly until your arms are straight."],
@@ -122,12 +122,13 @@ EXERCISES = [
          stop_if="Shoulder, elbow or back pain."),
     dict(slug="push-up", name="Push-up", pattern="Push", stage=3, equipment_any=[], equipment_label="Floor",
          default_rest_seconds=90, review_status="draft", cue="Hands under shoulders, body straight, chest to the floor.",
-         summary="Stage 3 onward, draft pending review: a full push-up on the floor.",
+         summary="A full push-up on the floor.",
          steps=["Hands slightly wider than your shoulders, body straight from head to heels.",
                 "Lower your chest toward the floor with elbows angled back.", "Push back up."],
          cues=["Go back to incline push-ups if the last rep slows down."], mistakes=["Hips sagging.", "Elbows flared out."],
          stop_if="Shoulder or wrist pain."),
-    # Optional full-body training (#29): prescribed only when the member chose it, and kept off the public pages.
+    # Optional full-body training (#29): prescribed only when the member chose it.
+    # `published=False` keeps them out of the core list; the public pages show them once the server offers them (public()).
     dict(slug="goblet-squat", name="Goblet squat", pattern="Legs", stage=1, equipment_any=["dumbbells", "kettlebell"],
          equipment_label="One dumbbell or kettlebell", default_rest_seconds=75, review_status="draft", published=False,
          cue="Hold the weight close to your chest, sit down between your knees, stand tall.",
@@ -266,6 +267,15 @@ FULL_BODY = {"goblet-squat", "split-squat", "glute-bridge", "romanian-deadlift",
 LOADED = {"goblet-squat": ("dumbbell", "kettlebell"), "romanian-deadlift": ("dumbbell", "kettlebell"),
           "dumbbell-row": ("dumbbell", "kettlebell"), "suitcase-carry": ("dumbbell", "kettlebell"), "dumbbell-floor-press": ("pair",), "dumbbell-bench-press": ("pair",)}
 ALSO_NEEDS = {"dumbbell-bench-press": ["bench"]}
+
+
+def public(qs):
+    """The exercises this server offers, for the public pages: the core program, plus full-body ones once released."""
+    from django.db.models import Q
+
+    from .stages import full_body_released
+    core = Q(published=True)
+    return qs.filter(core | Q(slug__in=FULL_BODY) if full_body_released() else core)
 
 
 def item(exercise, sets, target, **kw):

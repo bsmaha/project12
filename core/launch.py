@@ -31,9 +31,9 @@ GA4_RE = re.compile(r"^G-[A-Z0-9]{4,15}$")
 PUBLIC_PAGES = {
     "home": "A free fitness and wellness app for adults 45 and over. Start with a gradual pull-up program, then add meals, "
             "supplements and health tracking if you want them.",
-    "program": "How the Project12 program works: three short strength days a week, gentle mobility, and progress "
+    "program": "How the Project12 program works: two or three short strength days a week, gentle mobility, and progress "
                "only after sessions feel comfortable. No streaks, no punishment for missed days.",
-    "exercises": "The Project12 exercise library: rows, push-ups, hangs, holds and mobility, each with steps, cues, "
+    "exercises": "The Project12 exercise library: rows, pull-ups, push-ups, legs, core and mobility, each with steps, cues, "
                  "common mistakes and when to stop.",
     "exercise": None,  # built from the exercise's own summary
     "equipment": "What you need for Project12: a sturdy low bar or rings to start, a pull-up bar later, and how to "
@@ -141,10 +141,11 @@ def robots(request):
 
 @require_GET
 def sitemap(request):
+    from training import catalog
     from training.models import Exercise
     paths = [reverse(n) for n in PUBLIC_PAGES if n != "exercise"]
     paths += [reverse("exercise", args=[slug]) for slug in
-              Exercise.objects.filter(published=True).order_by("slug").values_list("slug", flat=True)]
+              catalog.public(Exercise.objects).order_by("slug").values_list("slug", flat=True)]
     base = settings.PUBLIC_BASE_URL
     body = "".join(f"<url><loc>{base}{p}</loc></url>" for p in paths)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>'

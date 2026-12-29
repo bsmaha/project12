@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from core import features
-from training import catalog
+from training import catalog, stages
 from training.models import Exercise, ExerciseVideo
 from training.presenters import video_queue
 
@@ -21,17 +21,21 @@ EQUIPMENT_ROWS = [
 GEAR = [
     {"name": "Low bar", "use": "Rows, incline push-ups", "needed_from": "Week 1", "alternative": "Rings or straps for rows; a countertop for push-ups"},
     {"name": "Light band", "use": "Shoulder care", "needed_from": "Week 1", "alternative": "A light dumbbell, lying on your side only"},
-    {"name": "High bar", "use": "Scapular pulls, then assisted pull-ups", "needed_from": "Week 3–4, if overhead is comfortable", "alternative": ""},
-    {"name": "Step or box", "use": "Foot support under the high bar", "needed_from": "Stage 2", "alternative": ""},
+    {"name": "High bar", "use": "Scapular pulls, then assisted and strict pull-ups", "needed_from": "Week 3–4, if overhead is comfortable", "alternative": "You stay in Stage 1, with rows"},
+    {"name": "Step or box", "use": "Foot support under the high bar, and stepping up for slow lowering", "needed_from": "Stage 2", "alternative": ""},
     {"name": "Rings or straps", "use": "Rows that let your wrists turn", "needed_from": "Optional", "alternative": "A low bar"},
-    {"name": "Parallel bars", "use": "Supports and dips, much later and optional", "needed_from": "Later stages", "alternative": ""},
+]
+FULL_BODY_GEAR = [
+    {"name": "Dumbbells or a kettlebell", "use": "Squats, deadlifts, rows and carries; presses need a pair of dumbbells", "needed_from": "Optional, full-body training",
+     "alternative": "Versions without weights, or a band for rows"},
+    {"name": "Flat bench", "use": "Dumbbell bench press", "needed_from": "Optional, full-body training", "alternative": "The same press from the floor"},
 ]
 
 CHECKS = ["Check bars, anchors and straps before every session.", "Make sure a bar is secure before you put weight on it.",
           "Dry hands and a dry bar; no wet or icy equipment.", "No jumping into hangs and no kipping.",
           "Nothing here is a structural certification: if you're unsure about a structure, don't use it."]
 
-RULES = [("A session felt comfortable and the next day you had no symptoms", "Increase one thing a little next time"),
+RULES = [("Two or more similar sessions felt comfortable, with no symptoms the next day", "The app suggests increasing one thing a little"),
          ("A session was hard but you finished", "Repeat it"),
          ("You couldn't finish the sets", "Repeat or reduce"),
          ("Something hurt", "Stop that exercise and pause the plan until you've reviewed it")]
@@ -44,7 +48,8 @@ def home(request):
 
 def program(request):
     t = catalog.STAGE1_TEMPLATE
-    names = {e.slug: e.name for e in Exercise.objects.all()}
+    offered = list(catalog.public(Exercise.objects).order_by("name"))
+    names = {e.slug: e.name for e in offered}
 
     def items(day):
         return [f"{names.get(i['exercise'], i['exercise'])} {i['sets']}×{i['target']}" + (f" (week {i['from_week']}+)" if i.get("from_week") else "")
@@ -57,33 +62,36 @@ def program(request):
             {"day": "Fri", "kind": "strength", "label": "Strength", "items": items(s[2])},
             {"day": "Sat", "kind": "mobility", "label": "Mobility", "items": items(m)},
             {"day": "Sun", "kind": "rest", "label": "Rest", "items": ["Rest and review"]}]
-    return render(request, "project12/public/program.html", {"week": week, "stages": catalog.STAGES, "rules": RULES})
-
-
-def _video_state(ex):
-    states = set(ExerciseVideo.objects.filter(exercise=ex).values_list("review_state", flat=True))
-    if "approved" in states:
-        return "approved"
-    return "in_review" if "candidate" in states else "none"
+    # what each stage brings in, so this page and the library always tell the same story
+    steps = [{**st, "new": [e for e in offered if e.stage == st["n"] and e.slug not in catalog.FULL_BODY],
+              "new_full_body": [e for e in offered if e.stage == st["n"] and e.slug in catalog.FULL_BODY]} for st in catalog.STAGES]
+    full_body = [{"title": d["title"], "items": [names[i["exercise"]] for i in d["items"]]}
+                 for d in stages.day_specs(1, 3, full_body=True)] if stages.full_body_released() else []
+    return render(request, "project12/public/program.html", {"week": week, "stages": steps, "rules": RULES, "full_body": full_body})
 
 
 def exercises(request):
     current = request.GET.get("pattern", "")
-    qs = Exercise.objects.filter(published=True, stage=1)
-    if current in dict(PATTERNS):
-        qs = qs.filter(pattern=current)
-    else:
+    order = [value for value, _ in PATTERNS]
+    if current not in order:
         current = ""
+    found = catalog.public(Exercise.objects)
+    if current:
+        found = found.filter(pattern=current)
+    approved = set(ExerciseVideo.objects.filter(review_state="approved").values_list("exercise_id", flat=True))
+    # the order the filter lists the movements in, then by stage, the core program first
+    found = sorted(found, key=lambda e: (order.index(e.pattern) if e.pattern in order else len(order), e.stage, e.slug in catalog.FULL_BODY, e.name))
     items = [{"slug": e.slug, "name": e.name, "pattern": e.pattern, "stage_label": f"Stage {e.stage}", "blurb": e.summary,
-              "equipment_label": e.equipment_label, "video_state": _video_state(e)} for e in qs.order_by("pattern", "name")]
-    return render(request, "project12/public/library.html", {"exercises": items, "patterns": PATTERNS, "current_pattern": current})
+              "equipment_label": e.equipment_label, "full_body": e.slug in catalog.FULL_BODY, "video": e.pk in approved} for e in found]
+    return render(request, "project12/public/library.html", {"exercises": items, "patterns": PATTERNS, "current_pattern": current,
+                                                             "full_body": any(i["full_body"] for i in items)})
 
 
 def exercise(request, slug):
-    e = Exercise.objects.filter(slug=slug, published=True).first()
+    e = catalog.public(Exercise.objects).filter(slug=slug).first()
     if e is None:
         raise Http404
-    ctx = {"pk": e.pk, "slug": e.slug, "name": e.name, "summary": e.summary, "draft": e.review_status == "draft", "pattern": e.pattern, "stage_label": f"Stage {e.stage}",
+    ctx = {"pk": e.pk, "slug": e.slug, "name": e.name, "summary": e.summary, "reviewed": e.review_status == "reviewed", "full_body": e.slug in catalog.FULL_BODY, "pattern": e.pattern, "stage_label": f"Stage {e.stage}",
            "equipment_label": e.equipment_label, "steps": e.steps, "cues": e.cues, "mistakes": e.mistakes, "stop_if": e.stop_if,
            "instructions": e.instructions,
            "facts": [("Stage", str(e.stage)), ("Measured in", "seconds" if e.unit == "seconds" else "reps" + (" each side" if e.per_side else "")),
@@ -97,7 +105,7 @@ def exercise(request, slug):
 
 
 def equipment(request):
-    return render(request, "project12/public/equipment.html", {"gear": GEAR, "checks": CHECKS})
+    return render(request, "project12/public/equipment.html", {"gear": GEAR + (FULL_BODY_GEAR if stages.full_body_released() else []), "checks": CHECKS})
 
 
 def privacy(request):
