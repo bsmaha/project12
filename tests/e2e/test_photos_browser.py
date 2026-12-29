@@ -409,6 +409,7 @@ def test_messages_line_up_with_the_page_and_only_failures_look_like_one(drive_pa
     def message(kind, text):
         m = page.locator(f".p12-messages .{kind}", has_text=text)
         m.wait_for()
+        page.wait_for_load_state()  # the message can be there before the page's styles are
         return m.bounding_box()
     page.goto("/app/photos/")
     page.fill("[name=date]", (u.profile.today() - dt.timedelta(days=1)).isoformat())
