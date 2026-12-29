@@ -116,12 +116,38 @@ def drop_draft(user):
     Program.objects.filter(user=user, status="draft").delete()
 
 
-def digest(program):
-    """What the member saw in the preview: the approve button sends it back."""
-    return hashlib.sha256(json.dumps([program.data, program.answers], sort_keys=True).encode()).hexdigest()
+def token(program, profile=None):
+    """What the preview was made from: this draft, the plan it replaces and every setting the program is checked against or changes.
+    The approve button sends it back, so nothing starts that the member didn't see."""
+    p, version = profile or program.user.profile, planner.latest_version(program.user)
+    seen = [program.pk, program.data, program.answers, version.number if version else 0, engine.inputs(p), known_pullups(program.user),
+            p.equipment, p.strength_gear, p.strength_days, p.session_minutes, p.training_focus,
+            sorted(S.active_stages()), S.full_body_released()]
+    return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()
 
 
 # ---- templates --------------------------------------------------------------------------------------------------------
+
+def _resolve(slug, inp):
+    """`engine.resolve`, at a pull-up stage that is still open on this server: the rule `planner.resolve_exercise` applies to every session."""
+    active = S.active_stages()
+    return next((c for c in [slug, *engine.ALTERNATIVES.get(slug, [])] if engine.usable(c, inp) and engine.EXERCISES[c]["stage"] in active), None)
+
+
+def _within_time(items):
+    """An alternative can take longer than the exercise it replaces. The longest workout there is still holds: sets go first, then exercises."""
+    items = [dict(i) for i in items]
+    while engine.fullest(items) > engine.OWN_MAX_MINUTES * 60:
+        most = max(items, key=lambda i: max(i["sets"], i.get("aim_sets", 0)))
+        sets = max(most["sets"], most.get("aim_sets", 0)) - 1
+        if not sets:
+            items.pop()
+            continue
+        most["sets"] = min(most["sets"], sets)
+        if "aim_sets" in most:
+            most["aim_sets"] = sets
+    return items
+
 
 def template(program_id, data, k, starts, profile, carry=None, same_stage=False):
     """Stage k (from 0) of a file as an engine template for the profile. An exercise the member can no longer do gives way to
@@ -136,7 +162,7 @@ def template(program_id, data, k, starts, profile, carry=None, same_stage=False)
     for w in stage["workouts"]:
         items = []
         for raw in w["exercises"]:
-            slug = engine.resolve(raw["id"], inp)
+            slug = _resolve(raw["id"], inp)
             if slug is None or any(i["exercise"] == slug for i in items):
                 omitted.append({"exercise": raw["id"], "why": "equipment or safety"})
                 continue
@@ -158,6 +184,7 @@ def template(program_id, data, k, starts, profile, carry=None, same_stage=False)
             if loads.carry(slug, load, inp.get("gear")):
                 it["load"] = load
             items.append(it)
+        items = _within_time(items)
         days.append({"title": w["title"], "day": w["day"], "items": items, "minutes": math.ceil(engine.day_seconds(items) / 60)})
     mobility = [{"title": m["title"], "items": [dict(i) for i in m["items"]], "minutes": 10} for m in S.MOBILITY]
     return {"schema": engine.TEMPLATE_SCHEMA, "strength": days, "mobility": mobility, "meta": {
@@ -198,23 +225,23 @@ def rationale(t):
 
 @transaction.atomic
 def approve(user, seen, start):
-    """Start the draft the member previewed (`seen` is its digest) on `start`. All of it or nothing. Pressing twice starts it once."""
+    """Start the draft the member previewed (`seen` is its token) on `start`. All of it or nothing. Pressing twice starts it once."""
     if not released():
         raise Refused("Your own program isn't available on this site right now.")
     user.profile = profile = Profile.objects.select_for_update().get(user=user)  # the lock every plan change takes
-    new = draft(user)
+    new = Program.objects.select_for_update().filter(user=user, status="draft").first()
     if new is None or not new.data:
         now = current(user)
-        if now and digest(now) == seen:
+        if now and now.previous.get("seen") == seen:
             return now  # a second tap
         raise Refused("There is no program waiting. Load your file again.")
-    if digest(new) != seen:
-        raise Refused("Your draft changed since this preview. Nothing was started; check it again.")
+    if profile.paused_at:
+        raise Refused("Your plan is paused, so a program can't start. It stays here until you resume your plan yourself.")
+    if token(new, profile) != seen:
+        raise Refused("Your draft, your plan or your settings changed since this preview. Nothing was started. This is how it looks now.")
     today = profile.today()
     if not today <= start <= today + dt.timedelta(days=START_WITHIN_DAYS):
         raise Refused("Choose a start date from today to four weeks ahead.")
-    if profile.paused_at:
-        raise Refused("Your plan is paused, so a program can't start. It stays here until you resume your plan yourself.")
     errors, _, data = check(user, new.data, new.answers)  # again: settings may have changed since the upload
     if errors:
         raise Refused("This program no longer fits your settings: " + " ".join(errors[:3]))
@@ -227,7 +254,7 @@ def approve(user, seen, start):
     for f in ("equipment", "strength_gear", "strength_days", "session_minutes", "training_focus"):
         setattr(profile, f, getattr(as_trained(profile, new.answers, data), f))
     profile.save()
-    new.status, new.data, new.previous, new.starts = "active", data, previous, start
+    new.status, new.data, new.previous, new.starts = "active", data, {**previous, "seen": seen}, start
     new.save()
     before = planner.latest_version(user)
     t = template(new.pk, data, 0, start, profile, before.template if before else None)
@@ -315,7 +342,7 @@ def status(user, versions, today):
     checks = out["checks"]
     checks.append({"code": "sessions", "status": "met" if done >= need else "not_yet",
                    "label": f"{min(done, need)} of {need} full workouts in this stage" + (f" ({inside} indoor or bodyweight not counted)" if inside else "")})
-    state, label = _move_on(user, run, stage["move_on_when"])
+    state, label = _move_on(user, run, stage["move_on_when"], today)
     checks.append({"code": "key_lift", "status": state, "label": label})
     pain = engine.pain_recent(user, today)
     checks.append({"code": "no_pain", "status": "blocked" if pain else "met",
@@ -324,29 +351,61 @@ def status(user, versions, today):
     if any(not d["items"] for d in after["strength"]):
         checks.append({"code": "equipment", "status": "blocked", "label": "The next stage has a workout you can't do with your equipment or safety answers. "
                                                                          "Ask your AI for a new version"})
+    elif own["stage"] + 1 < own["of"] and not _key(after, data["stages"][own["stage"]]["move_on_when"]["exercise"]):
+        checks.append({"code": "equipment", "status": "blocked", "label": "You can't do the exercise that ends the next stage with your equipment or safety answers. "
+                                                                         "Ask your AI for a new version"})
+    out["notes"] = [line for line in rationale(after)[1:-2]] + F.stage_notes(data["stages"], own["stage"], engine.inputs(user.profile), known_pullups(user))
     out["next"] = {"stage": own["stage"] + 1, "name": data["stages"][own["stage"]]["name"]}
     out["decision"] = "ready" if all(c["status"] == "met" for c in checks) else "not_yet"
     return out
 
 
-def _move_on(user, run, done):
-    """(status, label) of the file's own sign for moving on: twice in a row comfortable at those numbers or more, at any time in
-    this stage (`run`: its plan versions). A step up after that doesn't undo it, a workout under target does until it goes well
-    again. If an alternative has taken over the exercise, it counts instead, at the most it can reach."""
-    slug, sets = done["exercise"], done["sets"]
-    items, target = engine.items_of(run[0].template), done[F.unit_of(slug)]
-    if all(i["exercise"] != slug for i in items):
-        slug = next((a for a in engine.ALTERNATIVES.get(slug, []) if any(i["exercise"] == a for i in items)), slug)
-        target = min([target, *(i["up_to"] for i in items if i["exercise"] == slug)])
+def _key(t, slug):
+    """The exercise a stage ends with as it is in this template: itself or the alternative that took over, else None."""
+    there = {i["exercise"] for i in engine.items_of(t)}
+    return next((s for s in [slug, *engine.ALTERNATIVES.get(slug, [])] if s in there), None)
+
+
+def _move_on(user, run, done, today):
+    """(status, label) of the file's own sign for moving on: the exercise comfortable at those numbers or more twice in a row, in this stage
+    (`run`: its plan versions) and in the last four weeks. Read from the oldest workout to the newest:
+    - at the mark or above and comfortable: one more in the row. A heavier weight taken up after reaching the mark is above it too,
+      although its reps start lower again, so a step up that goes well keeps the row;
+    - hard, under target, pain or not finished, at any numbers: the row starts again;
+    - comfortable below the mark: the row starts again, unless it's a weekday that has never been at the mark in this stage. That is
+      the lighter day of the file, which says nothing about the heavier one;
+    - a shortened workout never counts for it, but does count against it when it was hard, under target or painful.
+    If an alternative has taken over the exercise, it counts instead, at the most it can reach."""
+    sets, target = done["sets"], done[F.unit_of(done["exercise"])]
+    slug = _key(run[0].template, done["exercise"])
+    if slug is None:
+        return "blocked", f"{engine.EXERCISES[done['exercise']]['name']} isn't in your workouts because of your equipment or safety answers. Ask your AI for a new version"
+    if slug != done["exercise"]:
+        target = min([target, *(i["up_to"] for i in engine.items_of(run[0].template) if i["exercise"] == slug)])
     tried = SessionExercise.objects.filter(
-        session__user=user, session__plan_version__in=run, session__kind="strength", session__finished_at__isnull=False, session__short=False,
-        exercise__slug=slug, substituted_from__isnull=True).select_related("session").prefetch_related("sets").order_by("-session__date", "-session__pk")
-    if engine.EXERCISES[slug]["pattern"] == engine.PULL:
-        tried = tried.filter(session__place="")  # indoor pulling is never evidence of pulling strength (#44)
-    seen = [(engine.classify(a), a.sets_planned >= sets and a.target >= target) for a in tried]
-    enough = [kind == "comfortable" for kind, high in seen if high]
+        session__user=user, session__plan_version__in=run, session__kind="strength", session__finished_at__isnull=False,
+        exercise__slug=slug, substituted_from__isnull=True).select_related("session").prefetch_related("sets").order_by("session__date", "session__pk")
+    fresh, row, base, heavy_days = today - dt.timedelta(days=engine.WINDOW_DAYS), 0, "", set()
+    for a in tried:
+        s, kind = a.session, engine.classify(a)
+        if engine.EXERCISES[slug]["pattern"] == engine.PULL and s.place and kind != "pain":
+            continue  # indoor pulling is never evidence of pulling strength (#44)
+        if s.short and kind in ("comfortable", "incomplete"):
+            continue
+        if kind != "comfortable":
+            row = 0
+            continue
+        used = {x.load for x in a.sets.all() if not x.is_extra}
+        load, day = next(iter(used)) if len(used) == 1 else "", (s.original_date or s.date).weekday()
+        reached = a.target >= target
+        if a.sets_planned >= sets and (reached or (base and load and loads.is_heavier(load, base))):
+            row += s.date >= fresh
+            base = load if reached else base
+            heavy_days.add(day)
+        elif day in heavy_days:
+            row = 0
     e = engine.EXERCISES[slug]
     mark = f"{sets} × {target}{'s' if e.get('unit') == 'seconds' else ''}"
-    if seen and seen[0][0] != "under" and any(x and y for x, y in zip(enough, enough[1:], strict=False)):
+    if row >= 2:
         return "met", f"{e['name']} comfortable at {mark} or more, twice in a row"
-    return "not_yet", f"{e['name']} comfortable at {mark}, twice in a row"
+    return "not_yet", f"{e['name']} comfortable at {mark} or more, twice in a row in the last four weeks"

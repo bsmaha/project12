@@ -25,7 +25,7 @@
       {% include "project12/includes/_weights_fields.html" %}</div></details>{% endif %}
     <label class="p12-field">Age (optional)<select name="age"><option value="">Rather not say</option>{% for a in ages %}<option{% if a == form.age.value %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
     <label class="p12-field">Sex (optional)<select name="sex"><option value="">Rather not say</option>{% for code, label in sexes %}<option value="{{ code }}"{% if code == form.sex.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    <label class="p12-field">Anything else your AI should know? (optional)<textarea name="notes" rows="3" maxlength="{{ note_chars }}">{{ form.notes.value }}</textarea><span class="p12-help">What you can do now, what you like or can't do. Only write what you're happy to share with your AI.</span></label>
+    <label class="p12-field">Anything else your AI should know? (optional)<textarea name="notes" rows="3" maxlength="{{ note_chars }}">{{ form.notes.value }}</textarea><span class="p12-help">What you can do now, what you like or can't do. Only write what you're happy to share with your AI.</span>{% for e in form.notes.errors %}<span class="p12-error" role="alert">{{ e }}</span>{% endfor %}</label>
     <p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)">{% if ruled_out %}Your safety answers rule out hanging and overhead pulling, so your program can't include them.{% else %}Your safety answers rule nothing out.{% endif %} <a href="{% url 'settings_safety' %}">Safety answers</a></p>
   </main>
   <div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Make my prompt</button></div>
