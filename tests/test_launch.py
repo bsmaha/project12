@@ -299,3 +299,13 @@ def test_own_program_switches_are_off_by_default_and_shared_needs_own():
         assert out.stdout.strip() == want
     example = (root / "deploy" / "project12.env.example").read_text()
     assert "\nP12_OWN_PROGRAM=0\n" in example and "\nP12_SHARED_PROGRAMS=0\n" in example
+
+
+@pytest.mark.django_db
+def test_privacy_page_is_no_draft_claims_no_review_and_covers_own_programs_once_on(settings):
+    settings.P12_OWN_PROGRAM = False
+    html = Client().get(reverse("privacy")).content.decode()
+    assert not [t for t in ("private testing", "Draft", "reviewed", "Optional own program") if t in html]
+    assert "whether your plan has a gentle start" in html
+    settings.P12_OWN_PROGRAM = True
+    assert "Optional own program" in Client().get(reverse("privacy")).content.decode()
