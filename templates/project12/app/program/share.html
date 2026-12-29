@@ -1,5 +1,5 @@
 {% extends "project12/base.html" %}
-{% comment %}What becomes public, shown before the member agrees. listings: everything they shared, with its status.{% endcomment %}
+{% comment %}What becomes public, shown before the member agrees. listings: everything they shared, and whether it is public.{% endcomment %}
 {% block title %}Share your program · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
 {% block body %}
@@ -7,19 +7,18 @@
   <header class="p12-topbar">{% url 'own_program' as u %}{% include "project12/includes/_back.html" with href=u label="Your program" %}</header>
   <main class="p12-screen__body"><h1 class="p12-h1" style="font-size:2.125rem">Share your program</h1>
     {% for l in listings %}{% if forloop.first %}<section class="p12-panel" aria-labelledby="p12-l"><h2 id="p12-l" style="margin:0;font-size:1.1875rem">What you shared</h2>{% endif %}
-      <div style="display:grid;gap:8px;border-top:1px solid var(--p12-line-soft);padding-top:10px"><span><strong>{{ l.data.name }}</strong> as {{ l.alias }} · {{ l.get_status_display }}</span>
-        {% if l.status == "approved" %}<a href="{% url 'shared_program' l.key %}">See the public page</a>{% endif %}
-        {% if l.status == "approved" or l.status == "pending" %}<form method="post" action="{% url 'withdraw_program' l.key %}">{% csrf_token %}<button class="p12-btn">Take it down</button></form>{% endif %}</div>
+      <div style="display:grid;gap:8px;border-top:1px solid var(--p12-line-soft);padding-top:10px"><span><strong>{{ l.data.name }}</strong> as {{ l.alias }} · {% if l.hidden %}Hidden by Project12{% else %}Public{% endif %}</span>
+        {% if not l.hidden %}<a href="{% url 'shared_program' l.key %}">See the public page</a><form method="post" action="{% url 'withdraw_program' l.key %}">{% csrf_token %}<button class="p12-btn">Take it down</button></form>{% endif %}</div>
       {% if forloop.last %}</section>{% endif %}{% endfor %}
     {% if not program %}<p class="p12-lede">Start a program of your own first. Then you can share it here.</p>{% else %}
-    <p class="p12-lede">Other people can find it on the Program page, use it, and download its file. It's private until you send it and we approve it.</p>
+    <p class="p12-lede">Other people can find it on the Program page, use it, and download its file. It's private until you share it. Then it's public right away.</p>
     {% if error %}<p class="p12-alert" role="alert" style="margin:0">{{ error }}</p>{% endif %}
     <form class="p12-panel" method="post">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}">
       <label class="p12-field">Name to show<input type="text" name="alias" maxlength="40" required autocomplete="off" value="{{ alias }}"><span class="p12-help">Not your account name, unless you want that.</span></label>
       <label class="p12-field">Short description<textarea name="description" rows="3" maxlength="300" required>{{ description }}</textarea><span class="p12-help">What it's for and who it suits. No health details and no contact details.</span></label>
       <label class="p12-option"><input type="checkbox" name="agree" value="1" required><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">I may share this, and everything below can be public</span></span></label>
-      <button class="p12-btn p12-btn--primary">Send for review</button>
-      <p style="margin:0;color:var(--p12-muted)">Take it down whenever you want. Copies that people already have stay with them. Your account, answers, workouts and results are never part of it.</p></form>
+      <button class="p12-btn p12-btn--primary">Share it with everyone</button>
+      <p style="margin:0;color:var(--p12-muted)">Take it down whenever you want. Share it again to replace the public copy with your newer one. Copies that people already have stay with them. Your account, answers, workouts and results are never part of it.</p></form>
     <h2 style="margin:8px 0 0;font-size:1.375rem">Everything that becomes public</h2>
     <section class="p12-panel" aria-label="In short"><h3 style="margin:0;font-size:1.25rem">{{ data.name }}</h3>{% if data.summary %}<p style="margin:0">{{ data.summary }}</p>{% endif %}{% include "project12/includes/_program_facts.html" %}</section>
     {% include "project12/includes/_program_stages.html" %}

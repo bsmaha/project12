@@ -25,7 +25,7 @@
       <p style="margin:0;color:var(--p12-muted)">{{ s.facts.weeks }} weeks · {{ s.facts.stages }} stage{{ s.facts.stages|pluralize }} · {{ s.facts.days }} workout{{ s.facts.days|pluralize }} a week · {{ s.facts.minutes }} min</p>
       <a class="p12-btn" href="{% url 'shared_program' s.x.key %}">See the program<span class="p12-sr"> {{ s.x.data.name }}</span></a></article>{% endfor %}
   </div>
-  {% if not shared %}<p style="margin:0;color:var(--p12-muted)">No shared programs yet.</p>{% else %}<p style="margin:0;color:var(--p12-muted);max-width:760px">Members wrote the shared programs, often with an AI. We look at each one for unsuitable content before it appears. No exercise professional has reviewed them.</p>{% endif %}
+  {% if not shared %}<p style="margin:0;color:var(--p12-muted)">No shared programs yet.</p>{% else %}<p style="margin:0;color:var(--p12-muted);max-width:760px">Members wrote the shared programs, often with an AI. Nobody has reviewed them, and no exercise professional has looked at them.</p>{% endif %}
 </div></section>{% endif %}
 <section><div class="p12-wrap p12-section">
   <h2 style="margin:0;font-size:2.25rem">A typical week in Stage 1</h2>

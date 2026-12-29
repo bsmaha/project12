@@ -12,11 +12,10 @@
   <section class="p12-panel" style="background:#fff" aria-label="In short">{% include "project12/includes/_program_facts.html" %}</section>
   <div class="p12-program__links"><a class="p12-btn p12-btn--primary" href="{% url 'use_shared_program' x.key %}">Use this program</a><a class="p12-btn" href="{% url 'shared_program_file' x.key %}">Download JSON</a></div>
   <p style="margin:0;max-width:760px;color:var(--p12-muted)">You see it in your own account first, checked with your equipment and safety answers. Nothing starts until you approve it. You need no AI for this. With the download, you can have your own AI change it.</p>
-  <p class="p12-panel p12-panel--outline" style="margin:0"><strong>A member's program, not reviewed by a professional</strong><span>We only look for unsuitable content. We can't say that it suits you or that it is safe for you. Ask a clinician first if you have an injury or a heart, back or joint condition.</span></p>
+  <p class="p12-panel p12-panel--outline" style="margin:0"><strong>A member's program, reviewed by nobody</strong><span>We don't check what members share. We can't say that it suits you or that it is safe for you. Ask a clinician first if you have an injury or a heart, back or joint condition.</span></p>
   {% include "project12/includes/_program_stages.html" %}
   {% if own %}<h2 style="margin:8px 0 0;font-size:1.5rem">Exercises this program adds</h2>{% include "project12/includes/_program_exercises.html" %}{% endif %}
-  {% if user.is_authenticated %}<form class="p12-panel" method="post" action="{% url 'report_shared_program' x.key %}">{% csrf_token %}<label class="p12-field">Is something wrong with this program?<select name="reason">{% for code, label in reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label><button class="p12-btn">Report it</button></form>
-  {% else %}<p style="margin:0"><a href="{% url 'login' %}?next={{ request.path|urlencode }}">Sign in to report this program</a></p>{% endif %}
+  <p style="margin:0;color:var(--p12-muted)">Something wrong with this program? <a href="{% url 'contact' %}">Tell us</a>.</p>
 </div></main>
 {% include "project12/includes/_site_footer.html" %}
 {% endblock %}

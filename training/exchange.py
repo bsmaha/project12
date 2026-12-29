@@ -25,7 +25,7 @@ from wellness.modules import CODES
 
 from . import catalog, engine, planner, safety
 from . import stages as S
-from .models import Exercise, ImportAudit, PlanVersion, Program, PullupTest, ScheduledSession, SetResult
+from .models import Exercise, ImportAudit, PlanVersion, Program, PullupTest, ScheduledSession, SetResult, SharedProgram
 from .views import app_view
 
 EXPORT_SCHEMA = "project12.export.v1"
@@ -74,6 +74,9 @@ def build_export(user, parts):
                 **({"answers": x.answers} if "notes" in parts else {})} for x in Program.objects.filter(user=user).order_by("pk")]
         if own:
             out["own_programs"] = own
+        public = [{"name_shown": x.alias, "description": x.description, "hidden": x.hidden, "file": x.data} for x in SharedProgram.objects.filter(owner=user)]
+        if public:
+            out["shared_programs"] = public
     if "sessions" in parts or "plan" in parts:
         sessions = []
         for s in ScheduledSession.objects.filter(user=user).order_by("date").prefetch_related("attempts__sets", "attempts__exercise",

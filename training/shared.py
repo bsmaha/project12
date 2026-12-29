@@ -1,20 +1,22 @@
 """Programs members share publicly (#68, docs/OWN-PROGRAM.md). A listing is a copy of the program file at the moment of sharing, with a
-name to show and a description. It never holds or links to an account, answers, workouts or notes, and nothing is public before an
-admin approves that exact copy."""
+name to show and a description. It never holds or shows an account, answers, workouts or notes. It is public as soon as its owner shares it.
+`manage.py shared_programs` lists them and hides or shows one (Bohdan, 2026-12-29: no approval, no pages for it)."""
+import hashlib
+import json
 import re
 import secrets
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
 from accounts.models import EQUIPMENT_LABELS, Profile
 
 from . import library, programs
-from .models import SharedProgram, SharedReport
+from .program_file import bad_text
+from .models import SharedProgram
 
-MAX_OPEN = 5  # listings a member can have waiting or public
-CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.\w+|https?://|www\.|(?<!\d)(?:\+?\d[ ().-]?){9,}\d", re.I)
+MAX_OPEN = 5  # programs a member can share at a time
+CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.\w+|https?://|www\.|(?<!\d)(?:\+?\d[ ().-]{0,2}){9,}\d", re.I)
 
 
 class Refused(Exception):
@@ -26,8 +28,8 @@ def released():
 
 
 def public():
-    """What everyone can see: approved, and its owner's account is still in use."""
-    return SharedProgram.objects.filter(status="approved", owner__is_active=True) if released() else SharedProgram.objects.none()
+    """What everyone can see: not hidden, and its owner's account is still in use."""
+    return SharedProgram.objects.filter(hidden=False, owner__is_active=True) if released() else SharedProgram.objects.none()
 
 
 def mine(user):
@@ -54,60 +56,54 @@ def problems(user, alias, description, data):
         out.append(f"\"{found[:40]}\" looks like contact details or a link. Take it out before sharing.")
     if any(user.email.lower() in t.lower() for t in texts):
         out.append("Your email address is in it. Take it out before sharing.")
-    if any("<" in t and ">" in t for t in (alias, description)):
+    if any(bad_text(t) or ("<" in t and ">" in t) for t in (alias, description)):
         out.append("Use plain text only.")
     return out
 
 
+def digest(program):
+    """What the member saw before sharing: the button sends it back."""
+    return hashlib.sha256(json.dumps(program.data, sort_keys=True).encode()).hexdigest()
+
+
+def _same(user, program):
+    """The listing this program already has: made from it, or with the same name or stages, so loading the file again changes nothing."""
+    return next((x for x in SharedProgram.objects.select_for_update().filter(owner=user).order_by("-hidden", "pk")
+                 if x.source_id == program.pk or x.data["name"].casefold() == program.data["name"].casefold() or x.data["stages"] == program.data["stages"]), None)
+
+
 @transaction.atomic
 def share(user, alias, description, seen):
-    """Send a copy of the program the member follows for review. `seen`: the digest of the copy they looked at."""
+    """Make a copy of the program the member follows public, now. Sharing it again puts the newer copy in the same place."""
     Profile.objects.select_for_update().get(user=user)  # one at a time per member
     program = programs.current(user)
     if not released() or program is None:
         raise Refused("There is no program to share right now.")
-    if programs.digest(program) != seen:
+    if digest(program) != seen:
         raise Refused("Your program changed since this preview. Look at it again before you share it.")
-    alias, description = (" ".join(x.replace("\x00", "").split()) for x in (alias, description))
+    alias, description = " ".join(alias.split()), " ".join(description.split())
     errors = problems(user, alias, description, program.data)
     if errors:
         raise Refused(" ".join(errors))
-    same = mine(user).filter(status__in=["pending", "approved"])
-    twin = same.filter(alias=alias, description=description, data=program.data).first()
-    if twin:
-        return twin  # pressed twice
-    same.filter(status="pending", data__name=program.data["name"]).update(status="withdrawn")  # the newer copy waits instead
-    if same.filter(status__in=["pending", "approved"]).count() >= MAX_OPEN:
-        raise Refused(f"You can share {MAX_OPEN} programs at a time. Take one down first.")
-    return SharedProgram.objects.create(owner=user, key=secrets.token_urlsafe(9), alias=alias, description=description, data=program.data)
+    x = _same(user, program)
+    if x and x.hidden:
+        raise Refused("This program was hidden by Project12, so it can't be shared again.")
+    if x is None:
+        if SharedProgram.objects.filter(owner=user).count() >= MAX_OPEN:
+            raise Refused(f"You can share {MAX_OPEN} programs at a time. Take one down first.")
+        x = SharedProgram(owner=user, key=secrets.token_urlsafe(9))
+    x.source, x.alias, x.description, x.data = program, alias, description, program.data
+    x.save()
+    return x
 
 
 def withdraw(user, key):
-    """Take it down now. Copies people already started or downloaded stay with them."""
-    return mine(user).filter(key=key, status__in=["pending", "approved"]).update(status="withdrawn")
-
-
-@transaction.atomic
-def decide(listing, status, admin):
-    """An admin's decision. Approving a newer copy of the same program replaces the older one."""
-    listing = SharedProgram.objects.select_for_update().get(pk=listing.pk)
-    if listing.status == "withdrawn":
-        return False  # its owner took it down: only they can share it again
-    listing.status, listing.decided_at, listing.decided_by = status, timezone.now(), admin
-    listing.save(update_fields=["status", "decided_at", "decided_by"])
-    if status == "approved":
-        SharedProgram.objects.filter(owner=listing.owner, status="approved", data__name=listing.data["name"]).exclude(pk=listing.pk).update(status="withdrawn")
-    return True
-
-
-def report(user, listing, reason):
-    reason = reason if reason in dict(SharedReport.REASONS) else "other"
-    SharedReport.objects.get_or_create(user=user, listing=listing, defaults={"reason": reason})
+    """Take it down now. Copies people already started or downloaded stay with them. A hidden one is kept, so that it stays hidden."""
+    return mine(user).filter(key=key, hidden=False).delete()[0]
 
 
 def use(user, listing):
     """Put an independent copy in the member's own draft, checked with their own equipment and safety answers. Returns the errors."""
-    import json
     return programs.save_file(user, json.dumps(listing.data))
 
 

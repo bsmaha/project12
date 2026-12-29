@@ -4,8 +4,8 @@ from django.utils import timezone
 from django import forms
 from django.contrib import messages
 
-from . import shared, videos
-from .models import Exercise, ExerciseAlternative, ExerciseVideo, ImportAudit, PlanVersion, SharedProgram, SharedReport, VideoReport
+from . import videos
+from .models import Exercise, ExerciseAlternative, ExerciseVideo, ImportAudit, PlanVersion, VideoReport
 
 
 class AlternativeInline(admin.TabularInline):
@@ -115,46 +115,3 @@ class ImportAuditAdmin(admin.ModelAdmin):
     list_display = ("user", "kind", "filename", "status", "base_version", "created_at", "applied_at")
     exclude = ["payload"]  # what a member wrote, which can include health details, is not for staff to read
     readonly_fields = [f.name for f in ImportAudit._meta.fields if f.name != "payload"]
-
-
-def _decision(status, label):
-    @admin.action(description=label)
-    def act(modeladmin, request, queryset):
-        done = sum(shared.decide(x, status, request.user) for x in queryset)
-        messages.info(request, f"{done} changed." + (" Taken down by their owner: left alone." if done < queryset.count() else ""))
-    act.__name__ = f"mark_{status}"
-    return act
-
-
-class SharedReportInline(admin.TabularInline):
-    model = SharedReport
-    extra = 0
-    can_delete = False
-    fields, readonly_fields = ("reason", "created_at", "resolved"), ("reason", "created_at")
-
-    def has_add_permission(self, request, obj=None):
-        return False
-
-
-@admin.register(SharedProgram)
-class SharedProgramAdmin(admin.ModelAdmin):
-    """The review queue. Read the whole text before approving: approving makes exactly this copy public."""
-    list_display = ("__str__", "alias", "status", "created_at", "open_reports")
-    list_filter = ("status",)
-    actions = [_decision("approved", "Approve: make public"), _decision("rejected", "Don't accept"), _decision("hidden", "Hide now")]
-    fields = readonly_fields = ("alias", "description", "status", "created_at", "decided_at", "content")
-    inlines = [SharedReportInline]
-
-    def has_add_permission(self, request):
-        return False
-
-    @admin.display(description="Open reports")
-    def open_reports(self, obj):
-        return obj.reports.filter(resolved=False).count()
-
-    @admin.display(description="Everything that becomes public")
-    def content(self, obj):
-        import json
-
-        from django.utils.html import format_html
-        return format_html('<pre style="white-space:pre-wrap">{}</pre>', json.dumps(obj.data, indent=2, ensure_ascii=False))

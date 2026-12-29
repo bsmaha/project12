@@ -4,6 +4,9 @@
 <form class="p12-screen" method="post">{% csrf_token %}
   <header class="p12-topbar">{% url 'shared_program' x.key as u %}{% include "project12/includes/_back.html" with href=u label="Program" %}</header>
   <main class="p12-screen__body"><h1 class="p12-h1">{{ x.data.name }}</h1>
+    {% if errors %}<section class="p12-alert" role="alert"><strong>This program doesn't fit you as it is</strong><span>Nothing was changed.</span>
+      <ul style="margin:0;padding-left:1.2em">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      <span>Do you have the equipment? Add it in <a href="{% url 'settings_equipment' %}">Settings</a> and check again. Or <a href="{% url 'shared_program_file' x.key %}">download the JSON</a> and ask your AI to change it for you.</span></section>{% endif %}
     <p class="p12-lede">Next you see the whole program, checked with your own equipment and safety answers. Your plan stays as it is until you approve it.</p>
     {% include "project12/includes/_program_facts.html" %}
     {% if draft.data %}<p style="margin:0">It takes the place of {{ draft.data.name }}, which you loaded but didn't start.</p>{% endif %}

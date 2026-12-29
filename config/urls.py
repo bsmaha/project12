@@ -236,7 +236,6 @@ urlpatterns = [
     path("app/program/share/", shv.share, name="share_program"),
     path("app/program/share/<str:key>/withdraw/", shv.withdraw, name="withdraw_program"),
     path("app/program/use/<str:key>/", shv.use, name="use_shared_program"),
-    path("app/program/use/<str:key>/report/", shv.report, name="report_shared_program"),
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),

@@ -160,41 +160,24 @@ class Program(models.Model):
 
 
 class SharedProgram(models.Model):
-    """A copy of a member's program they chose to make public (training/shared.py). `data` is the file only. The copy never changes:
-    a newer version is a new row with its own review. `key` is the public address, so nothing points to an account."""
+    """A member's program they made public (training/shared.py): a copy of its file, with a name to show and a description. `key` is the
+    public address and points to no account. `hidden` is set by `manage.py shared_programs hide <id>` and stays, whatever the owner does."""
 
-    STATUSES = [("pending", "Waiting for review"), ("approved", "Public"), ("rejected", "Not accepted"), ("hidden", "Hidden by an admin"),
-                ("withdrawn", "Taken down")]
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="shared_programs")
+    source = models.ForeignKey(Program, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     key = models.CharField(max_length=20, unique=True)
     alias = models.CharField(max_length=40)
     description = models.CharField(max_length=300)
     data = models.JSONField()
-    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    hidden = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
-    decided_at = models.DateTimeField(null=True, blank=True)
-    decided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-pk"]
 
     def __str__(self):
         return self.data.get("name", "program")
-
-
-class SharedReport(models.Model):
-    """A member's report of a shared program. Admins decide; a report hides nothing by itself."""
-
-    REASONS = [("unsafe", "Looks unsafe"), ("misleading", "Misleading or not what it says"), ("inappropriate", "Inappropriate or personal content"),
-               ("other", "Something else")]
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
-    listing = models.ForeignKey(SharedProgram, on_delete=models.CASCADE, related_name="reports")
-    reason = models.CharField(max_length=14, choices=REASONS, default="other")
-    created_at = models.DateTimeField(auto_now_add=True)
-    resolved = models.BooleanField(default=False)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=["user", "listing"], name="uniq_shared_report")]
 
 
 class ScheduledSession(models.Model):
