@@ -1,0 +1,13 @@
+{% extends "project12/base.html" %}
+{% block title %}Use {{ x.data.name }} · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% url 'shared_program' x.key as u %}{% include "project12/includes/_back.html" with href=u label="Program" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">{{ x.data.name }}</h1>
+    <p class="p12-lede">Next you see the whole program, checked with your own equipment and safety answers. Your plan stays as it is until you approve it.</p>
+    {% include "project12/includes/_program_facts.html" %}
+    {% if draft.data %}<p style="margin:0">It takes the place of {{ draft.data.name }}, which you loaded but didn't start.</p>{% endif %}
+    <p style="margin:0">You get your own copy. If its author changes or removes the program, yours stays the same.</p></main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Check it for me</button></div>
+</form>
+{% endblock %}

@@ -453,3 +453,6 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-program__set { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
 .p12-program__links { display: flex; flex-wrap: wrap; gap: 10px; }
 .p12-program__more { font-weight: 700; min-height: var(--p12-tap); line-height: var(--p12-tap); color: var(--p12-blue); cursor: pointer; }
+/* Shared programs on the Program page */
+.p12-shared { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.p12-shared > article { align-content: start; overflow-wrap: anywhere; }

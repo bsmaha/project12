@@ -159,6 +159,44 @@ class Program(models.Model):
         return f"program {self.pk}"
 
 
+class SharedProgram(models.Model):
+    """A copy of a member's program they chose to make public (training/shared.py). `data` is the file only. The copy never changes:
+    a newer version is a new row with its own review. `key` is the public address, so nothing points to an account."""
+
+    STATUSES = [("pending", "Waiting for review"), ("approved", "Public"), ("rejected", "Not accepted"), ("hidden", "Hidden by an admin"),
+                ("withdrawn", "Taken down")]
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="shared_programs")
+    key = models.CharField(max_length=20, unique=True)
+    alias = models.CharField(max_length=40)
+    description = models.CharField(max_length=300)
+    data = models.JSONField()
+    status = models.CharField(max_length=10, choices=STATUSES, default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return self.data.get("name", "program")
+
+
+class SharedReport(models.Model):
+    """A member's report of a shared program. Admins decide; a report hides nothing by itself."""
+
+    REASONS = [("unsafe", "Looks unsafe"), ("misleading", "Misleading or not what it says"), ("inappropriate", "Inappropriate or personal content"),
+               ("other", "Something else")]
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    listing = models.ForeignKey(SharedProgram, on_delete=models.CASCADE, related_name="reports")
+    reason = models.CharField(max_length=14, choices=REASONS, default="other")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "listing"], name="uniq_shared_report")]
+
+
 class ScheduledSession(models.Model):
     """A planned day and, once started, its actual record. Scheduled date and actual timestamps are separate."""
 

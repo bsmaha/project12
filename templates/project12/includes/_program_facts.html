@@ -1,0 +1,4 @@
+{% comment %}facts: training.shared.facts().{% endcomment %}
+<dl class="p12-year__facts"><div><dt>Length</dt><dd>About {{ facts.weeks }} weeks, {{ facts.stages }} stage{{ facts.stages|pluralize }}</dd></div>
+      <div><dt>Workouts</dt><dd>{{ facts.days }} a week, about {{ facts.minutes }} minutes</dd></div>
+      <div><dt>Equipment</dt><dd>{{ facts.equipment|join:", "|default:"None" }}</dd></div>{% if facts.own %}<div><dt>Extra exercises</dt><dd>{{ facts.own }} that aren't in the Project12 library</dd></div>{% endif %}</dl>

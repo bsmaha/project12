@@ -1,0 +1,5 @@
+{% comment %}own: the exercises a program file brings itself.{% endcomment %}
+{% for e in own %}<section class="p12-panel" aria-label="{{ e.name }}"><h3 style="margin:0;font-size:1.1875rem">{{ e.name }}</h3>
+      <p style="margin:0;color:var(--p12-muted)">{{ e.type }}{% if e.each_side %} · each side{% endif %}{% if e.overhead %} · hanging or above the head{% endif %}{% if e.other_equipment %} · needs {{ e.other_equipment }}{% endif %}</p>
+      <details><summary class="p12-program__more">How to do it</summary><ol style="margin:0;padding-left:1.2em">{% for s in e.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% if e.stop_if %}<p><strong>Stop if:</strong> {{ e.stop_if }}</p>{% endif %}</details>
+      {% if e.video %}<a href="{{ e.video }}" target="_blank" rel="noopener noreferrer">Video from the file, not checked</a>{% endif %}</section>{% endfor %}

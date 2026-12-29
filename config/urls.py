@@ -11,7 +11,7 @@ from measurements import views as mv
 from nutrition import views as nv
 from photos import views as pv
 from supplements import views as supv
-from training import api, exchange, program_views as prv, settings_views as sv, views as tv
+from training import api, exchange, program_views as prv, settings_views as sv, shared_views as shv, views as tv
 from wellness import views as wv
 
 workouts = ([
@@ -191,6 +191,8 @@ urlpatterns = [
     path("mcp", connector_mcp.endpoint, name="mcp"),
     path("", core.home, name="home"),
     path("program/", core.program, name="program"),
+    path("program/shared/<str:key>/", shv.detail, name="shared_program"),
+    path("program/shared/<str:key>/file/", shv.download, name="shared_program_file"),
     path("exercises/", core.exercises, name="exercises"),
     path("exercises/<slug:slug>/", core.exercise, name="exercise"),
     path("equipment/", core.equipment, name="equipment"),
@@ -231,6 +233,10 @@ urlpatterns = [
     path("app/program/file/", prv.download, name="own_program_file"),
     path("app/program/format/", prv.file_format, name="own_program_format"),
     path("app/program/exercise/<int:pk>/", prv.exercise, name="own_program_exercise"),
+    path("app/program/share/", shv.share, name="share_program"),
+    path("app/program/share/<str:key>/withdraw/", shv.withdraw, name="withdraw_program"),
+    path("app/program/use/<str:key>/", shv.use, name="use_shared_program"),
+    path("app/program/use/<str:key>/report/", shv.report, name="report_shared_program"),
     path("app/plan/adjust/", tv.plan_adjust, name="plan_adjust"),
     path("app/progress/", tv.progress, name="progress"),
     path("app/progress/test/", tv.log_test, name="log_test"),
