@@ -305,7 +305,9 @@ def test_history_counts_days_and_totals(web, member):  # noqa: F811
     week = text(web.get(url("history") + "?by=week"))
     assert "11–17 Jan 2027" in week
     beer = text(web.get(url("history") + "?kind=beer&date=2027-01-05"))
-    assert "The totals below are only this one" in beer and "kind=beer" in beer and 'name="date" value="2027-01-05"' in beer
+    # Days with other drinks still count as days with drinks, and the page says which numbers are only beer
+    assert "The days show drinks of any type" in beer and "totals below count only beer or cider" in beer and "<strong>1</strong> day with drinks of any type" in beer
+    assert "kind=beer" in beer and 'name="date" value="2027-01-05"' in beer
 
 
 def test_history_copes_with_any_address(web):

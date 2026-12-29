@@ -53,7 +53,7 @@ Forms: POST alcohol:add (form_key) or alcohol:edit pk (revision); POST alcohol:d
       <div class="p12-field"><span class="p12-help">A time earlier than the start counts as after midnight. It stays on the day it started.</span>{% include "project12/app/supplements/_errors.html" with f=form.finish_time %}{% include "project12/app/supplements/_errors.html" with f=form.finish_date %}</div></details>
 
     <h2 class="p12-alc-h2">Notes (optional)</h2>
-    <label class="p12-field"><span class="p12-sr">Notes</span><textarea name="notes" maxlength="500" rows="3" placeholder="For example, dinner with friends">{{ form.notes.value|default_if_none:'' }}</textarea><span class="p12-help">Only you see this{% if notes_shared %}, and the AI you allowed to{% endif %}.</span>{% include "project12/app/supplements/_errors.html" with f=form.notes %}</label>
+    <label class="p12-field"><span class="p12-sr">Notes</span><textarea name="notes" maxlength="500" rows="3" placeholder="For example, dinner with friends">{{ form.notes.value|default_if_none:'' }}</textarea><span class="p12-help">Only you see this, and AI if you allow it.</span>{% include "project12/app/supplements/_errors.html" with f=form.notes %}</label>
     <fieldset class="p12-alc-tags"><legend class="p12-legend">Context (optional)</legend>
       {% for v, l in form.tags.field.choices %}<label class="p12-supp-check"><input type="checkbox" name="tags" value="{{ v }}"{% if v in form.tags.value %} checked{% endif %}> {{ l }}</label>{% endfor %}</fieldset>
 
@@ -69,5 +69,5 @@ Forms: POST alcohol:add (form_key) or alcohol:edit pk (revision); POST alcohol:d
   </div>
 </form>
 {% if episode %}<form method="post" action="{% url 'alcohol:delete' episode.pk %}" class="p12-alc-delete">{% csrf_token %}<input type="hidden" name="revision" value="{{ form.revision.value }}">
-  <p>Deleting it doesn't mark the day as no alcohol. A day with nothing left is "not recorded".</p><button class="p12-btn p12-btn--stop">Delete this drink</button></form>{% endif %}
+  <details class="p12-more"><summary>Delete this drink</summary><p>Deleting it doesn't mark the day as no alcohol. A day with nothing left is "not recorded".</p><button class="p12-btn p12-btn--stop p12-btn--block">Yes, delete it</button></details></form>{% endif %}
 {% endblock %}

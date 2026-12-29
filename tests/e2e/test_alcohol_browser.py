@@ -67,10 +67,18 @@ def test_a_member_keeps_the_journal(new_page, size):
     page.wait_for_selector("h1:has-text('Change drink')")
     shot(page, f"{size}-edit")
     page.fill("[name=amount]", "175")
+    assert not page.is_visible("text=Yes, delete it")  # one tap never deletes
+    page.click("summary:has-text('Delete this drink')")
+    assert page.is_visible("text=Yes, delete it")
     page.click("button:has-text('Save')")
     page.wait_for_selector("text=175 ml")
     page.click("text=Look back")
     page.wait_for_selector("h1:has-text('Look back')")
+    apart = page.evaluate("""() => { const b = [...document.querySelectorAll('.p12-alc-bars > div')].map(x => x.getBoundingClientRect()),
+        end = document.querySelector('.p12-alc-bars').getBoundingClientRect().right,
+        c = [...document.querySelectorAll('.p12-alc-cal tbody tr:nth-child(3) .p12-alc-cell')].map(x => x.getBoundingClientRect());
+        return b.at(-1).right <= end + 1 && [b, c].every(l => l.every((r, i) => !i || l[i - 1].right < r.left)) }""")
+    assert apart  # neither the bars nor the days touch each other or run past the edge
     shot(page, f"{size}-month")
     page.goto("/app/alcohol/look-back/?by=week")
     shot(page, f"{size}-week")

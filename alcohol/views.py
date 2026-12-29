@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from coach import hooks
 from supplements import units
 from training.views import app_view
-from wellness import ai, services as wellness
+from wellness import services as wellness
 from wellness.models import DayEntry
 from wellness.views import OFF
 
@@ -119,7 +119,7 @@ def day(request, date=None):
     ctx = _day_context(user, at)
     return render(request, "project12/app/alcohol/day.html", {
         **ctx, "prev_url": _url(max(at - dt.timedelta(days=1), services.EARLIEST), user), "next_url": _url(at + dt.timedelta(days=1), user) if at < today else None,
-        "favorites": _favorites(user, at), "full": len(ctx["episodes"]) >= services.MAX_PER_DAY, "ai_on": _shares(user, "alcohol:read")})
+        "favorites": _favorites(user, at), "full": len(ctx["episodes"]) >= services.MAX_PER_DAY})
 
 
 @module_view
@@ -172,7 +172,7 @@ def _show(request, form, date, episode=None, **extra):
     user = request.user
     return render(request, "project12/app/alcohol/episode.html", {
         "form": form, "episode": episode, "back": _url(date, user), "day_label": _label(date, user.profile.today()), "today": user.profile.today(),
-        "energy": services.with_energy(user), "meals": _meals(user, date, episode), "notes_shared": _shares(user, ai.ALCOHOL_NOTES), **extra})
+        "energy": services.with_energy(user), "meals": _meals(user, date, episode), **extra})
 
 
 @module_view

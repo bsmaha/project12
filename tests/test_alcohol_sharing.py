@@ -167,6 +167,7 @@ def test_the_public_schema_and_privacy_page_name_it_only_where_it_is_offered(cli
         settings.P12_ALCOHOL = offered
         assert ("alcohol" in client.get(reverse("data:optional_schema")).content.decode()) == offered
         assert ("lcohol" in client.get(reverse("privacy")).content.decode()) == offered
+        assert ("It never sees your notes, email" in client.get(reverse("privacy")).content.decode()) != offered  # an AI app can get these notes
 
 
 # ---- AI -------------------------------------------------------------------------------------------------------------------------
