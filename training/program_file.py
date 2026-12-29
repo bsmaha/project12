@@ -46,7 +46,7 @@ TYPES = ("Pull", "Push", "Legs", "Core", "Shoulder care", "Mobility", "Full body
 GEAR_CODES = ("high_bar", "low_bar", "rings", "parallel_bars", "band", "dumbbell", "step", "bench")
 WEIGHTS = ("dumbbell", "pair", "kettlebell")
 OWN_KEYS = {"id", "name", "type", "unit", "each_side", "equipment", "other_equipment", "weights", "overhead", "steps", "stop_if", "rest_seconds", "video"}
-OVERHEAD_WORDS = re.compile(r"\b(hang(?:s|ing)?|overhead|above (?:your|the) head|(?:pull|chin|muscle)[ -]?ups?|handstands?|pull[ -]?downs?)\b", re.I)
+OVERHEAD_WORDS = re.compile(r"\b(hang(?:s|ing)?|overhead|(?:above|over) (?:(?:your|the) )?head|(?:pull|chin|muscle)[ -]?ups?|handstands?|pull[ -]?downs?)\b", re.I)
 STAGE_KEYS = {"name", "purpose", "weeks", "workouts", "move_on_when"}
 
 

@@ -89,7 +89,19 @@ def test_nothing_exists_before_approval_and_all_of_it_after(member, clock, monke
     with pytest.raises(ZeroDivisionError):
         programs.approve(member, seen, clock.day)
     assert state(member) == before and not Exercise.every.filter(program__isnull=False).exists() and not ExerciseVideo.objects.exists()
-    monkeypatch.undo()
+
+
+@pytest.mark.django_db
+def test_a_failed_start_leaves_no_old_definition_behind(member, clock, monkeypatch):
+    d = load(member, with_own(own(name="Old name")))
+    with monkeypatch.context() as m:
+        m.setattr(planner, "regenerate", lambda *a, **k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            programs.approve(member, programs.token(d), clock.day)
+    p = begin(member, with_own(own(name="New name", unit="reps", overhead=True, rest_seconds=33)))
+    assert p.pk == d.pk
+    e = engine.EXERCISES[library.installed_slug(p.pk, "my-reverse-crunch")]
+    assert (e["name"], e["overhead"], e["default_rest_seconds"]) == ("New name", True, 33)
 
 
 @pytest.mark.django_db
@@ -153,7 +165,7 @@ def test_only_a_plain_youtube_link_is_a_video():
     for bad in ("", None, 5, "abcdefghijk", "http://www.youtube.com/watch?v=abcdefghijk", "https://youtube.com.evil.test/watch?v=abcdefghijk",
                 "https://evil.test/?u=https://www.youtube.com/watch?v=abcdefghijk", "https://user@www.youtube.com/watch?v=abcdefghijk",
                 "https://www.youtube.com:8443/watch?v=abcdefghijk", "https://www.youtube.com/watch?v=short", "javascript:alert(1)", "https://[",
-                "https://www.youtube.com/playlist?list=abcdefghijk", "https://127.0.0.1/watch?v=abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk" + "x" * 400):
+                "https://www.youtube.com/playlist?list=abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk%0A", "https://127.0.0.1/watch?v=abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk" + "x" * 400):
         assert videos.linked_id(bad) is None, bad
 
 
@@ -206,3 +218,19 @@ def test_the_prompt_explains_own_exercises(member):
     text = programs.prompt_for(member, ANSWERS)
     assert "my-reverse-crunch" in text and '"overhead"' in text and "other_equipment" in text
     assert Program.objects.count() == 0 and F.schema()["properties"]["exercises"]["maxItems"] == F.MAX_OWN
+
+
+def test_other_ways_to_say_above_the_head_count():
+    for text in ("Press over your head.", "Arms above head", "Lift it over the head"):
+        assert F.OVERHEAD_WORDS.search(text), text
+
+
+@pytest.mark.django_db
+def test_a_video_removed_during_the_check_does_not_stop_it(member, clock, settings):
+    begin(member, with_own(own(video=VIDEO)))
+
+    class Http:
+        def get(self, *a, **k):
+            ExerciseVideo.objects.all().delete()
+            return type("R", (), {"status_code": 404})()
+    assert videos.recheck(http=Http())["checked"] == 1 and not ExerciseVideo.objects.exists()
