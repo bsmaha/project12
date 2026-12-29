@@ -31,7 +31,7 @@ MODULES = [
     Module("meal_photos", "Meal photos", "Take a photo of what you eat, in your own Google Drive. Needs Nutrition and meal planning. "
            "Only you can see them, and an AI app if you allow it.", needs="nutrition"),
     Module("strength", "Full-body strength training", "Adds legs, pressing and core to your pull-up plan, with weights if you have them. You choose and preview it first."),
-    Module("alcohol", "Alcohol tracking", "Record drinks, or days without any, and look back. No limits, scores or advice. Only you see it, and AI if you allow it.", reminds=True,
+    Module("alcohol", "Alcohol tracking", "Record drinks, or days without any, and look back. No limits, scores or advice. Private unless you choose to share it.", reminds=True,
            home="alcohol:day_today", home_label="Your alcohol journal", tile="Alcohol", icon="glass"),
 ]
 BY_CODE = {m.code: m for m in MODULES}

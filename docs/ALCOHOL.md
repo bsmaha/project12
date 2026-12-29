@@ -25,11 +25,15 @@ A local day is one of three things:
 - **Old forms are refused.** Changing or deleting an episode needs its `revision`, without a default. A form sent twice (`form_key`) saves once. Sent again with other values it is refused, so nothing typed disappears unnoticed.
 - Clock changes: a skipped time is refused. A repeated one is its first pass, unless only the second is after the start.
 
+## What the pages say
+- **Who sees it.** The journal is private unless the member shares it. The pages read who it is shared with from the current choices (`views._privacy`), and never promise it in fixed words.
+- **"Recorded drinks"** is the number of episodes, so that it isn't mistaken for the estimate in US standard drinks.
+
 ## Estimates (`alcohol/estimates.py`)
 - Pure alcohol in grams: millilitres × ABV × 0.789 g/ml, the density of ethanol. One US fl oz is 29.5735 ml.
 - A US standard drink is 14 g of pure alcohol ([NIAAA](https://www.niaaa.nih.gov/alcohols-effects-health/what-standard-drink)). Other countries use other sizes, so it is always named in full.
 - Energy: what the member typed for the whole drink, or else the alcohol alone at 7 kcal per gram ([Regulation (EU) No 1169/2011, Annex XIV](https://www.legislation.gov.uk/eur/2011/1169/annex/XIV)). The two are kept apart, because the second leaves out sugar and mixers.
-- Decimals are added up first and rounded last. A total says how many episodes it leaves out, and is empty rather than 0 when nothing in it is known.
+- Decimals are added up first and rounded last. A total says how many episodes it leaves out, is called incomplete beside the number, and is empty rather than 0 when nothing in it is known.
 - `summary` gives totals per day, week (from Monday) or month, for all types or one. Today isn't over: it counts once it has a drink, and is otherwise given apart.
 
 ## Nutrition

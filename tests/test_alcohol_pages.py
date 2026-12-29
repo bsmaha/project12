@@ -1,6 +1,7 @@
 """The pages of the alcohol journal (#78, #79): what they show, and that a form counts only for what its page showed. Synthetic data only."""
 import datetime as dt
 import re
+from html import unescape
 
 import pytest
 from django.urls import reverse
@@ -10,6 +11,7 @@ from alcohol.models import AlcoholFreeDay, Episode, Favorite, Preferences
 from conftest import make_user
 from nutrition import services as nutrition
 from tests.test_alcohol import DAY, drink, member  # noqa: F401
+from tests.test_alcohol_sharing import share
 from tests.test_wellness import at
 from wellness import services as wellness
 from wellness.models import ModuleSetting
@@ -117,7 +119,7 @@ def test_a_day_with_drinks_says_what_marking_it_deletes(web, member):  # noqa: F
     drink(member, name="Rioja", start_time="17:00", notes="Dinner")
     seen = hidden(text(web.get(url("day_today"))), "seen")
     page = text(web.post(url("free"), {"date": D, "seen": seen}))
-    assert "This day has 1 drink recorded" in page and "Rioja" in page and "changed since you looked" not in page and Episode.objects.exists()
+    assert "This day has 1 recorded drink" in page and "Rioja" in page and "changed since you looked" not in page and Episode.objects.exists()
     # Another tab adds one before the yes: nothing goes, and the page shows the new list
     drink(member, name="Whiskey", kind="spirits", start_time="22:00")
     again = text(web.post(url("free"), {"date": D, "seen": hidden(page, "seen"), "confirm": "1"}))
@@ -151,7 +153,7 @@ def test_add_two_drinks_and_see_them_apart(web, member):  # noqa: F811
         page = text(web.get(url("add") + f"?date={YESTERDAY}"))
         assert web.post(url("add"), posted(page, date=YESTERDAY.isoformat(), **data)).url == url("day", YESTERDAY.isoformat())
     page = text(web.get(url("day", YESTERDAY.isoformat())))
-    assert page.index("Rioja") < page.index("Whiskey") and "17:00–19:00" in page and "22:00–00:30" in page and "2 drinks" in page
+    assert page.index("Rioja") < page.index("Whiskey") and "17:00–19:00" in page and "22:00–00:30" in page and "2 recorded drinks" in page
     assert "Dinner" in page and "Social" in page
 
 
@@ -291,6 +293,38 @@ def test_settings_names_the_ai_only_where_there_is_one(web, settings):
     for on in (True, False):
         settings.PROJECT12_COACH_ENABLED = on
         assert (reverse("ai:consent") in text(web.get(url("settings")))) == on
+
+
+def test_the_pages_say_who_can_see_it_now(web, member, settings):  # noqa: F811
+    settings.PROJECT12_COACH_ENABLED = True
+    read, notes = "alcohol:read", "alcohol_notes:read"
+
+    def says():
+        return text(web.get(url("day_today"))) + text(web.get(url("add")))
+    page = says()
+    assert "Right now you don't share it with anyone." in unescape(page) and "Right now you don't.<" in unescape(page) and "Only you" not in page
+    share(web, read)
+    page = unescape(says())
+    assert "Right now you share the summary with AI." in page and "Right now you don't.<" in page
+    share(web, read, notes)
+    page = says()
+    assert "Right now you share the summary, notes and context with AI." in page and "Right now you share them with AI." in page
+    assert "Summary, names, notes and context are shared" in text(web.get(url("settings")))
+    share(web)  # taken back
+    assert "don't share it with anyone" in unescape(says())
+    share(web, read, notes)
+    settings.PROJECT12_COACH_ENABLED = False  # no AI on this server, so nobody reads it
+    assert "don't share it with anyone" in unescape(says())
+
+
+def test_a_sum_that_leaves_drinks_out_is_named_incomplete(web, member):  # noqa: F811
+    drink(member, amount="150", abv="12")
+    pages = (url("day_today"), url("history"), url("history") + "?by=week")
+    assert not any("ncomplete," in text(web.get(u)) or "std, incomplete" in text(web.get(u)) for u in pages)
+    drink(member, kind="beer", start_time="20:00")
+    page = text(web.get(pages[0]))
+    assert "150 ml<small>Incomplete, 1 left out</small>" in page and page.count("Incomplete, 1 left out") == 3 and "2 recorded drinks" in page
+    assert "about 1.0 US std, incomplete" in text(web.get(pages[2])) and "1.0 (incomplete)" in text(web.get(pages[1]))
 
 
 # ---- look back --------------------------------------------------------------------------------------------------------------------

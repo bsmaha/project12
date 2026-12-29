@@ -13,7 +13,7 @@ with the new list and `changed` set.
   <main class="p12-screen__body">
     <h1 class="p12-h1">Mark {{ day.label }} as no alcohol?</h1>
     {% if changed %}<div class="p12-alert" role="alert"><span>The drinks for this day changed since you looked. This is the list now.</span></div>{% endif %}
-    <p class="p12-lede">This day has {{ episodes|length }} drink{{ episodes|length|pluralize }} recorded. Marking it as no alcohol deletes {{ episodes|length|pluralize:"it,them" }}:</p>
+    <p class="p12-lede">This day has {{ episodes|length }} recorded drink{{ episodes|length|pluralize }}. Marking it as no alcohol deletes {{ episodes|length|pluralize:"it,them" }}:</p>
     <ul class="p12-alc-gone">{% for e in episodes %}<li><strong>{{ e.time }}</strong> {{ e.kind_label }}{% if e.name %} · {{ e.name }}{% endif %}<small>{{ e.amount|default:"Amount not known" }}{% if e.notes %} · has notes{% endif %}</small></li>{% endfor %}</ul>
     <p style="margin:0">This can't be undone. To fix one drink instead, go back and change it.</p>
   </main>

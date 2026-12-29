@@ -1,5 +1,5 @@
 {% extends "project12/base.html" %}{% load static %}
 {% comment %}Alcohol journal pages (#78, docs/ALCOHOL.md). Neutral words only: "drink", "no alcohol", "not recorded".
-No limits, targets, scores, streaks, colours for good or bad, or advice. Nothing here is shown to anyone else.{% endcomment %}
+No limits, targets, scores, streaks, colours for good or bad, or advice. Private unless the member shares it: a page that says who sees it reads that from views._privacy, never from fixed words.{% endcomment %}
 {% block head %}<link rel="stylesheet" href="{% static 'project12/css/coach.css' %}"><link rel="stylesheet" href="{% static 'project12/css/alcohol.css' %}">{% endblock %}
 {% block body_class %}p12-site{% endblock %}

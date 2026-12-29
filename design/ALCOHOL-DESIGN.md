@@ -18,6 +18,12 @@ The same screens serve the free app and members who have a coach. What a coach m
   sugar or mixers.
 - **Nothing is replaced without a yes.** Two confirmations: adding a drink to a day marked no alcohol, and marking a day with drinks as no alcohol.
 
+## Corrections from MA's review (December 29, 2026)
+The pictures are from before these. The templates and docs/ALCOHOL.md count.
+- "Only you see this journal" is gone. The page says that it is private unless shared, and with whom it is shared right now.
+- "3 drinks" is "3 recorded drinks" everywhere, apart from the estimate in US standard drinks.
+- A sum that leaves drinks out says "Incomplete, 1 left out" beside the number. A week in the chart and list is named incomplete too.
+
 ## Screens and states
 
 | Screen | Template | States |
