@@ -93,3 +93,31 @@ def test_every_module_on_stays_readable(new_page, size):
     page.wait_for_url(re.compile(rf"/app/day/{today}/"))
     assert page.locator(".p12-agenda li").count() == 4
     assert not page.errors
+
+
+TILES = [("meal_photos", "Photo of a meal", "/app/meals/photo/"), ("nutrition", "Meals & recipes", "/app/meals/"),
+         ("supplements", "Supplements", "/app/supplements/"), ("measurements", "Measurements", "/app/progress/measurements/"),
+         ("photos", "Progress photos", "/app/photos/")]
+
+
+@pytest.mark.parametrize("size", [NARROW, {}, DESKTOP], ids=["narrow", "phone", "desktop"])
+def test_the_buttons_on_today_for_every_mix_of_features(new_page, settings, size):
+    settings.P12_PHOTOS = True
+    u = member()
+    page = new_page(u, **size)
+    for mask in range(2 ** len(TILES)):
+        on = {t[0] for i, t in enumerate(TILES) if mask >> i & 1}
+        services.set_enabled(u, on)
+        want = [t for t in TILES if t[0] in on and (t[0] != "meal_photos" or "nutrition" in on)]
+        page.goto("/app/")
+        tiles = page.locator(".p12-tiles a")
+        assert [(a.inner_text(), a.get_attribute("href")) for a in tiles.all()] == [t[1:] for t in want], on
+        assert fits(page) and page.locator(".p12-tiles svg[aria-hidden=true]").count() == len(want)
+        if not want:
+            continue
+        boxes = [a.bounding_box() for a in tiles.all()]
+        assert min(b["height"] for b in boxes) >= 44 and max(b["height"] for b in boxes) - min(b["height"] for b in boxes) < 1, on
+        assert page.evaluate("[...document.querySelectorAll('.p12-tiles a')].every(a => a.scrollWidth <= a.clientWidth && a.scrollHeight <= a.clientHeight)")
+        full = page.locator(".p12-tiles").bounding_box()["width"]
+        assert (boxes[-1]["width"] > full - 1) == (len(want) % 2 == 1), on  # an odd one out fills its row
+    assert not page.errors

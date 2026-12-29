@@ -36,7 +36,7 @@ def test_add_log_correct_and_change(new_page, size):
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), page.url
 
     page.goto("/app/")
-    page.click("text=Your supplements")
+    page.click(".p12-tiles >> text=Supplements")
     page.click("text=Add supplement")
     page.wait_for_selector("text=Before you rely on this")
     assert page.input_value("[name=quantity]") == ""
@@ -72,7 +72,7 @@ def test_add_log_correct_and_change(new_page, size):
     fits()
     page.click("button:has-text('Save')")
     page.wait_for_selector("text=took 1 softgel")
-    page.click("text=Your supplements")
+    page.click(".p12-tiles >> text=Supplements")
     assert "About 59 softgels left" in page.inner_text("main")
 
     page.click("text=Change")
