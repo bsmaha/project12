@@ -474,3 +474,8 @@ stores nothing and changes no plan. Everyone with a plan can open it.
 Both are design assumptions, not predictions about a person. The page calls the dates estimates, says early, mid or late instead of a
 day, and shows the weighted exercises as sets and a rep range, never a weight. A stage that is closed (equipment, safety answers, not
 switched on) gets no date, and the page says why and links to the setting that holds it. Months never move anyone up: suggestions and approval are unchanged.
+
+## 15. A member's own program (#66)
+
+With `P12_OWN_PROGRAM` on, a member can load a program from a file. It runs through this engine with the file's numbers, rules and stages
+in place of the ones above: [OWN-PROGRAM.md](OWN-PROGRAM.md). Plans without `meta.program` are not affected.

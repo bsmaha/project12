@@ -1,0 +1,507 @@
+"""The one file a member's own program travels in (#66, docs/OWN-PROGRAM.md): its format, the check every file passes and
+the prompt that asks an AI for one. Pure functions, no database and no network.
+
+A file holds a year as a few stages. Each stage has one typical week, how each exercise progresses (one of RULES) and when
+to move on. The app fills the calendar; the file never lists days of the year. The check never repairs a file: what the
+engine can't do exactly as written is an error, in words the member can send back to their AI.
+"""
+import json
+import math
+import re
+
+from . import catalog, engine, loads
+from . import stages as S
+
+FORMAT = "project12.program.v1"
+MAX_BYTES = 64 * 1024
+MINUTES = (10, 15, 20, 30, 45, 60, 75, 90, 120)  # to choose from; a file may have any number up to the longest workout
+MAX_MINUTES = 240
+MIN_STAGES, MAX_STAGES = 1, 8
+MIN_STAGE_WEEKS, MAX_STAGE_WEEKS = 1, 52
+MIN_WEEKS, MAX_WEEKS, YEAR_WEEKS = 4, 60, 52
+MAX_EXERCISES = 15
+REST = (10, 600)
+MAX_ERRORS = 25
+FULL_SHARE = 0.75  # of a stage's planned workouts done in full before the next stage can open
+STRICT = ("pull-up", "chin-up")
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DAY_NAMES = dict(zip(DAYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"), strict=True))
+# Every progression the engine can do. Each step needs comfortable sessions and the member's own yes: never time alone.
+RULES = {
+    "hold": "Stays the same.",
+    "add_reps": "Adds reps up to up_to, then stays.",
+    "add_time": "Adds seconds up to up_to, then stays.",
+    "add_weight": "Adds reps up to up_to, then takes the next weight I own and starts again at reps.",
+    "add_sets": f"Adds reps or seconds up to up_to, then adds a set, up to {engine.OWN_MORE_SETS} more than at the start, while the workout still fits my time.",
+}
+TIME_RULE = ("Time: 180 seconds of warm-up, plus for each exercise 30 seconds + sets x work + (sets - 1) x rest. Work is 3 seconds per rep, "
+             "or the seconds of a hold, and double when it says \"each side\".")
+TOP_KEYS = {"format", "name", "summary", "minutes", "stages"}
+STAGE_KEYS = {"name", "purpose", "weeks", "workouts", "move_on_when"}
+
+
+class Unreadable(ValueError):
+    """Not JSON at all. The message can be shown."""
+
+
+# ---- reading --------------------------------------------------------------------------------------------------------
+
+def parse(raw):
+    """The JSON object in a file or in a pasted answer, which may have words or a code fence around it."""
+    from wellness import exchange
+    if isinstance(raw, bytes):
+        if len(raw) > MAX_BYTES:
+            raise Unreadable(f"A program file can't be larger than {MAX_BYTES // 1024} KB.")
+        try:
+            raw = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise Unreadable("That file isn't text. Save it as a .json file.") from None
+    if len(raw.encode("utf-8", "replace")) > MAX_BYTES:
+        raise Unreadable(f"A program can't be larger than {MAX_BYTES // 1024} KB.")
+    start, end = raw.find("{"), raw.rfind("}")
+    if start < 0 or end < start:
+        raise Unreadable("There is no program in that. It starts with { and ends with }.")
+    text = raw[start:end + 1]
+    # phones turn quotes and spaces into typographic ones when an answer is copied
+    for attempt in (text, text.translate({0x201c: '"', 0x201d: '"', 0xa0: " "})):
+        try:
+            return exchange.read_json(attempt.encode("utf-8", "replace"))
+        except exchange.Unreadable:
+            continue
+    raise Unreadable("That isn't complete, valid JSON. Part of it may be missing.")
+
+
+# ---- checking -------------------------------------------------------------------------------------------------------
+
+def allowed(inp):
+    """The exercises this member may be given, in catalog order: usable with their equipment, safety answers and this server."""
+    return [e for e in catalog.EXERCISES if e["stage"] in S.active_stages() and engine.usable(e["slug"], inp)
+            and (e["slug"] not in catalog.LOADED or loads.options(e["slug"], inp.get("gear")))]
+
+
+def usual(slug, inp):
+    """The sets and amounts the Project12 plan itself uses: a guide for the prompt, not a limit."""
+    return engine.item_limits(slug, unit_of(slug), {"stage": max(S.active_stages()), "inputs": inp})
+
+
+def unit_of(slug):
+    return engine.EXERCISES[slug].get("unit", "reps")
+
+
+def rules_for(slug):
+    first = "add_time" if unit_of(slug) == "seconds" else "add_reps"
+    return ["hold", first] + (["add_weight"] if slug in catalog.LOADED else []) + ["add_sets"]
+
+
+def _whole(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _short(v):
+    return str(v)[:40]
+
+
+class _Check:
+    def __init__(self, inp, known):
+        self.inp, self.known, self.errors, self.warnings = inp, known, [], []
+        self.allowed = {e["slug"] for e in allowed(inp)}
+
+    def error(self, where, text):
+        self.errors.append(f"{where}: {text}" if where else text)
+
+    def keys(self, row, known, where):
+        if not isinstance(row, dict):
+            self.error(where, "must be a JSON object.")
+            return False
+        extra = sorted(str(k)[:30] for k in set(row) - known)
+        if extra:
+            self.error(where, f"has fields this format doesn't have: {', '.join(extra[:5])}. Remove them.")
+        return True
+
+    def text(self, row, key, where, most, required=True):
+        v = row.get(key, "")
+        v = " ".join(v.split()) if isinstance(v, str) else v
+        if not isinstance(v, str) or len(v) > most or (required and not v):
+            self.error(where, f"\"{key}\" must be plain text of {'1 to' if required else 'up to'} {most} characters.")
+            return ""
+        return v
+
+    def run(self, data):
+        from .exchange import _has_html
+        if not isinstance(data, dict):
+            self.error("", "The file must be one JSON object.")
+            return None
+        if data.get("format") != FORMAT:
+            self.error("", f"\"format\" must be exactly \"{FORMAT}\".")
+            return None
+        if _has_html(data):
+            self.error("", "HTML or script content isn't allowed. Use plain text only.")
+            return None
+        self.keys(data, TOP_KEYS, "The file")
+        out = {"format": FORMAT, "name": self.text(data, "name", "The file", 60),
+               "summary": self.text(data, "summary", "The file", 400, required=False), "minutes": data.get("minutes")}
+        if not _whole(out["minutes"]) or not MINUTES[0] <= out["minutes"] <= MAX_MINUTES:
+            self.error("The file", f"\"minutes\" must be {_range(MINUTES[0], MAX_MINUTES)}.")
+            out["minutes"] = None
+        stages = data.get("stages")
+        if not isinstance(stages, list) or not MIN_STAGES <= len(stages) <= MAX_STAGES:
+            self.error("The file", f"\"stages\" must list {MIN_STAGES} to {MAX_STAGES} stages.")
+            return None
+        out["stages"] = [self.stage(s, i, len(stages)) for i, s in enumerate(stages, start=1)]
+        if self.errors:
+            return None
+        self.whole(out)
+        return None if self.errors else out
+
+    def whole(self, out):
+        weeks = sum(s["weeks"] for s in out["stages"])
+        if not MIN_WEEKS <= weeks <= MAX_WEEKS:
+            self.error("The file", f"the stages add up to {weeks} weeks. Use {MIN_WEEKS} to {MAX_WEEKS}, about {YEAR_WEEKS} for a year.")
+        elif weeks < 44:
+            self.warnings.append(f"This program covers about {weeks} weeks, not a whole year.")
+        now = sorted(self.inp["days"], key=DAYS.index)
+        for i, s in enumerate(out["stages"], start=1):
+            days = [w["day"] for w in s["workouts"]]
+            if days != now:
+                self.warnings.append(f"Training days change to {', '.join(DAY_NAMES[d] for d in days)}" + (f" in stage {i}." if i > 1 else "."))
+            now = days
+        if any(len(s["workouts"]) == 7 for s in out["stages"]):
+            self.warnings.append("It has a workout on all seven days, so there is no rest day.")
+        self.warnings += self.long_days(out)
+        for w in out["stages"][0]["workouts"]:  # later stages are checked against a recorded number when they open
+            for it in w["exercises"]:
+                if it["id"] in STRICT and it["reps"] > (self.known or 0):
+                    self.warnings.append(f"{DAY_NAMES[w['day']]} in stage 1 asks for sets of {it['reps']} strict pull-ups or chin-ups. " + (
+                        f"The most you've told us or logged is {self.known}." if self.known else "You haven't told us or logged any yet."))
+
+    def long_days(self, out):
+        """One note per stage with workouts over the time the member has. They decide: it never stops a file."""
+        have, notes = self.inp.get("limit_minutes") or out["minutes"], []
+        for i, s in enumerate(out["stages"], start=1):
+            days = []
+            for w in s["workouts"]:
+                now, later = engine.day_seconds([stored(x) for x in w["exercises"]]), engine.fullest([stored(x, s.get("move_on_when")) for x in w["exercises"]])
+                start, top = math.ceil(now / 60), math.ceil(later / 60)
+                if now > have * 60 or later > have * 60 * engine.OWN_TIME:  # a minute more at the very top isn't worth a note
+                    days.append(f"{DAY_NAMES[w['day']]} {start}" + (f" to {top}" if top > start else ""))
+            if days:
+                notes.append(f"Stage {i} takes longer than your {have} minutes: {', '.join(days)} minutes.")
+        return notes
+
+    def stage(self, s, n, of):
+        where = f"Stage {n}"
+        if not self.keys(s, STAGE_KEYS, where):
+            return None
+        out = {"name": self.text(s, "name", where, 60), "purpose": self.text(s, "purpose", where, 300), "weeks": s.get("weeks")}
+        if not _whole(out["weeks"]) or not MIN_STAGE_WEEKS <= out["weeks"] <= MAX_STAGE_WEEKS:
+            self.error(where, f"\"weeks\" must be a whole number from {MIN_STAGE_WEEKS} to {MAX_STAGE_WEEKS}.")
+        workouts = s.get("workouts")
+        if not isinstance(workouts, list) or not 1 <= len(workouts) <= 7:
+            self.error(where, "\"workouts\" must list 1 to 7 workouts, the ones of one week.")
+            return None
+        found = [self.workout(w, where) for w in workouts]
+        if any(w is None for w in found):
+            return None
+        found.sort(key=lambda w: DAYS.index(w["day"]))
+        if len({w["day"] for w in found}) < len(found):
+            self.error(where, "has two workouts on the same day. Put them in one workout, or on different days.")
+        out["workouts"] = found
+        done = s.get("move_on_when")
+        if done is not None or n < of:
+            out["move_on_when"] = self.move_on(done, found, where)
+        return out
+
+    def workout(self, w, where):
+        if not self.keys(w, {"day", "title", "exercises"}, where + ", a workout"):
+            return None
+        day = w.get("day").strip().lower()[:3] if isinstance(w.get("day"), str) else None
+        if day not in DAYS:
+            self.error(where, f"\"day\" must be one of {', '.join(DAYS)}, not \"{_short(w.get('day'))}\".")
+            return None
+        where = f"{where}, {day}"
+        title, items = self.text(w, "title", where, 60), w.get("exercises")
+        if not isinstance(items, list) or not 1 <= len(items) <= MAX_EXERCISES:
+            self.error(where, f"\"exercises\" must list 1 to {MAX_EXERCISES} exercises.")
+            return None
+        found = [self.item(i, where) for i in items]
+        if any(i is None for i in found):
+            return None
+        twice = sorted({i["id"] for i in found if sum(j["id"] == i["id"] for j in found) > 1})
+        if twice:
+            self.error(where, f"{', '.join(twice)} is listed twice. List each exercise once in a workout.")
+        secs = engine.day_seconds([stored(i) for i in found])
+        if secs > MAX_MINUTES * 60:
+            self.error(where, f"takes about {math.ceil(secs / 60)} minutes with warm-up and rests. A workout can't be longer than {MAX_MINUTES} minutes.")
+        return {"day": day, "title": title, "exercises": found}
+
+    def item(self, it, where):
+        if not self.keys(it, {"id", "sets", "reps", "seconds", "progress", "up_to", "rest_seconds"}, where + ", an exercise"):
+            return None
+        slug = it.get("id")
+        if not isinstance(slug, str) or slug not in engine.EXERCISES:
+            self.error(where, f"\"{_short(slug)}\" isn't an exercise ID in my list. Use only the listed IDs.")
+            return None
+        where = f"{where}, {slug}"
+        if slug not in self.allowed:
+            overhead = engine.EXERCISES[slug].get("overhead") and self.inp["overhead_restricted"]
+            self.error(where, "my safety answers rule out hanging and overhead pulling. Use another exercise from my list." if overhead
+                       else "needs equipment or a weight I didn't list. Use another exercise from my list.")
+            return None
+        lim, before = engine.own_range(slug), len(self.errors)
+        unit = unit_of(slug)
+        other = "reps" if unit == "seconds" else "seconds"
+        if other in it:
+            self.error(where, f"is measured in {unit}, so write \"{unit}\", not \"{other}\".")
+        sets, amount, progress, rest = it.get("sets"), it.get(unit), it.get("progress"), it.get("rest_seconds")
+        if not _whole(sets) or not lim["min_sets"] <= sets <= lim["max_sets"]:
+            self.error(where, f"\"sets\" must be {_range(lim['min_sets'], lim['max_sets'])}.")
+        if other not in it and (not _whole(amount) or not lim["lo"] <= amount <= lim["hi"]):
+            self.error(where, f"\"{unit}\" must be {_range(lim['lo'], lim['hi'])}.")
+        if progress not in rules_for(slug):
+            self.error(where, f"\"progress\" must be one of {', '.join(rules_for(slug))}.")
+        if rest is not None and (not _whole(rest) or not REST[0] <= rest <= REST[1]):
+            self.error(where, f"\"rest_seconds\" must be from {REST[0]} to {REST[1]}.")
+        up_to = it.get("up_to")
+        if progress == "hold":
+            if up_to not in (None, amount):
+                self.error(where, "\"hold\" stays the same, so leave out \"up_to\".")
+        elif len(self.errors) == before and (not _whole(up_to) or not amount <= up_to <= lim["hi"]):
+            self.error(where, f"\"up_to\" must be from {amount} to {lim['hi']}.")
+        if len(self.errors) > before:
+            return None
+        out = {"id": slug, "sets": sets, unit: amount, "progress": progress}
+        if progress != "hold":
+            out["up_to"] = up_to
+        if rest is not None:
+            out["rest_seconds"] = rest
+        return out
+
+    def move_on(self, done, workouts, where):
+        where += ", move_on_when"
+        if not self.keys(done, {"exercise", "sets", "reps", "seconds"}, where):
+            return None
+        slug = done.get("exercise")
+        mine = [i for w in workouts for i in w["exercises"] if i["id"] == slug]
+        if not mine:
+            self.error(where, f"\"{_short(slug)}\" isn't in this stage. Name one of this stage's exercises.")
+            return None
+        unit = unit_of(slug)
+        if set(done) != {"exercise", "sets", unit} or not all(_whole(done[k]) and done[k] > 0 for k in ("sets", unit)):
+            self.error(where, f"needs \"exercise\", \"sets\" and \"{unit}\", as whole numbers.")
+            return None
+        if not any(done[unit] <= i.get("up_to", i[unit]) and done["sets"] <= (
+                min(engine.OWN_MAX_SETS, i["sets"] + engine.OWN_MORE_SETS) if i["progress"] == "add_sets" else i["sets"]) for i in mine):
+            self.error(where, f"asks for {done['sets']} × {done[unit]} of {slug}, which this stage never reaches with its sets, "
+                              "progress and up_to. Lower it, or raise up_to.")
+        return {"exercise": slug, "sets": done["sets"], unit: done[unit]}
+
+
+def _range(lo, hi):
+    return f"a whole number from {lo} to {hi}" if lo != hi else f"exactly {lo}"
+
+
+def check(data, inp, known=None):
+    """(errors, warnings, the file in its canonical form or None). `inp`: engine.inputs of the member as they would train,
+    plus `limit_minutes` when they said how long they have. `known`: strict pull-ups they can do, None when never checked.
+    Errors are what the app can't read or run, or what equipment and safety answers rule out. How long, how often and how much is the
+    member's own choice, so that is only a warning."""
+    c = _Check(inp, known)
+    out = c.run(data)
+    errors = list(dict.fromkeys(c.errors))
+    if len(errors) > MAX_ERRORS:
+        errors = errors[:MAX_ERRORS] + [f"And {len(errors) - MAX_ERRORS} more problems of the same kind."]
+    return errors, c.warnings, out if not errors else None
+
+
+def stored(it, done=None):
+    """A file's exercise as the engine keeps it in a plan. `start` and `start_sets` are where a step back or a new weight returns to,
+    `aim_sets` the sets its stage is left with, which keep their place in the workout. `done`: the stage's move_on_when."""
+    amount = it[unit_of(it["id"])]
+    out = {"exercise": it["id"], "sets": it["sets"], "target": amount, "progress": it["progress"], "up_to": it.get("up_to", amount),
+           "start": amount, "start_sets": it["sets"]}
+    if it.get("rest_seconds"):
+        out["rest_seconds"] = it["rest_seconds"]
+    if done and done["exercise"] == it["id"] and it["progress"] == "add_sets":
+        out["aim_sets"] = done["sets"]
+    return out
+
+
+def sessions_needed(stage):
+    return math.ceil(stage["weeks"] * len(stage["workouts"]) * FULL_SHARE)
+
+
+# ---- the prompt -----------------------------------------------------------------------------------------------------
+
+def _span(lo, hi):
+    return f"{lo}-{hi}" if lo != hi else str(lo)
+
+
+def compact(data):
+    """JSON with one exercise per line: short enough to read, and to paste on a phone."""
+    text = json.dumps(data, indent=1, ensure_ascii=False)
+    return re.sub(r"\{[^{}\[\]]*\}", lambda m: re.sub(r"\s*\n\s*", " ", m[0]).replace("{ ", "{").replace(" }", "}"), text)
+
+
+def _library(inp):
+    rows = []
+    for e in allowed(inp):
+        slug, unit = e["slug"], unit_of(e["slug"])
+        lim = usual(slug, inp)
+        rows.append(" | ".join([
+            slug, e["name"], e["pattern"], f"{_span(lim['min_sets'], lim['max_sets'])} sets", f"{_span(lim['lo'], lim['hi'])} {unit}" + (" each side" if e.get("per_side") else ""),
+            f"rest {e.get('default_rest_seconds', 75)} s", ", ".join(rules_for(slug))]))
+    return "\n".join(rows)
+
+
+def _pick(have, *choices):
+    return next((c for c in choices if c in have), None)
+
+
+def example(inp, days, minutes):
+    """A short made-up program that passes `check` for this member: it shows the shape, not what to train."""
+    have = [e["slug"] for e in allowed(inp)]
+    pull = _pick(have, "low-bar-row", "ring-row", "dumbbell-row", "band-row")
+    base = [x for x in (pull, _pick(have, "incline-push-up"), _pick(have, "squat"), "plank") if x]
+    turns = [base, base[1:] + base[:1], base[2:] + base[:2]]
+
+    def item(slug, step):
+        unit, lim = unit_of(slug), usual(slug, inp)
+        start = min(lim["hi"], lim["lo"] + step * lim["inc"])
+        return {"id": slug, "sets": lim["min_sets"], unit: start, "progress": rules_for(slug)[1], "up_to": min(lim["hi"], start + 2 * lim["inc"])}
+
+    def stage(name, purpose, step):
+        workouts = []
+        for i, day in enumerate(sorted(days, key=DAYS.index)):
+            items = []
+            for slug in turns[i % 3]:
+                trial = [*items, item(slug, step)]
+                if items and engine.day_seconds([stored(x) for x in trial]) > minutes * 60:
+                    break
+                items = trial
+            workouts.append({"day": day, "title": f"Workout {'ABCDEFG'[i]}", "exercises": items})
+        key = workouts[0]["exercises"][0]
+        unit = unit_of(key["id"])
+        return {"name": name, "purpose": purpose, "weeks": 8, "workouts": workouts,
+                "move_on_when": {"exercise": key["id"], "sets": key["sets"], unit: key["up_to"]}}
+    return {"format": FORMAT, "name": "Example program", "summary": "One or two sentences about the program.", "minutes": minutes,
+            "stages": [stage("Learn the movements", "Get used to training and move well.", 0),
+                       stage("Build strength", "The same movements with more work.", 2)]}
+
+
+SEX = {"female": "Female", "male": "Male"}
+AGES = ("Under 18", "18-29", "30-39", "40-49", "50-59", "60-69", "70 or older")
+
+
+def about(answers, inp, known):
+    """What the prompt says about the member, one line each. The page shows the whole prompt, so nothing leaves unseen."""
+    from accounts.models import EQUIPMENT_LABELS, EXPERIENCE_CHOICES
+    gear = inp.get("gear") or {}
+    have = [EQUIPMENT_LABELS[c] for c in inp["equipment"] if c in EQUIPMENT_LABELS]
+    have += [f"{word}: {loads.show(gear[k])} {gear.get('unit', 'kg')}" for k, word in
+             zip(loads.KINDS, ("dumbbell pairs", "single dumbbells", "kettlebells"), strict=True) if gear.get(k)]
+    have += ["sturdy flat bench"] if gear.get("bench") else []
+    lines = [f"Goal: {answers['goal']}"]
+    if answers.get("age"):
+        lines.append(f"Age: {answers['age']}")
+    if answers.get("sex") in SEX:
+        lines.append(f"Sex: {SEX[answers['sex']]}")
+    lines.append(f"Strength training so far: {dict(EXPERIENCE_CHOICES).get(answers.get('experience'), 'New to strength training')}")
+    lines.append(f"Strict pull-ups I can do: {'not checked' if known is None else known}")
+    lines.append(f"Training days: {', '.join(DAY_NAMES[d] for d in answers['days'])}")
+    lines.append(f"Time per workout, with warm-up: {answers['minutes']} minutes")
+    lines.append(f"Equipment: {', '.join(have) or 'none, only the floor, a wall, a chair and a counter'}")
+    if inp["overhead_restricted"]:
+        lines.append("Safety: no hanging and no overhead pulling")
+    if answers.get("notes"):
+        lines.append(f"Also good to know: {answers['notes']}")
+    return lines
+
+
+def prompt(answers, inp, known):
+    days, minutes = answers["days"], answers["minutes"]
+    fits = max(1, (minutes * 60 - engine.WARMUP_S) // 155)
+    return f"""Build me a training program for about one year. I will load it into Project12, a training app, as one JSON file.
+
+ABOUT ME
+{chr(10).join('- ' + line for line in about(answers, inp, known))}
+
+HOW TO WORK
+1. If something important is missing, ask me a few short questions first. Otherwise start right away.
+2. Show me the plan in a few lines and let me change it.
+3. When I agree, give me the whole program as one JSON file that I can download, or in one code block. No comments inside the JSON.
+4. If the app finds a problem, I will paste its message here. Then send the whole corrected JSON again, not only the changed part.
+
+THE PROGRAM
+- Use 4 to 6 stages that add up to about {YEAR_WEEKS} weeks. Each stage is {MIN_STAGE_WEEKS} to {MAX_STAGE_WEEKS} weeks and has one typical week. Do not write out every week: the app repeats the week and fills my calendar.
+- I train on {', '.join(days)}, with one workout on each of these days.
+- The app adds light mobility or rest on the other days. Do not list those.
+- Choose the difficulty and amount of work for me: my goal, my experience and my time. Unless I ask for something harder, start with sets that end with 2 or 3 reps still possible. Each stage should build on the one before.
+- Weeks are an estimate. The app opens the next stage only when I have done most of its workouts, reached "move_on_when" comfortably twice, and have no pain. It asks me first.
+- Never write weights. I pick them from what I own, and the app raises them from my results.
+- This is general fitness, not treatment. If something I wrote needs a doctor or physiotherapist, tell me.
+
+EXERCISES
+Use only these IDs, exactly as written. Do not invent others. Each line: ID | name | type | usual sets | usual reps or seconds | usual rest | progress allowed
+{_library(inp)}
+The usual numbers suit most beginners. You may go outside them when that fits me: 1 to {engine.OWN_MAX_SETS} sets, {engine.OWN_AMOUNT['reps'][0]} to {engine.OWN_AMOUNT['reps'][1]} reps, {engine.OWN_AMOUNT['seconds'][0]} to {engine.OWN_AMOUNT['seconds'][1]} seconds.
+
+PROGRESS
+Every exercise has one "progress" rule. Each step happens only after comfortable workouts.
+{chr(10).join(f'- {k}: {v}' for k, v in RULES.items())}
+
+TIME
+Plan each workout for my {minutes} minutes, worked out like this: {TIME_RULE[6:]} Check every workout, with its starting numbers and with every exercise at its up_to. The app shows me each workout that takes longer. For {minutes} minutes that is usually about {fits} exercise{'s' if fits > 1 else ''} of 2 sets.
+
+FORMAT
+- "format": always "{FORMAT}".
+- "name": a short name for the program, up to 60 characters. No personal details in it.
+- "summary": one or two sentences, up to 400 characters. No personal details in it.
+- "minutes": {minutes}
+- "stages": in order. Each has "name" (up to 60 characters), "purpose" (up to 300), "weeks", "workouts" and "move_on_when".
+- "workouts": one per training day, with "day" ({', '.join(days)}), "title" (up to 60 characters) and "exercises", 1 to {MAX_EXERCISES}, in the order I do them.
+- Each exercise: "id", "sets", "reps" (or "seconds" when it is measured in seconds), "progress" and "up_to", the most reps or seconds in this stage. Leave out "up_to" for hold. "rest_seconds" is optional, {REST[0]} to {REST[1]}.
+- "move_on_when": one exercise of this stage with the "sets" and "reps" (or "seconds") that show I am ready. It must be reachable with that exercise's sets and up_to. Optional in the last stage.
+- Add no other fields. Use whole numbers and plain text, no HTML.
+
+EXAMPLE
+This only shows the shape, with two short stages. Do not copy its content.
+{compact(example(inp, days, minutes))}
+"""
+
+
+def fix_message(errors):
+    """What the member pastes back to their AI."""
+    return ("Project12 couldn't load the program. Please fix this and send the whole corrected JSON again, not only the changed part:\n"
+            + "\n".join(f"- {e}" for e in errors))
+
+
+def shorter_message(warnings):
+    """The same, for a member who wants a program that loaded to fit their time. Empty when every workout does."""
+    long = [w for w in warnings if " takes longer than your " in w]
+    return long and ("Some workouts in this program are longer than I want:\n" + "\n".join(f"- {w}" for w in long).replace("your", "my")
+                     + f"\nPlease shorten them, also with every exercise at its up_to and its last number of sets. {TIME_RULE}\n"
+                       "Then send the whole corrected JSON again, not only the changed part.")
+
+
+def schema():
+    """JSON Schema (2020-12) of the format. `check` also applies the limits that depend on the member."""
+    def obj(props, optional=()):
+        return {"type": "object", "additionalProperties": False, "required": [k for k in props if k not in optional], "properties": props}
+
+    def text(most, least=1):
+        return {"type": "string", "minLength": least, "maxLength": most}
+    count = {"type": "integer", "minimum": 1}
+    amount = [{"required": ["reps"], "not": {"required": ["seconds"]}}, {"required": ["seconds"], "not": {"required": ["reps"]}}]
+    exercise = obj({"id": {"enum": [e["slug"] for e in catalog.EXERCISES if e["stage"] in S.active_stages() and (
+        e["slug"] not in catalog.FULL_BODY or S.full_body_released())]}, "sets": count, "reps": count, "seconds": count,
+        "progress": {"enum": list(RULES)}, "up_to": count, "rest_seconds": {"type": "integer", "minimum": REST[0], "maximum": REST[1]}},
+        ("reps", "seconds", "up_to", "rest_seconds"))
+    done = obj({"exercise": {"type": "string"}, "sets": count, "reps": count, "seconds": count}, ("reps", "seconds"))
+    workout = obj({"day": {"enum": list(DAYS)}, "title": text(60),
+                   "exercises": {"type": "array", "minItems": 1, "maxItems": MAX_EXERCISES, "items": {**exercise, "oneOf": amount}}})
+    stage = obj({"name": text(60), "purpose": text(300), "weeks": {"type": "integer", "minimum": MIN_STAGE_WEEKS, "maximum": MAX_STAGE_WEEKS},
+                 "workouts": {"type": "array", "minItems": 1, "maxItems": 7, "items": workout},
+                 "move_on_when": {**done, "oneOf": amount}}, ("move_on_when",))
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": FORMAT, **obj({
+        "format": {"const": FORMAT}, "name": text(60), "summary": text(400, 0), "minutes": {"type": "integer", "minimum": MINUTES[0], "maximum": MAX_MINUTES},
+        "stages": {"type": "array", "minItems": MIN_STAGES, "maxItems": MAX_STAGES, "items": stage}}, ("summary",))}

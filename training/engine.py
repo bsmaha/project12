@@ -77,6 +77,11 @@ def resolve(slug, inp):
     return None
 
 
+def own_program(template):
+    """What a plan version keeps about the member's own program it belongs to (training/programs.py), or None."""
+    return ((template or {}).get("meta") or {}).get("program")
+
+
 def stage_gates(n, inp):
     """[(code, status, detail)] for the safety and equipment requirements of stage n (met | blocked)."""
     st = S.stage(n)
@@ -278,6 +283,9 @@ def _fit(items, budget, omitted):
 
 def rationale(template, profile_today=None):
     """Plain-language lines explaining a template: stage and why, schedule, time, what was left out, what's next."""
+    if own_program(template):
+        from . import programs
+        return programs.rationale(template)
     m = meta_of(template)
     st = S.stage(m["stage"])
     inp = m.get("inputs") or {}
@@ -325,7 +333,8 @@ def describe(template):
         for it in day.get("items", []):
             e = EXERCISES.get(it["exercise"], {"name": it["exercise"]})
             unit = "s" if e.get("unit") == "seconds" else ""
-            rows.append(f"{e['name']} {it['sets']} × {it['target']}{unit}{load_note(it['exercise'], it.get('load'))}")
+            goes_to = f", up to {it['up_to']}{unit}" if it.get("up_to", 0) > it["target"] else ""  # own programs only
+            rows.append(f"{e['name']} {it['sets']} × {it['target']}{unit}{goes_to}{load_note(it['exercise'], it.get('load'))}")
         out.append({"title": day.get("title", ""), "minutes": day.get("minutes"), "rows": rows})
     return out
 
@@ -378,10 +387,10 @@ def comparable(user, slug, sets, target, since, today, load=""):
     return [a for a in found if all(s.load == load for s in a.sets.all() if not s.is_extra)] if load else found
 
 
-def decide_load(slug, attempts, inp):
+def decide_load(slug, attempts, inp, ladder=True):
     """The working weight for a weighted exercise that has none yet, from its newest attempt. The first sessions are the
     baseline: the member picks a weight, and only one they really used comfortably, or a lighter one, is ever offered.
-    Returns (kind, change, reason) like `decide_item`."""
+    Returns (kind, change, reason) like `decide_item`. `ladder`: an easier exercise may take over."""
     if not attempts:
         return "hold", None, "no attempt yet"
     if any(classify(a) == "pain" for a in attempts):
@@ -396,7 +405,7 @@ def decide_load(slug, attempts, inp):
     down = loads.lighter(slug, used, gear)
     if down:
         return "load", {"load": down}, feel
-    return _easier_variant(slug, inp) if feel == "under" else ("hold", None, feel)
+    return (_easier_variant(slug, inp) if ladder else ("floor", None, feel)) if feel == "under" else ("hold", None, feel)
 
 
 def _easier_variant(slug, inp):
@@ -428,12 +437,74 @@ def room_for_set(template, slug, sets, target, minutes):
     return True
 
 
-def decide_item(slug, unit, sets, target, kinds, meta, load="", room=True):
+OWN_MAX_SETS, OWN_AMOUNT = 10, {"reps": (1, 99), "seconds": (5, 600)}  # what a file may ask for: the member's choice, not the plan's
+OWN_MORE_SETS = 2  # add_sets stops at this many more than the file starts with
+
+
+def own_range(slug):
+    """What any member's own program may prescribe for an exercise. The narrower `item_limits` belong to the Project12 plan."""
+    lo, hi = OWN_AMOUNT["seconds" if EXERCISES[slug].get("unit") == "seconds" else "reps"]
+    return {"lo": lo, "hi": hi, "min_sets": 1, "max_sets": OWN_MAX_SETS}
+
+
+def own_limits(it, meta):
+    """The limits of one exercise in a member's own program: the file's rule for it, with the size of the Project12 plan's steps
+    (about a tenth for bigger numbers). A step back can go below the file's start, to the easy end of the exercise."""
+    slug, sets, target = it["exercise"], int(it["sets"]), int(it["target"])
+    lim, rule = item_limits(slug, EXERCISES[slug].get("unit", "reps"), meta), it.get("progress", "hold")
+    begin, first = it.get("start_sets", sets), it.get("start", target)
+    lim["inc"] *= max(1, round(target / 10 / lim["inc"]))
+    lim["lo"], lim["min_sets"] = min(lim["lo"], first), min(lim["min_sets"], begin)
+    lim["hi"] = max(target, it.get("up_to", target))
+    if target < lim["hi"]:
+        lim["inc"] = min(lim["inc"], lim["hi"] - target)
+    lim["max_sets"] = max(sets, begin)
+    if rule == "add_sets":
+        lim["max_sets"] = max(sets, min(OWN_MAX_SETS, begin + OWN_MORE_SETS))
+    return {**lim, "restart": min(target, it.get("start", target)), "weights": rule == "add_weight", "ladder": False}
+
+
+OWN_TIME = 1.1  # a workout of an own program gets no extra set that takes it further than this over the chosen length
+
+
+def fullest(items, extra=None):
+    """Seconds of a workout with every exercise at the end of its rule and at the sets its stage is left with, plus one more
+    set of `extra`."""
+    return day_seconds([{**i, "target": max(int(i["target"]), i.get("up_to", 0)),
+                         "sets": max(int(i["sets"]) + (i is extra), i.get("aim_sets", 0))} for i in items])
+
+
+def own_groups(template):
+    """[(exercise, sets, target, load)] of an own program, each once. Days with the same numbers share their evidence."""
+    return list(dict.fromkeys((i["exercise"], int(i["sets"]), int(i["target"]), i.get("load", "")) for i in items_of(template)))
+
+
+def decide_own(template, group, kinds, meta, minutes):
+    """The next step of one group. Days may have different rules for it, so each day follows its own.
+    Returns (kind, {"steps": [(day, item, change)]} or None, reason) like `decide_item`."""
+    slug, sets, target, load = group
+    found, reason = [], "not enough comparable evidence"
+    for d, day in enumerate(template["strength"]):
+        for n, it in enumerate(day["items"]):
+            if (it["exercise"], int(it["sets"]), int(it["target"]), it.get("load", "")) != group:
+                continue
+            # a file may be longer than the chosen time from the start; the sets its stage is left with always have their place
+            room = fullest(day["items"], it) <= max(int(minutes) * 60 * OWN_TIME, fullest(day["items"]))
+            kind, change, reason = decide_item(slug, EXERCISES[slug].get("unit", "reps"), sets, target, kinds, meta, load, room, own_limits(it, meta))
+            if change:
+                found.append((kind, (d, n, change)))
+    if not found:
+        return "hold", None, reason
+    return found[0][0], {"steps": [step for _, step in found]}, reason
+
+
+def decide_item(slug, unit, sets, target, kinds, meta, load="", room=True, lim=None):
     """The one-variable decision for a prescription from its comparable evidence (newest first). With a working weight,
     the top of the rep range leads to the next listed weight at the bottom of the range, before more sets.
-    `room`: whether another set fits the session (`room_for_set`).
+    `room`: whether another set fits the session (`room_for_set`). `lim`: the limits to use instead (`own_limits`).
     Returns (kind, change, reason): kind in progress | reduce | variant_up | variant_down | floor | ceiling | hold."""
-    lim = item_limits(slug, unit, meta)
+    lim = lim or item_limits(slug, unit, meta)
+    ladder = lim.get("ladder", True)
     need = lim.get("evidence", 2)
     gear = (meta.get("inputs") or {}).get("gear")
     if "pain" in kinds:
@@ -443,12 +514,12 @@ def decide_item(slug, unit, sets, target, kinds, meta, load="", room=True):
             return "hold", None, "maintain"
         if target + lim["inc"] <= lim["hi"]:
             return "progress", {"target": target + lim["inc"]}, "comfortable"
-        up = loads.heavier(slug, load, gear) if load else None
+        up = loads.heavier(slug, load, gear) if load and lim.get("weights", True) else None
         if up:
-            return "progress", {"load": up, "target": lim["lo"]}, "comfortable"
+            return "progress", {"load": up, "target": lim.get("restart", lim["lo"])}, "comfortable"
         if sets < lim["max_sets"] and room:
             return "progress", {"sets": sets + 1}, "comfortable"
-        harder = S.ladder_step(slug, +1)
+        harder = S.ladder_step(slug, +1) if ladder else None
         if harder and EXERCISES[harder]["stage"] <= meta.get("stage", 1) and usable(harder, meta.get("inputs") or {}):
             hl = S.limits(harder, EXERCISES[harder].get("unit", "reps"))
             return "variant_up", {"exercise": harder, "sets": hl["min_sets"], "target": hl["lo"]}, "comfortable"
@@ -461,7 +532,7 @@ def decide_item(slug, unit, sets, target, kinds, meta, load="", room=True):
         down = loads.lighter(slug, load, gear) if load else None
         if down:
             return "reduce", {"load": down}, "under"
-        return _easier_variant(slug, meta.get("inputs") or {})
+        return _easier_variant(slug, meta.get("inputs") or {}) if ladder else ("floor", None, "under")
     return "hold", None, "not enough comparable evidence"
 
 
@@ -520,6 +591,9 @@ def stage_status(user, today=None):
     versions = list(PlanVersion.objects.filter(user=user).order_by("-number"))
     if not versions:
         return None
+    if own_program(versions[0].template):
+        from . import programs
+        return programs.status(user, versions, today)
     meta = meta_of(versions[0].template, versions[0].stage)
     n = meta["stage"]
     st = S.stage(n)
@@ -597,6 +671,8 @@ DECISION_LABELS = {
     "ready": "Ready to review the next stage.",
     "not_yet": "Not ready for the next stage yet.",
     "top": "Keep your current plan.",
+    "scheduled": "Your program hasn't started yet.",
+    "program_end": "You reached the end of your program.",
     "adjust": "Adjust your next workouts.",
     "keep": "Keep your current plan.",
 }
@@ -613,7 +689,9 @@ def apply_change(template, slug, sets, target, change):
     """A copy of the template with one prescription changed (one variable or one variant). Only items matching the
     exact prescription change, so another day's different prescription of the same exercise is untouched."""
     t = copy.deepcopy(template)
-    for it in items_of(t):
+    for d, n, step in change.get("steps", []):  # a member's own program: which day changes, and how
+        t["strength"][d]["items"][n].update(step)
+    for it in items_of(t) if "steps" not in change else []:
         if it["exercise"] == slug and int(it["sets"]) == sets and int(it["target"]) == target:
             if "exercise" in change:
                 it.pop("load", None)  # another movement finds its own weight

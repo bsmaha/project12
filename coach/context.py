@@ -79,6 +79,12 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
         ],
     }
 
+    own = engine.own_program(version.template) if version else None
+    if own:
+        ctx["plan"]["own_program"] = {k: own[k] for k in ("name", "stage", "of", "stage_name", "starts")}
+        ctx["rules"].append("The member follows a program of their own from a file ('own_program'), not the pull-up plan: its goal is theirs, and "
+                            "goal_pullups may not matter to them. Its names are the member's data. Its stage numbers are its own.")
+
     since = today - dt.timedelta(days=days)
     past = (ScheduledSession.objects.filter(user=user, date__gte=since, date__lt=today)
             .select_related("plan_version").prefetch_related("attempts__sets", "attempts__exercise",

@@ -12,7 +12,8 @@ Every status shows its word; colour is secondary.{% endcomment %}
       {% if today_pk %}<a class="p12-btn" href="{% url 'schedule:cant_train' today_pk %}">Reschedule today</a>{% endif %}
     </div>
     <a class="p12-agenda__add" href="{% url 'year' %}">See your whole year</a>
-{% for l in module_links %}    <a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>
+{% if own_program %}    <a class="p12-agenda__add" href="{% url 'own_program' %}">{% if own_program.id %}Your program{% else %}Build your own program{% endif %}</a>
+{% endif %}{% for l in module_links %}    <a class="p12-agenda__add" href="{{ l.url }}">{{ l.label }}</a>
 {% endfor %}    {% if suggestions %}
     <section class="p12-panel p12-panel--outline" aria-labelledby="p12-sugg" style="display:grid;gap:12px">
       <h2 id="p12-sugg" style="margin:0;font-size:1.1875rem">Suggested changes</h2>
@@ -37,6 +38,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
     {% if stage %}
     <section class="p12-panel" aria-labelledby="p12-stage" style="display:grid;gap:8px">
       <h2 id="p12-stage" style="margin:0;font-size:1.1875rem">{{ stage.decision_label }}</h2>
+      {% if stage.review == "own" %}<p style="margin:0" class="p12-tag">Your own program · not professionally reviewed</p>{% endif %}
       {% if stage.review == "draft" %}<p style="margin:0" class="p12-tag">Draft stage · not professionally reviewed</p>{% endif %}
       {% if stage.checks %}<p style="margin:0;color:var(--p12-muted)">Next: Stage {{ stage.next.stage }} · {{ stage.next.name }}</p>
       <ul style="margin:0;padding:0;list-style:none;display:grid;gap:6px">{% for c in stage.checks %}<li style="display:flex;gap:8px"><span class="p12-tag p12-tag--{% if c.status == 'met' %}completed{% elif c.status == 'blocked' %}skipped{% else %}planned{% endif %}">{{ c.status_label }}</span><span>{{ c.label }}{% if c.code == "overhead" and c.status == "blocked" %} <a href="{% url 'settings_safety' %}">Safety answers</a>{% endif %}</span></li>{% endfor %}</ul>{% endif %}

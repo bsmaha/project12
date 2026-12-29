@@ -20,7 +20,7 @@ from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, EXPERIENCE_CHOI
 from coach import hooks as coach_hooks
 from wellness import services as wellness
 
-from . import adjust, catalog, engine, indoor, planner, stages, workouts, year
+from . import adjust, catalog, engine, indoor, planner, programs, stages, workouts, year
 from .models import (Exercise, ExerciseVideo, PlanVersion, PullupTest, ScheduledSession, SessionExercise, SetResult,
                      UserVideoChoice, VideoReport)
 from .presenters import (calendar_label, calendar_status, exercise_view, fmt_seconds, results_display,
@@ -175,6 +175,7 @@ def onboarding(request):
     ctx.update(step=step, total=TOTAL_STEPS, step_range=range(1, TOTAL_STEPS + 1), values=v,
                minute_choices=MINUTE_CHOICES, weekdays=WEEKDAYS, equipment_choices=EQUIPMENT_CHOICES,
                safety_questions=SAFETY_QUESTIONS, today=request.user.profile.today(), experience_choices=EXPERIENCE_CHOICES)
+    ctx["own_program"] = programs.released()
     if step == TOTAL_STEPS:
         ctx["summary"], ctx["why"], ctx["week"] = _onboarding_summary(v)
     return render(request, "project12/app/onboarding.html", ctx)
@@ -205,7 +206,7 @@ def _finish_onboarding(request, v, start_date):
         PullupTest.objects.create(user=user, date=today, count=v["current_pullups"], note="Starting estimate")
     planner.start_plan(user, start_date)
     request.session.pop("onboarding", None)
-    return redirect("today")
+    return redirect("own_program" if "own" in request.POST and programs.released() else "today")
 
 
 # ---- Today ----------------------------------------------------------------------------------------------------------
@@ -714,6 +715,10 @@ def plan(request):
                     "summary": f"{len(profile.strength_day_list)} strength days · {profile.session_minutes} min · plan v{version.number if version else 1}",
                     "paused": bool(profile.paused_at)},
            "suggestions": sugg, "stage": status, "why": engine.rationale(version.template) if version else []}
+    own = engine.own_program(version.template) if version else None
+    if own:
+        ctx["plan"]["stage_label"] = f"{own['name']} · Stage {own['stage']} of {own['of']}, {own['stage_name']}"
+    ctx["own_program"] = own or programs.released()
     ctx["ai_proposals"] = coach_hooks.plan_proposals(request.user)
     ctx["module_links"] = wellness.links(user)
     return render(request, "project12/app/plan.html", ctx)
@@ -830,6 +835,7 @@ def progress(request):
                 best.append({"name": ex.name, "was": f"first {firsts[0].actual}", "now": top_set.actual})
         ctx["best_sets"] = best[:6]
     ctx["journey"] = _journey(request.user)
+    ctx["own_program"] = profile.training_focus == "program"  # its goal isn't a number of pull-ups
     ctx["ai_links"] = coach_hooks.progress_links(request.user)
     ctx["measurements_on"] = "measurements" in wellness.enabled(user)
     ctx["photos_on"] = "photos" in wellness.enabled(user)
@@ -841,6 +847,13 @@ def _journey(user):
     out, prev = [], None
     for v in PlanVersion.objects.filter(user=user).order_by("number"):
         m = engine.meta_of(v.template, v.stage)
+        own = engine.own_program(v.template)
+        if own:
+            if (own["id"], own["stage"]) != prev:
+                out.append({"date": max(v.effective_date, dt.date.fromisoformat(own["starts"])), "stage": own["stage"],
+                            "name": f"{own['stage_name']} ({own['name']})", "source": v.get_source_display()})
+                prev = (own["id"], own["stage"])
+            continue
         goal = (m.get("inputs") or {}).get("goal")
         key = (m["stage"], m["mode"], goal)
         if key != prev:

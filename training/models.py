@@ -107,7 +107,7 @@ class PlanVersion(models.Model):
     """A user's plan at one point in time. `template` is the weekly prescription; revisions create a new version."""
 
     SOURCES = [("starter", "Starter plan"), ("settings", "Settings change"), ("adjust", "Suggested adjustment"),
-               ("import", "Imported revision"), ("rollback", "Rollback"), ("stage", "Stage change")]
+               ("import", "Imported revision"), ("rollback", "Rollback"), ("stage", "Stage change"), ("program", "Own program")]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="plan_versions")
     number = models.PositiveIntegerField()
     stage = models.PositiveSmallIntegerField(default=1)
@@ -120,6 +120,28 @@ class PlanVersion(models.Model):
     class Meta:
         ordering = ["-number"]
         constraints = [models.UniqueConstraint(fields=["user", "number"], name="uniq_plan_version")]
+
+
+class Program(models.Model):
+    """A member's own program (#66, training/programs.py). `answers` is what they told us for the prompt, `data` the checked
+    file in its canonical form. Private: nothing here is shown to anyone else."""
+
+    STATUSES = [("draft", "Draft"), ("active", "Active"), ("ended", "Ended")]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="programs")
+    status = models.CharField(max_length=10, choices=STATUSES, default="draft")
+    answers = models.JSONField(default=dict, blank=True)
+    data = models.JSONField(default=dict, blank=True)  # empty until a file passed the check
+    previous = models.JSONField(default=dict, blank=True)  # the days, length and focus to go back to
+    starts = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [models.UniqueConstraint(fields=["user", "status"], condition=~Q(status="ended"), name="one_open_program")]
+
+    def __str__(self):
+        return f"program {self.pk}"
 
 
 class ScheduledSession(models.Model):

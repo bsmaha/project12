@@ -23,9 +23,9 @@ from accounts.models import EQUIPMENT_LABELS
 
 from wellness.modules import CODES
 
-from . import catalog, planner, safety
+from . import catalog, engine, planner, safety
 from . import stages as S
-from .models import Exercise, ImportAudit, PlanVersion, PullupTest, ScheduledSession, SetResult
+from .models import Exercise, ImportAudit, PlanVersion, Program, PullupTest, ScheduledSession, SetResult
 from .views import app_view
 
 EXPORT_SCHEMA = "project12.export.v1"
@@ -70,6 +70,10 @@ def build_export(user, parts):
         out["plan_versions"] = [{"version": v.number, "stage": v.stage, "source": v.source, "effective_date": v.effective_date.isoformat(),
                                  "template": v.template, "rationale": v.rationale if "notes" in parts else None}
                                 for v in PlanVersion.objects.filter(user=user).order_by("number")]
+        own = [{"status": x.status, "starts": x.starts.isoformat() if x.starts else None, "file": x.data or None,
+                **({"answers": x.answers} if "notes" in parts else {})} for x in Program.objects.filter(user=user).order_by("pk")]
+        if own:
+            out["own_programs"] = own
     if "sessions" in parts or "plan" in parts:
         sessions = []
         for s in ScheduledSession.objects.filter(user=user).order_by("date").prefetch_related("attempts__sets", "attempts__exercise",
@@ -191,6 +195,8 @@ def validate(user, data):
     if _has_html(data):
         errors.append("HTML or script content isn't allowed anywhere in the file.")
     latest = planner.latest_version(user)
+    if latest and engine.own_program(latest.template):
+        return ["You follow your own program, which a plan revision can't change. Load a new version under Plan, Your program."], [], None
     base = data.get("base_plan_version")
     if not _bounded_int(base, 1, 100000):
         errors.append("base_plan_version must be a whole number.")
@@ -418,7 +424,6 @@ def apply_audit(user, token):
             profile.strength_days = ",".join(cleaned["strength_days"])
             profile.save(update_fields=["strength_days"])
         latest = planner.latest_version(user)
-        from . import engine
         template = dict(cleaned["template"])
         m = engine.meta_of(latest.template, latest.stage)
         # an imported plan stays at the member's stage; the engine keeps evaluating it with that stage's rules
@@ -445,6 +450,8 @@ def import_apply(request, token):
 def _rollback_errors(user, target):
     """An older plan is checked against today's settings, stage gate and session length before it can come back."""
     latest = planner.latest_version(user)
+    if engine.own_program(target.template) or engine.own_program(latest.template):
+        return ["This version, or your plan now, is from a program of your own. Change or leave it under Plan, Your program."]
     return safety.check_template(target.template, user.profile, min(safety.member_stage(target), safety.member_stage(latest)),
                                  latest.template)
 

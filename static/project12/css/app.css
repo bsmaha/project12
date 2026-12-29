@@ -440,3 +440,8 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-year__months ul { margin: 0; padding-left: 1.2em; }
 .p12-year__months summary::before { content: "+"; width: 1.2em; color: var(--p12-blue); font-weight: 800; }
 .p12-year__months details[open] > summary::before { content: "−"; }
+/* Build your own program: text to copy into an AI, and plain groups of choices */
+.p12-program__text { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--p12-mono, monospace); font-size: .875rem; line-height: 1.45; padding: 12px 14px; border: 1px solid var(--p12-line); border-radius: var(--p12-radius); background: #fff; color: var(--p12-ink); }
+.p12-program__set { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.p12-program__links { display: flex; flex-wrap: wrap; gap: 10px; }
+.p12-program__more { font-weight: 700; min-height: var(--p12-tap); line-height: var(--p12-tap); color: var(--p12-blue); cursor: pointer; }

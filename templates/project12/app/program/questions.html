@@ -1,0 +1,33 @@
+{% extends "project12/base.html" %}
+{% comment %}form: Bound with the answers; every answer goes into the prompt, which the next page shows in full.{% endcomment %}
+{% block title %}About you · Project12{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">
+  {% csrf_token %}
+  <header class="p12-topbar">{% url 'own_program' as u %}{% include "project12/includes/_back.html" with href=u label="Your program" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">About you</h1>
+    <p class="p12-lede">Your answers go into a prompt that you copy yourself. Project12 sends them to no one, and your plan stays as it is.</p>
+    <label class="p12-field">What do you want from your program?<textarea name="goal" rows="3" maxlength="{{ goal_chars }}" required placeholder="Get stronger all over, and feel fit enough to hike in summer">{{ form.goal.value }}</textarea>{% for e in form.goal.errors %}<span class="p12-error" role="alert">{{ e }}</span>{% endfor %}</label>
+    <fieldset class="p12-program__set"><legend class="p12-legend">Strength training so far</legend>
+      {% for code, label in experience_choices %}<label class="p12-option"><input type="radio" name="experience" value="{{ code }}" {% if code == form.experience.value %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ label }}</span></span></label>{% endfor %}</fieldset>
+    <fieldset class="p12-chips" style="grid-template-columns:repeat(4,minmax(0,1fr))"><legend class="p12-legend">Training days</legend>
+      {% for code, label in weekdays %}<label class="p12-chip"><input type="checkbox" name="days" value="{{ code }}" {% if code in form.days.value %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</fieldset>
+    {% for e in form.days.errors %}<p role="alert" class="p12-error" style="margin:0;font-weight:700;color:var(--p12-stop)">{{ e }}</p>{% endfor %}
+    <fieldset class="p12-chips" style="grid-template-columns:repeat(3,minmax(0,1fr))"><legend class="p12-legend">Minutes per workout, with warm-up</legend>
+      {% for m in minutes %}<label class="p12-chip"><input type="radio" name="minutes" value="{{ m }}" {% if m == form.minutes.value %}checked{% endif %}><span>{{ m }}</span></label>{% endfor %}</fieldset>
+    {% for e in form.minutes.errors %}<p role="alert" class="p12-error" style="margin:0;font-weight:700;color:var(--p12-stop)">{{ e }}</p>{% endfor %}
+    <p style="margin:0;color:var(--p12-muted)">Days and time are yours to choose. If you're new or coming back, a rest day between workouts is a good start.</p>
+    <fieldset class="p12-program__set"><legend class="p12-legend">What you can use</legend>
+      {% for code, label in equipment_choices %}<label class="p12-option"><input type="checkbox" name="equipment" value="{{ code }}" {% if code in form.equipment.value %}checked{% endif %}><span class="p12-option__card" style="min-height:56px"><span class="p12-option__title">{{ label }}</span></span></label>{% endfor %}</fieldset>
+    {% if weights %}<details{% if form.pairs.value or form.singles.value or form.kettlebells.value or form.bench.value %} open{% endif %}><summary class="p12-program__more">Dumbbells, kettlebells or a bench</summary><div style="display:grid;gap:12px">
+      <p style="margin:0">List only the weights you have. Your AI never sets a weight: you pick one of these in the workout.</p>
+      {% include "project12/includes/_weights_fields.html" %}</div></details>{% endif %}
+    <label class="p12-field">Age (optional)<select name="age"><option value="">Rather not say</option>{% for a in ages %}<option{% if a == form.age.value %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+    <label class="p12-field">Sex (optional)<select name="sex"><option value="">Rather not say</option>{% for code, label in sexes %}<option value="{{ code }}"{% if code == form.sex.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="p12-field">Anything else your AI should know? (optional)<textarea name="notes" rows="3" maxlength="{{ note_chars }}">{{ form.notes.value }}</textarea><span class="p12-help">What you can do now, what you like or can't do. Only write what you're happy to share with your AI.</span></label>
+    <p style="margin:0;padding:12px 14px;border-radius:10px;background:var(--p12-yellow-tint)">{% if ruled_out %}Your safety answers rule out hanging and overhead pulling, so your program can't include them.{% else %}Your safety answers rule nothing out.{% endif %} <a href="{% url 'settings_safety' %}">Safety answers</a></p>
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Make my prompt</button></div>
+</form>
+{% endblock %}

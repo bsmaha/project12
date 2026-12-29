@@ -1,0 +1,53 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}One page, three steps: answer, copy the prompt, load the answer. active: the program being followed; draft: answers and
+maybe a checked file; errors and fix after a file that didn't load.{% endcomment %}
+{% block title %}{% if active %}Your program{% else %}Build your own program{% endif %} · Project12{% endblock %}
+{% block body_class %}p12-site{% endblock %}
+{% block body %}
+<div class="p12-screen p12-screen--wide">
+  <header class="p12-topbar">{% url 'plan' as u %}{% include "project12/includes/_back.html" with href=u label="Plan" %}</header>
+  <main class="p12-screen__body">
+    {% if active %}
+    <h1 class="p12-h1" style="font-size:2.125rem">{{ active.data.name }}</h1>
+    <p class="p12-lede">{% if waiting %}Starts on {{ active.starts|date:"l j F" }}. Until then you keep your current workouts.{% else %}You've followed your own program since {{ active.starts|date:"j F Y" }}.{% endif %}</p>
+    {% if active.data.summary %}<p style="margin:0">{{ active.data.summary }}</p>{% endif %}
+    <div class="p12-program__links"><a class="p12-btn" href="{% url 'year' %}">See the whole year</a><a class="p12-btn" href="{% url 'own_program_file' %}">Download the file</a><a class="p12-btn" href="{% url 'own_program_leave' %}">Go back to the Project12 plan</a></div>
+    {% if open %}<h2 style="margin:12px 0 0;font-size:1.5rem">Change it with your AI</h2>
+    <p style="margin:0">Your program goes on as it is until you approve a new one. In the notes, tell your AI how far you got and what you want to change.</p>{% endif %}
+    {% else %}
+    <h1 class="p12-h1" style="font-size:2.125rem">Build your own program</h1>
+    <p class="p12-lede">Have another goal than pull-ups? The AI you already use writes a program for a year, and Project12 puts it on your calendar. You keep your plan until you approve the new one.</p>
+    {% endif %}
+    {% if open %}
+    {% if draft.data %}
+    <section class="p12-panel p12-panel--outline"><h2 style="margin:0;font-size:1.1875rem">{{ draft.data.name }} is ready to check</h2>
+      <p style="margin:0">Nothing has changed yet.</p><a class="p12-btn p12-btn--primary" href="{% url 'own_program_preview' %}">See the whole program</a></section>
+    {% endif %}
+    {% if errors %}
+    <section class="p12-alert" role="alert" id="problems"><strong>That program can't be loaded yet</strong><span>Nothing was changed. Copy this message into the chat with your AI, then load its new answer below. If you do have something it says is missing, add it to your answers first.</span>
+      <pre class="p12-program__text" id="p12-fix">{{ fix }}</pre>
+      <button class="p12-btn" type="button" data-p12-copy="p12-fix">Copy the message</button></section>
+    {% endif %}
+    <section class="p12-panel" aria-labelledby="p12-s1"><h2 id="p12-s1" style="margin:0;font-size:1.25rem">1. Tell us about yourself</h2>
+      <p style="margin:0">{% if prompt %}Done. Your prompt is below.{% else %}Your goal, days, time and equipment. About two minutes.{% endif %}</p>
+      <a class="p12-btn{% if not prompt %} p12-btn--primary{% endif %}" href="{% url 'own_program_questions' %}">{% if prompt %}Change my answers{% else %}Start{% endif %}</a></section>
+    <section class="p12-panel" aria-labelledby="p12-s2"><h2 id="p12-s2" style="margin:0;font-size:1.25rem">2. Give the prompt to your AI</h2>
+      {% if prompt %}<p style="margin:0">Paste it into ChatGPT, Claude, Gemini or another AI. Talk the plan over, then ask for the JSON. Project12 sends nothing: this is all your AI gets from here.</p>
+      <button class="p12-btn p12-btn--primary" type="button" data-p12-copy="p12-prompt">Copy the prompt</button>
+      <details><summary class="p12-program__more">Read the prompt first</summary><pre class="p12-program__text" id="p12-prompt">{{ prompt }}</pre></details>
+      {% else %}<p style="margin:0">After your answers, a prompt is ready here to copy.</p>{% endif %}</section>
+    <form class="p12-panel" method="post" enctype="multipart/form-data" action="{% url 'own_program_load' %}" aria-labelledby="p12-s3">{% csrf_token %}
+      <h2 id="p12-s3" style="margin:0;font-size:1.25rem">3. Load your program</h2>
+      <p style="margin:0">Paste your AI's answer, or choose the file it made. You see the whole year before anything changes.{% if not prompt %} Already have a program file? You can load it here right away.{% endif %}</p>
+      <label class="p12-field">Your AI's answer<textarea name="text" rows="5" spellcheck="false" autocapitalize="off" placeholder="{ &quot;format&quot;: &quot;project12.program.v1&quot;, … }">{{ pasted }}</textarea></label>
+      <label class="p12-field">Or a .json file<input type="file" name="file" accept="application/json,.json,.txt" style="padding:12px 14px"><span class="p12-help">Up to {{ max_kb }} KB. If you choose a file, the text above isn't used.</span></label>
+      <button class="p12-btn">Check it and show me</button>
+    </form>
+    {% if draft %}<form method="post" action="{% url 'own_program_discard' %}">{% csrf_token %}<button class="p12-btn">Delete my answers and draft</button></form>{% endif %}
+    {% endif %}
+    <p style="margin:0;color:var(--p12-muted)">General fitness, not medical advice. No exercise professional reviews what an AI writes. Project12 checks that it can run the file with your equipment and safety answers.{% if open %} <a href="{% url 'own_program_format' %}">File format</a>{% endif %}</p>
+  </main>
+  {% include "project12/includes/_tabbar.html" with active="plan" %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/coach.js' %}" defer></script>{% endblock %}

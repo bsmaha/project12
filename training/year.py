@@ -178,7 +178,7 @@ def _check_ins(user, first, last):
     """{label: days} for photos and measurements, for the ones that are on. The member's own repeats if they set any,
     otherwise the first rest day of each month. Second value: the ones without a repeat of their own."""
     on, out, unset = wellness.enabled(user), {}, []
-    rest = planner.WEEKDAY_CODES.index(planner.rest_day(user.profile.strength_day_list))
+    rest = planner.WEEKDAY_CODES.index(planner.rest_day(user.profile.strength_day_list) or "sun")  # an own program can train every day
     monthly, day = [], first.replace(day=1)
     while day <= last:
         monthly.append(day + dt.timedelta(days=(rest - day.weekday()) % 7))
@@ -212,6 +212,9 @@ def outlook(user, today=None):
     today = today or user.profile.today()
     if planner.latest_version(user) is None:
         return None
+    own = engine.own_program(planner.latest_version(user).template)
+    if own:
+        return own_outlook(user, today, own)
     f = _Forecast(user, today)
     last = f.start.replace(day=1)
     for _ in range(MONTHS):
@@ -245,6 +248,63 @@ def outlook(user, today=None):
     return {"months": months, "stages": _stage_rows(f, last), "held": f.held, "held_by": f.held_by, "next_stage": f.stage + 1 if f.held else None,
             "goal": f.inputs["goal"], "goal_when": f"{_when(f.goal_day)} {f.goal_day.year}" if f.goal_day else "",
             "maintaining": bool(trained) and trained[0]["mode"] == "maintain", "unset": unset}
+
+
+def own_outlook(user, today, own):
+    """The same page for a member's own program (#66): the weeks its file plans, from where the member is now."""
+    from . import programs
+    versions = list(PlanVersion.objects.filter(user=user).order_by("-number"))
+    data = programs.current(user).data
+    began = max(programs._stage_versions(versions, own)[-1].effective_date, dt.date.fromisoformat(own["starts"]))
+    k, done = own["stage"] - 1, max(0, (today - began).days // 7)
+    status = programs.status(user, versions, today)["decision"]
+    left = 0 if status in ("ready", "program_end") else max(1, data["stages"][k]["weeks"] - done)  # not ready yet: the stage gets longer
+    return program_year(user, data, max(today, began), k, left)
+
+
+def program_year(user, data, start, k=0, left=None):
+    """A program file spread over the months ahead, in the shape of `outlook`. Also the preview before it is approved."""
+    from . import program_file as F
+    profile, begins, spans = user.profile, start, []
+    for i, s in enumerate(data["stages"][k:], start=k):
+        days = 7 * (s["weeks"] if i > k or left is None else left)
+        if days:
+            spans.append((i, begins, begins + dt.timedelta(days=days - 1)))
+            begins += dt.timedelta(days=days)
+    if not spans:  # the end of the last stage: it goes on until the member loads something new
+        spans = [(k, start, start + dt.timedelta(days=27))]
+    last = spans[-1][2]
+    check_ins, unset = _check_ins(user, start, last)
+    total, seen, months = max(1, (last - start).days), set(), []
+    first = start.replace(day=1)
+    while first <= last:
+        end = _next_month(first) - dt.timedelta(days=1)
+        here = [i for i, a, b in spans if a <= end and b >= first]
+        new = [x["id"] for i in here for w in data["stages"][i]["workouts"] for x in w["exercises"]]
+        fresh = [x for x in dict.fromkeys(new) if x not in seen]
+        months.append({"label": f"{first:%B %Y}", "stages": [f"Stage {i + 1} · {data['stages'][i]['name']}" for i in here],
+                       "main": [], "checks": [], "new": [_name(x) for x in fresh] if seen else [],
+                       "check_ins": [{"label": n, "days": _days_text(m)} for n, v in check_ins.items() if (m := [d for d in v if first <= d <= end])],
+                       "week": [{"title": f"{F.DAY_NAMES[w['day']]} · {w['title']}",
+                                 "minutes": -(-engine.day_seconds([F.stored(x) for x in w["exercises"]]) // 60),
+                                 "rows": [own_row(x) for x in w["exercises"]]} for w in data["stages"][here[-1]]["workouts"]]})
+        seen |= set(new)
+        first = _next_month(first)
+    rows = [{"n": i + 1, "name": data["stages"][i]["name"], "now": i == k and left is not None, "when": f"{_when(a)} {a.year}",
+             "left": round((a - start).days / total * 100), "width": max(2, round((b - a).days / total * 100))} for i, a, b in spans]
+    return {"months": months, "stages": rows, "held": [], "held_by": [], "next_stage": None, "goal": None, "goal_when": "", "maintaining": False,
+            "unset": unset, "program": data["name"], "until": f"{_when(last)} {last.year}", "days": len(profile.strength_day_list)}
+
+
+def own_row(x):
+    """One exercise of a program file in words: "Bodyweight squat 2 × 8, up to 12"."""
+    from . import program_file as F
+    unit = F.unit_of(x["id"])
+    s = "s" if unit == "seconds" else ""
+    side = " each side" if engine.EXERCISES[x["id"]].get("per_side") else ""
+    more = {"add_reps": f", up to {x.get('up_to')}{s}", "add_time": f", up to {x.get('up_to')}{s}",
+            "add_weight": f", up to {x.get('up_to')}, then the next weight", "add_sets": f", up to {x.get('up_to')}{s}, then another set"}
+    return f"{_name(x['id'])} {x['sets']} × {x[unit]}{s}{side}{more.get(x['progress'], '')}"
 
 
 def _stages_in(month):

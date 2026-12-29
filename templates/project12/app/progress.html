@@ -21,13 +21,13 @@
       <button class="p12-btn">Save test</button>
     </form>
     {% else %}
-    <section class="p12-panel" aria-label="Goal">
+    {% if not own_program %}<section class="p12-panel" aria-label="Goal">
       <span style="font-weight:700;color:var(--p12-muted)">Strict pull-ups, last test</span>
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="p12-mono" style="font-size:4rem;font-weight:700;line-height:1">{{ goal.last_test }}</span><span style="font-size:1.25rem;font-weight:700;color:var(--p12-muted)">of {{ goal.target }}</span>{% if goal.delta_text %}<span style="margin-left:auto;font-weight:700;color:var(--p12-done)">{{ goal.delta_text }}</span>{% endif %}</div>
       <div class="p12-goalbar" style="--n:{{ goal.target }}" aria-hidden="true">{% for on in goal_ticks %}<span{% if on %} class="is-on"{% endif %}></span>{% endfor %}</div>
       <span style="font-size:.9375rem;color:var(--p12-muted)">{{ goal.next_test_text }}</span>
     </section>
-    <div class="p12-stat-row">{% for label, value, note in stats %}<div class="p12-stat"><span>{{ label }}</span><strong>{{ value }}</strong><span style="font-size:.8125rem;color:var(--p12-muted)">{{ note }}</span></div>{% endfor %}</div>
+    {% endif %}<div class="p12-stat-row">{% for label, value, note in stats %}<div class="p12-stat"><span>{{ label }}</span><strong>{{ value }}</strong><span style="font-size:.8125rem;color:var(--p12-muted)">{{ note }}</span></div>{% endfor %}</div>
 
     <section class="p12-panel">
       <h2 style="margin:0;font-size:1.1875rem">Pull-up tests</h2>
