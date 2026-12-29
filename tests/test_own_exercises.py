@@ -84,7 +84,7 @@ def test_safety_answers_hold_for_own_exercises_whatever_the_file_says(member, cl
 def test_nothing_exists_before_approval_and_all_of_it_after(member, clock, monkeypatch):
     d = load(member, with_own(own(video=VIDEO), SWING))
     assert not Exercise.every.filter(program__isnull=False).exists()
-    seen, before = programs.digest(d), state(member)
+    seen, before = programs.token(d), state(member)
     monkeypatch.setattr(planner, "regenerate", lambda *a, **k: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         programs.approve(member, seen, clock.day)
@@ -95,7 +95,7 @@ def test_nothing_exists_before_approval_and_all_of_it_after(member, clock, monke
 @pytest.mark.django_db
 def test_own_exercises_train_and_progress_like_others(member, clock):
     p = begin(member, with_own(own(), SWING))
-    begin_again = programs.approve(member, programs.digest(p), clock.day)
+    begin_again = programs.approve(member, p.previous["seen"], clock.day)
     assert begin_again.pk == p.pk and Exercise.every.filter(program=p).count() == 2
     crunch, swing = (library.installed_slug(p.pk, x) for x in ("my-reverse-crunch", "my-swing"))
     assert loads.options(swing, member.profile.strength_gear) == ["5 kg dumbbell", "8 kg dumbbell"] and library.takes(crunch) == ()

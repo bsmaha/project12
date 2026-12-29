@@ -102,3 +102,19 @@ def test_home_features_open_one_at_a_time_without_javascript(new_page):
     page.goto("/")
     page.locator("#nutrition summary").click()
     assert page.locator("#nutrition li").first.is_visible() and not page.locator("#training li").first.is_visible()
+
+
+@pytest.mark.parametrize("width", [320, 412, 1280])
+def test_home_with_two_ways_to_start(new_page, settings, width):
+    settings.P12_OWN_PROGRAM = settings.P12_FULL_BODY = settings.PROJECT12_COACH_ENABLED = settings.P12_MCP_ENABLED = True
+    page = new_page(viewport={"width": width, "height": 846})
+    page.goto("/")
+    page.evaluate("() => Promise.all([...document.images].map(i => { i.loading = 'eager'; return i.decode(); }))")
+    assert no_overflow(page)
+    shot(page, f"home-own-{width}")
+    page.get_by_role("link", name="Choose your path").click()
+    page.wait_for_timeout(100)
+    assert 0 <= page.get_by_role("heading", name="Two ways to start").bounding_box()["y"] < 846
+    for path in ["Follow Project12", "Build your own"]:
+        assert page.get_by_role("link", name=path, exact=True).get_attribute("href") == "/account/signup/"
+    assert not page.errors

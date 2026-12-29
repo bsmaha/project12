@@ -73,7 +73,7 @@ def load(u, data=None, answers=ANSWERS):
 
 def begin(u, data=None, day=None, answers=ANSWERS):
     d = load(u, data, answers)
-    return programs.approve(u, programs.digest(d), day or u.profile.today())
+    return programs.approve(u, programs.token(d), day or u.profile.today())
 
 
 def problems(u, data, answers=ANSWERS):
@@ -245,7 +245,7 @@ def test_approving_starts_it_once_and_keeps_the_past(member, clock):
     done = Member(member, clock).train()
     clock.day += DAY  # Wednesday
     d = load(member)
-    seen = programs.digest(d)
+    seen = programs.token(d)
     p = programs.approve(member, seen, clock.day)
     versions = PlanVersion.objects.filter(user=member).count()
     assert programs.approve(member, seen, clock.day).pk == p.pk and PlanVersion.objects.filter(user=member).count() == versions
@@ -275,7 +275,7 @@ def test_a_later_start_leaves_the_days_before_it(member, clock):
 @pytest.mark.django_db
 def test_refusals(member, clock):
     d = load(member)
-    seen, before = programs.digest(d), state(member)
+    seen, before = programs.token(d), state(member)
     for day in (clock.day - DAY, clock.day + 29 * DAY):
         with pytest.raises(programs.Refused, match="start date"):
             programs.approve(member, seen, day)
@@ -292,7 +292,7 @@ def test_refusals(member, clock):
 @pytest.mark.django_db
 def test_a_failure_halfway_leaves_everything_as_it_was(member, clock, monkeypatch):
     d = load(member)
-    seen, before = programs.digest(d), state(member)
+    seen, before = programs.token(d), state(member)
     monkeypatch.setattr(planner, "regenerate", lambda *a, **k: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         programs.approve(member, seen, clock.day)
@@ -509,3 +509,265 @@ def test_names_from_a_file_are_shown_as_text(member, client_for):
     load(member, data)
     html = client_for(member).get(reverse("own_program_preview")).content.decode()
     assert "Strong &amp; steady" in html and "5 &gt; 3" in html
+
+
+# ---- MA's review of PR 70 ---------------------------------------------------------------------------------------------
+
+def one_a_week(*days):
+    """A stage whose key lift, the squat at 2 × 12, is trained on the given days, and a last stage."""
+    return file(stages=[stage("One", *days, weeks=4, done=("squat", 2, 12)), stage("Two", *days, weeks=48, done=None)])
+
+
+def attempts(u, clock, *rows, load=""):
+    """Finished squat workouts, two days apart, ending today: (sets, target, how it went)."""
+    from training.models import Exercise, SessionExercise
+    v = planner.latest_version(u)
+    ScheduledSession.objects.filter(user=u, plan_version=v).delete()
+    for n, (sets, target, how, *more) in enumerate(rows):
+        day = clock.day - 2 * DAY * (len(rows) - 1 - n)
+        weekday, w = more[0] if more else 0, more[1] if len(more) > 1 else load
+        s = ScheduledSession.objects.create(
+            user=u, plan_version=v, date=day, original_date=dt.date(2027, 1, 4) + weekday * DAY, kind="strength", title="x", week=1, day_number=1, seq=n,
+            status="completed", started_at=clock.now(), finished_at=clock.now(), difficulty="hard" if how == "hard" else "easy",
+            discomfort="stopped" if how == "pain" else "none", short=how == "short")
+        a = SessionExercise.objects.create(session=s, order=1, exercise=Exercise.objects.get(slug="goblet-squat" if w else "squat"), sets_planned=sets, target=target)
+        for i in range(sets):
+            open_ = how == "incomplete" and i == sets - 1
+            SetResult.objects.create(attempt=a, number=i + 1, target=target, actual=None if open_ else target - (how == "under"), load=w,
+                                     status="pending" if open_ else "completed", logged_at=None if open_ else clock.now())
+
+
+C, U = "comfortable", "under"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("rows, met", [
+    ([(2, 12, C), (2, 12, C)], True),
+    ([(2, 12, C)], False),
+    ([(2, 12, C), (2, 12, C), (2, 12, "hard")], False),
+    ([(2, 12, C), (2, 12, C), (2, 12, U)], False),
+    ([(2, 12, C), (2, 12, C), (2, 12, "incomplete")], False),
+    ([(2, 12, C), (2, 12, C), (2, 12, "pain")], False),
+    ([(2, 12, C), (2, 12, "hard"), (2, 12, C)], False),
+    ([(2, 12, C), (2, 12, C), (2, 14, "hard")], False),  # after a step up as well
+    ([(2, 12, C), (2, 12, C), (2, 12, U), (2, 12, C)], False),
+    ([(2, 12, C), (2, 12, C), (2, 12, U), (2, 12, C), (2, 12, C)], True),
+    ([(2, 12, C), (2, 10, C), (2, 12, C)], False),  # the same workout went back in between
+    ([(2, 12, C), (2, 12, C), (2, 10, C)], False),
+    ([(2, 12, C), (2, 14, C)], True),  # a step up that went well
+    ([(2, 12, C, 0), (2, 8, C, 2), (2, 12, C, 0)], True),  # Wednesday is the file's lighter day
+    ([(2, 12, C, 0), (2, 8, "hard", 2), (2, 12, C, 0)], False),
+    ([(2, 12, C), (2, 12, "short"), (2, 12, C)], True),
+    ([(2, 12, C), (2, 12, C), *[(2, 8, C, 2)] * 15], False),  # more than four weeks ago
+])
+def test_moving_on_takes_two_fresh_good_workouts_in_a_row(member, clock, rows, met):
+    begin(member, one_a_week(("mon", ex("squat")), ("wed", ex("squat", up_to=9))))
+    clock.day += 60 * DAY
+    attempts(member, clock, *rows)
+    v = planner.latest_version(member)
+    assert programs._move_on(member, [v], {"exercise": "squat", "sets": 2, "reps": 12}, clock.day)[0] == ("met" if met else "not_yet")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("last, met", [(C, True), ("hard", False)])
+def test_a_heavier_weight_after_the_mark_keeps_it_reached(member, clock, last, met):
+    begin(member, file(stages=[stage("One", ("mon", ex("goblet-squat", progress="add_weight")), done=("goblet-squat", 2, 12)), stage("Two", ("mon", ex("squat")), weeks=40, done=None)]))
+    clock.day += 60 * DAY
+    eight, five = "8 kg dumbbell", "5 kg dumbbell"
+    attempts(member, clock, (2, 12, C, 0, five), (2, 12, C, 0, five), (2, 8, last, 0, eight))
+    v, done = planner.latest_version(member), {"exercise": "goblet-squat", "sets": 2, "reps": 12}
+    assert (programs._move_on(member, [v], done, clock.day)[0] == "met") is met
+    attempts(member, clock, (2, 8, C, 0, eight), (2, 8, C, 0, eight))  # heavy from the start, but never at the mark
+    assert programs._move_on(member, [v], done, clock.day)[0] == "not_yet"
+
+
+@pytest.mark.django_db
+def test_a_stage_closed_after_the_import_is_not_prescribed(member, clock, settings):
+    from training.catalog import EXERCISES
+    late = next(e["slug"] for e in EXERCISES if e["stage"] > 1 and e.get("unit", "reps") == "reps" and not e.get("overhead")
+                and engine.usable(e["slug"], engine.inputs(programs.as_trained(member.profile, ANSWERS))))
+    data = file(stages=[stage("One", ("mon", ex("squat"), ex("band-row")), done=("squat", 2, 12)),
+                        stage("Two", ("mon", ex("squat"), ex(late, n=3, up_to=5)), weeks=20, done=("squat", 2, 12)),
+                        stage("Three", ("mon", ex(late, n=3, up_to=5)), weeks=20, done=None)])
+    begin(member, data)
+    settings.P12_ACTIVE_STAGES = "1"
+    v = planner.latest_version(member)
+    for k in (1, 2):
+        t = programs.template(v.template["meta"]["program"]["id"], data, k, clock.day, member.profile, v.template)
+        assert all(engine.EXERCISES[i["exercise"]]["stage"] == 1 for i in engine.items_of(t))
+    m = Member(member, clock)
+    for _ in range(40):
+        m.train()
+        for s in adjust.suggestions(member):
+            if s["kind"] == "stage_up" and engine.EXERCISES[late]["name"] not in s["text"]:
+                pytest.fail("the change to the next stage isn't shown")
+        clock.day += DAY
+    planned = ScheduledSession.objects.filter(user=member, date__gte=clock.day, kind="strength")
+    assert planned and all(a.exercise.stage == 1 for s in planned for a in s.attempts.select_related("exercise"))
+
+
+@pytest.mark.django_db
+def test_a_next_stage_with_nothing_left_stays_closed(member, clock, settings, monkeypatch):
+    begin(member, file(stages=[stage("One", ("mon", ex("squat")), done=("squat", 2, 12)), stage("Two", ("mon", ex("band-row")), weeks=40, done=None)]))
+    member.profile.equipment = []
+    member.profile.save()
+    monkeypatch.setitem(engine.ALTERNATIVES, "band-row", [])
+    checks = {c["code"]: c["status"] for c in engine.stage_status(member, clock.day)["checks"]}
+    assert checks["equipment"] == "blocked"
+
+
+def loaded(u):
+    return {d["day"]: next(i.get("load", "") for i in d["items"] if i["exercise"] == "goblet-squat") for d in planner.latest_version(u).template["strength"]}
+
+
+@pytest.mark.django_db
+def test_a_first_weight_never_touches_another_day(member, clock):
+    """Two days with the same numbers: one has a working weight, the other none yet."""
+    begin(member, file(stages=[stage("One", ("mon", ex("goblet-squat")), ("wed", ex("goblet-squat")), weeks=52, done=None)]))
+    v = planner.latest_version(member)
+    v.template["strength"][0]["items"][0]["load"] = "8 kg dumbbell"
+    v.save()
+    clock.day += 14 * DAY
+    from training.models import SessionExercise
+    attempts(member, clock, (2, 8, C, 0, "8 kg dumbbell"))
+    SessionExercise.objects.update(load="8 kg dumbbell")
+    assert [s for s in adjust.suggestions(member) if s["kind"] == "load"] == []  # Monday's weight says nothing about Wednesday
+    clock.day += DAY
+    s = ScheduledSession.objects.create(user=member, plan_version=v, date=clock.day, kind="strength", title="x", week=1, day_number=1, seq=9,
+                                        status="completed", started_at=clock.now(), finished_at=clock.now(), difficulty="easy", discomfort="none")
+    a = SessionExercise.objects.create(session=s, order=1, exercise=SessionExercise.objects.first().exercise, sets_planned=2, target=8)
+    for i in (1, 2):
+        SetResult.objects.create(attempt=a, number=i, target=8, actual=8, load="5 kg dumbbell", status="completed", logged_at=clock.now())
+    first = next(s for s in adjust.suggestions(member) if s["kind"] == "load")
+    assert "2 × 8 with 5 kg dumbbell" in first["text"]
+    adjust.decide(member, first["key"], accept=True)
+    assert loaded(member) == {"mon": "8 kg dumbbell", "wed": "5 kg dumbbell"}
+
+
+@pytest.mark.django_db
+def test_two_working_weights_step_up_apart(member, clock):
+    begin(member, file(stages=[stage("One", ("mon", ex("goblet-squat")), ("wed", ex("goblet-squat")), weeks=52, done=None)]))
+    v = planner.latest_version(member)
+    for d, w in zip(v.template["strength"], ("8 kg dumbbell", "5 kg dumbbell"), strict=True):
+        d["items"][0]["load"] = w
+    v.save()
+    clock.day += 14 * DAY
+    attempts(member, clock, (2, 8, C, 0, "8 kg dumbbell"), (2, 8, C, 2, "5 kg dumbbell"), (2, 8, C, 0, "8 kg dumbbell"))
+    ups = [s for s in adjust.suggestions(member) if s["kind"] == "progress"]
+    assert len(ups) == 1 and "8 kg" in ups[0]["text"] and "8kgdumbbell" in ups[0]["key"]
+    adjust.decide(member, ups[0]["key"], accept=True)
+    assert [int(d["items"][0]["target"]) for d in planner.latest_version(member).template["strength"]] == [10, 8]
+    assert loaded(member) == {"mon": "8 kg dumbbell", "wed": "5 kg dumbbell"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("change", ["equipment", "gear", "safety", "days", "plan", "known", "draft"])
+def test_a_change_after_the_preview_needs_a_new_look(member, clock, client_for, change):
+    d = load(member)
+    c = client_for(member)
+    seen = c.get(reverse("own_program_preview")).context["seen"]
+    p = type(member.profile).objects.get(user=member)
+    if change == "equipment":
+        p.equipment = ["low_bar"]
+    elif change == "gear":
+        p.strength_gear = {"unit": "kg", "pairs": [5], "singles": [], "kettlebells": [], "bench": False}
+    elif change == "safety":
+        p.gentle_start = True
+    elif change == "days":
+        p.strength_days = "mon,thu"
+    elif change == "known":
+        p.pullups_known, p.current_pullups = True, 7
+    elif change == "draft":
+        d.data["name"] = "Another"
+        d.save()
+    elif change == "plan":
+        planner.regenerate(member, planner.new_version(member, planner.latest_version(member).template, "settings", clock.day, "x", stage=1), clock.day)
+    p.save()
+    before = state(member)
+    r = c.post(reverse("own_program_start"), {"seen": seen, "start_date": clock.day.isoformat()}, follow=True)
+    assert state(member) == before and programs.current(member) is None and b"changed since this preview" in r.content
+    if change == "equipment":
+        assert "added to your equipment: " in r.content.decode()
+    if change == "gear":
+        assert "your weights become: dumbbell pairs 5 8 kg. Now: dumbbell pairs 5 kg." in r.content.decode()
+    c.post(reverse("own_program_start"), {"seen": r.context["seen"], "start_date": clock.day.isoformat()})  # seen again, so it's their choice
+    c.post(reverse("own_program_start"), {"seen": r.context["seen"], "start_date": clock.day.isoformat()})
+    assert programs.current(member) and Program.objects.filter(user=member).count() == 1
+
+
+@pytest.mark.django_db
+def test_notes_show_volume_recovery_and_later_jumps(member, client_for):
+    big = [ex("squat", 8, 8, up_to=8, rest=30), ex("goblet-squat", 8, 8, "hold", rest=30), ex("band-row", 8, 8, "hold", rest=30)]
+    data = file(minutes=60, stages=[
+        stage("Start", ("mon", ex("squat")), ("wed", ex("band-row")), ("fri", ex("squat")), done=("squat", 2, 12)),
+        stage("Big", ("mon", *big), ("tue", *big), ("fri", *big), weeks=48, done=None)])
+    errors, notes, _ = programs.check(member, data, {**ANSWERS, "minutes": 60})
+    text = " ".join(notes)
+    assert errors == [] and "takes longer" not in text  # it fits the time, and still says how much it is
+    for said in ("Stage 2 goes above Project12's usual numbers: Bodyweight squat up to 8 × 8", "sets of ", "days in a row (Monday and Tuesday)", "They repeat ",
+                 "Stage 2 is a big step up: Bodyweight squat starts at 8 × 8, after at most 2 × 12", "Stage 2 starts with 72 sets a week, after at most 6 in stage 1"):
+        assert said in text, (said, notes)
+    assert not [n for n in notes if n.startswith("Stage 1")]
+    load(member, data, {**ANSWERS, "minutes": 60})
+    page = client_for(member).get(reverse("own_program_preview")).content.decode()
+    assert "Stage 2 is a big step up" in page and page.index("Stage 2 is a big step up") < page.index("Approve and start")
+
+
+@pytest.mark.django_db
+def test_pull_ups_in_a_later_stage_are_noted_now_and_when_it_opens(member, clock):
+    answers = {**ANSWERS, "equipment": ["high_bar"]}
+    data = file(stages=[stage("One", ("mon", ex("squat")), done=("squat", 2, 12)), stage("Two", ("mon", ex("pull-up", 3, 10, up_to=12)), weeks=48, done=None)])
+    assert any("in stage 2 asks for sets of 10 strict pull-ups" in n for n in programs.check(member, data, answers)[1])
+    begin(member, data, answers=answers)
+    m = Member(member, clock, capacity=20)
+    for _ in range(90):
+        m.train()
+        up = next((s for s in adjust.suggestions(member) if s["kind"] == "stage_up"), None)
+        if up:
+            break
+        for x in adjust.suggestions(member):
+            adjust.decide(member, x["key"], accept=True)
+        clock.day += DAY
+    assert "asks for sets of 10 strict pull-ups" in up["text"]
+
+
+@pytest.mark.django_db
+def test_no_workout_ever_grows_past_the_longest_one(member, clock):
+    rows = [ex(x, 6, 20, up_to=99, rest=120) for x in ("squat", "wall-push-up", "glute-bridge", "band-row", "goblet-squat")]
+    data = file(minutes=240, stages=[stage("Long", ("mon", *rows), weeks=52, done=None)])
+    assert programs.check(member, data, ANSWERS)[0] == []
+    rows += [ex(x, 6, 20, up_to=99, rest=240) for x in ("incline-push-up", "sit-to-stand", "split-squat", "reverse-lunge")]
+    assert "Stage 1, mon: grows to about" in problems(member, data | {"stages": [stage("Long", ("mon", *rows), weeks=52, done=None)]})
+    # a set more is never offered past it, and an alternative that takes longer gets fewer sets
+    item = {"exercise": "squat", "sets": 8, "target": 99, "up_to": 99, "start": 99, "start_sets": 8, "progress": "add_sets", "rest_seconds": 600}
+    t = {"strength": [{"day": "mon", "items": [dict(item), {**item, "exercise": "glute-bridge", "sets": 6}]}]}
+    assert engine.fullest(t["strength"][0]["items"]) < 240 * 60
+    third = {**item, "exercise": "wall-push-up", "sets": 3, "start_sets": 3, "rest_seconds": 600}
+    t["strength"][0]["items"].append(third)
+    while engine.fullest(t["strength"][0]["items"], third) <= 240 * 60:
+        third["sets"] += 1
+    kind, change, _ = engine.decide_own(t, ("wall-push-up", third["sets"], 99, ""), [C, C], {"stage": 5, "inputs": {}}, 240)
+    assert change is None and kind in ("hold", "ceiling")
+    assert engine.fullest(programs._within_time([{**item, "exercise": x} for x in ("squat", "glute-bridge", "wall-push-up", "goblet-squat")])) <= 240 * 60
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["\x00", "\\ud800", "\x07", "\u202e", "\uffff"])
+def test_text_that_cannot_be_saved_is_refused_and_the_draft_stays(member, client_for, bad):
+    half = bad.startswith("\\")
+    bad = "\ud800" if half else bad  # half an emoji: only an escape in the file can hold it
+    load(member)
+    before, c = state(member), client_for(member)
+    for change in (lambda d: d.update(name=f"A{bad}B"), lambda d: d["stages"][0].update(purpose=bad), lambda d: d.update({f"x{bad}": 1}),
+                   lambda d: d["stages"][0]["workouts"][0].update(day=bad), lambda d: d["stages"][0]["workouts"][0]["exercises"][0].update(id=f"squat{bad}")):
+        data = file()
+        change(data)
+        raw = json.dumps(data)
+        for body in ({"text": raw}, {"file": SimpleUploadedFile("p.json", raw.encode())}):
+            r = c.post(reverse("own_program_load"), body)
+            assert r.status_code == 400 and state(member) == before
+            assert bad not in r.context["fix"] and r.context["errors"]
+    for field in () if half else ("goal", "notes"):
+        r = c.post(reverse("own_program_questions"), {"goal": "Stronger", "days": ["mon"], "minutes": 20, field: f"More{bad}"})
+        assert "can&#x27;t be saved" in r.content.decode() and state(member) == before
+    assert programs.save_file(member, json.dumps(file(name="Fuerza 💪 – año"))) == []

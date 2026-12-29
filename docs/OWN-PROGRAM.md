@@ -13,7 +13,7 @@ Server switch: `P12_OWN_PROGRAM` (off by default). Code: `training/program_file.
 | Prompt | Shown in full, copied by the member. It holds only those answers, the pull-ups they can do, "no hanging" if their safety answers say so, and the exercises they can use | Nothing |
 | Load | One file or a pasted answer (text around the JSON is fine), up to 128 KB, with or without the questions | The checked draft, or nothing |
 | Preview | Every stage, a typical week, the months ahead, notes, what changes in the settings | Nothing |
-| Approve | A start date from today to four weeks ahead | Everything in one transaction. A second tap starts nothing twice |
+| Approve | A start date from today to four weeks ahead | Everything in one transaction. The preview stands for this draft, the current plan and the settings it was checked with; when one changed, nothing starts and the preview comes again. A second tap starts nothing twice |
 
 ## The file: `project12.program.v1`
 
@@ -46,10 +46,20 @@ gives them as the usual ones.
 
 **Stops a file**: it isn't readable or complete, has unknown fields, exercises or days, needs equipment or weights that aren't listed, goes
 against the member's own safety answers, or has numbers the app can't run (over 10 sets, 99 reps, 600 seconds, 15 exercises or 4 hours a
-workout). Every problem is named with its stage, day and exercise, in one message to paste back to the AI.
+workout, also with every exercise at its `up_to`), or text that can't be saved (control characters, half an emoji, marks that turn the reading
+direction). These numbers are what the format can hold. Nobody reviewed them, and they don't mean that a dose is safe or right. Every problem is named with its stage, day and exercise, in one message to paste back to the AI.
 
-**Only a note in the preview**: workouts longer than the chosen time (with a message to have them shortened), a week without a rest day,
-strict pull-ups above what was ever logged, changed training days, a program much shorter than a year.
+**Only a note in the preview**: workouts longer than the chosen time (with a message to have them shortened), changed training days, a
+program much shorter than a year, and for every stage (`program_file.stage_notes`):
+
+- sets or reps above what the Project12 plan itself uses for the exercise;
+- more than 20 sets a week of one type of movement;
+- workouts on days in a row, with the exercises they repeat, or no rest day at all;
+- an exercise, or the week, that starts with at least half more than the stage before reached;
+- strict pull-ups above what was logged, or above what the stages before reach.
+
+The notes of a stage come back in the question to open it, worked out again with what the member has logged by then. The thresholds only
+decide when something is pointed out. No professional set them.
 
 ## Running it: the same engine
 
@@ -58,8 +68,13 @@ A stage is an ordinary plan version. Calendar, workouts, timers, logging, sugges
 
 - Progress: `hold`, `add_reps`, `add_time`, `add_weight` (the next weight the member listed), `add_sets` (up to two more, while the time
   allows). Each step needs comfortable workouts and the member's yes. The same exercise can follow another rule on another day.
+- No step makes a workout longer than 4 hours. A weight belongs to one day: a first weight or a step up on Monday leaves Wednesday as it is,
+  and only workouts with that day's numbers and weight count for it.
 - Next stage: 75 % of the stage's planned workouts done in full, `move_on_when` comfortable twice in a row, no pain in 14 days, and the
-  member's yes. The weeks in the file only make the estimated dates. After the last stage it goes on until the member loads something new.
+  member's yes. Both workouts are from the last four weeks. A hard, unfinished, painful or under-target one starts the row again, at any
+  numbers, and so does going back below the mark. A step up that goes well keeps it: more reps, or a heavier weight after the mark was
+  reached. A lighter weekday that was never at the mark is left out. The next stage is built with today's settings and open stages first:
+  what changes is in the question, and it stays closed when a workout or its own `move_on_when` can't be done. The weeks in the file only make the estimated dates. After the last stage it goes on until the member loads something new.
 - Changed equipment, weights or safety answers rebuild the stage with its progress. Approved alternatives take over, or the exercise is left out.
 - Before the start date the days belong to the old plan. A paused plan stays paused, and no program starts on it.
 - Leaving goes back to the Project12 plan with the days and length from before. Logged workouts never change.

@@ -4,7 +4,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
-from core import features
+from core import features, launch
 from training import catalog, stages
 from training.models import Exercise, ExerciseVideo
 from training.presenters import video_queue
@@ -42,8 +42,10 @@ RULES = [("Two or more similar sessions felt comfortable, with no symptoms the n
 
 
 def home(request):
-    return render(request, "project12/public/home.html", {"equipment_rows": EQUIPMENT_ROWS, "ladder_middle": range(9, 1, -1),
-                                                          "groups": features.groups()})
+    ctx = {"equipment_rows": EQUIPMENT_ROWS, "ladder_middle": range(9, 1, -1), "groups": features.groups(), "own": settings.P12_OWN_PROGRAM}
+    if settings.P12_OWN_PROGRAM:
+        ctx |= launch.HOME_WITH_OWN_PROGRAM | {"og_image": launch.og_image("og-card-own.png")}
+    return render(request, "project12/public/home.html", ctx)
 
 
 def program(request):

@@ -8,6 +8,7 @@ engine can't do exactly as written is an error, in words the member can send bac
 import json
 import math
 import re
+import unicodedata
 
 from . import catalog, engine, library, loads
 from . import stages as S
@@ -15,13 +16,15 @@ from . import stages as S
 FORMAT = "project12.program.v1"
 MAX_BYTES = 128 * 1024
 MINUTES = (10, 15, 20, 30, 45, 60, 75, 90, 120)  # to choose from; a file may have any number up to the longest workout
-MAX_MINUTES = 240
+MAX_MINUTES = engine.OWN_MAX_MINUTES
 MIN_STAGES, MAX_STAGES = 1, 8
 MIN_STAGE_WEEKS, MAX_STAGE_WEEKS = 1, 52
 MIN_WEEKS, MAX_WEEKS, YEAR_WEEKS = 4, 60, 52
 MAX_EXERCISES = 15
 REST = (10, 600)
 MAX_ERRORS = 25
+# When the preview points something out. These start a note, nothing else: they are not limits, and no professional set them.
+WEEKLY_SETS, JUMP, FEW_SETS = 20, 1.5, 10
 FULL_SHARE = 0.75  # of a stage's planned workouts done in full before the next stage can open
 STRICT = ("pull-up", "chin-up")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -100,6 +103,29 @@ def rules_for(slug):
     return ["hold", first] + (["add_weight"] if library.takes(slug) else []) + ["add_sets"]
 
 
+def bad_text(s):
+    """Whether text holds something that can't be saved or shown: control characters, half characters (surrogates), marks that turn
+    the reading direction around, and code points that aren't characters."""
+    return any((unicodedata.category(c) in ("Cc", "Cs") and c not in "\n\r\t") or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+               or ord(c) & 0xfffe == 0xfffe for c in s)
+
+
+def _bad_place(data):
+    """Where the first unusable text in a file is, in words, or None."""
+    stack = [(data, "The file")]
+    while stack:
+        value, where = stack.pop()
+        if isinstance(value, str) and bad_text(value):
+            return where
+        if isinstance(value, dict):
+            if any(bad_text(k) for k in value):
+                return where + ", a field name"
+            stack += [(v, f"{where}, {k[:30]}") for k, v in value.items()]
+        elif isinstance(value, list):
+            stack += [(v, f"{where} {n}") for n, v in enumerate(value, start=1)]
+    return None
+
+
 def _whole(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
@@ -141,6 +167,10 @@ class _Check:
         from .exchange import _has_html
         if not isinstance(data, dict):
             self.error("", "The file must be one JSON object.")
+            return None
+        place = _bad_place(data)
+        if place:  # first, so that no message repeats it
+            self.error(place, "has characters that can't be saved, such as a control character or half of an emoji. Write it again as plain text.")
             return None
         if data.get("format") != FORMAT:
             self.error("", f"\"format\" must be exactly \"{FORMAT}\".")
@@ -266,14 +296,11 @@ class _Check:
             if days != now:
                 self.warnings.append(f"Training days change to {', '.join(DAY_NAMES[d] for d in days)}" + (f" in stage {i}." if i > 1 else "."))
             now = days
-        if any(len(s["workouts"]) == 7 for s in out["stages"]):
-            self.warnings.append("It has a workout on all seven days, so there is no rest day.")
         self.warnings += self.long_days(out)
-        for w in out["stages"][0]["workouts"]:  # later stages are checked against a recorded number when they open
-            for it in w["exercises"]:
-                if it["id"] in STRICT and it["reps"] > (self.known or 0):
-                    self.warnings.append(f"{DAY_NAMES[w['day']]} in stage 1 asks for sets of {it['reps']} strict pull-ups or chin-ups. " + (
-                        f"The most you've told us or logged is {self.known}." if self.known else "You haven't told us or logged any yet."))
+        best = self.known
+        for i, s in enumerate(out["stages"]):
+            self.warnings += stage_notes(out["stages"], i, self.inp, best, planned=i > 0 and best != self.known)
+            best = max([best or 0, *(x.get("up_to", x["reps"]) for w in s["workouts"] for x in w["exercises"] if x["id"] in STRICT)]) or best
 
     def long_days(self, out):
         """One note per stage with workouts over the time the member has. They decide: it never stops a file."""
@@ -310,6 +337,11 @@ class _Check:
         done = s.get("move_on_when")
         if done is not None or n < of:
             out["move_on_when"] = self.move_on(done, found, where)
+        for w in found:  # what the workout grows to counts as well
+            secs = engine.fullest([stored(i, out.get("move_on_when")) for i in w["exercises"]])
+            if secs > MAX_MINUTES * 60 >= engine.day_seconds([stored(i) for i in w["exercises"]]):
+                self.error(f"{where}, {w['day']}", f"grows to about {math.ceil(secs / 60)} minutes once every exercise is at its up_to. A workout can't be longer "
+                                                   f"than {MAX_MINUTES} minutes, at any point.")
         return out
 
     def workout(self, w, where):
@@ -412,6 +444,74 @@ def check(data, inp, known=None):
     if len(errors) > MAX_ERRORS:
         errors = errors[:MAX_ERRORS] + [f"And {len(errors) - MAX_ERRORS} more problems of the same kind."]
     return errors, c.warnings, out if not errors else None
+
+
+def _tops(it):
+    """(sets, amount) an exercise can grow to in its stage."""
+    more = engine.OWN_MORE_SETS if it["progress"] == "add_sets" else 0
+    return min(engine.OWN_MAX_SETS, it["sets"] + more), it.get("up_to", it[unit_of(it["id"])])
+
+
+def _listed(words):
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _by_type(stage, grown):
+    out = {}
+    for w in stage["workouts"]:
+        for x in w["exercises"]:
+            kind = engine.EXERCISES[x["id"]]["pattern"].lower()
+            out[kind] = out.get(kind, 0) + (_tops(x)[0] if grown else x["sets"])
+    return out
+
+
+def stage_notes(stages, i, inp, known, planned=False):
+    """What stands out in stage i (from 0): more than the Project12 plan's usual numbers, little recovery, a big step up from before.
+    Shown before the program starts and again before the stage opens. Notes only: it's the member's choice, and no note doesn't mean it's
+    right for them. `known`: strict pull-ups they can do, or with `planned` what the stages before reach."""
+    s, n, out = stages[i], i + 1, []
+    items = [x for w in s["workouts"] for x in w["exercises"]]
+
+    def dose(sets, amount, slug):
+        return f"{sets} × {amount}{'s' if unit_of(slug) == 'seconds' else ''}"
+    above = {}
+    for x in items:
+        (sets, amount), lim = _tops(x), usual(x["id"], inp)
+        if sets > lim["max_sets"] or amount > lim["hi"]:
+            above[x["id"]] = max(above.get(x["id"], (0, 0)), (sets, amount), key=lambda t: t[0] * t[1])
+    if above:
+        out.append(f"Stage {n} goes above Project12's usual numbers: " + "; ".join(
+            f"{engine.EXERCISES[slug]['name']} up to {dose(*top, slug)} (usually up to {dose(usual(slug, inp)['max_sets'], usual(slug, inp)['hi'], slug)})"
+            for slug, top in above.items()) + ".")
+    many = [f"{sets} sets of {kind}" for kind, sets in _by_type(s, True).items() if sets > WEEKLY_SETS]
+    if many:
+        out.append(f"Stage {n} grows to {_listed(many)} exercises a week, which is a lot to recover from.")
+    days = {w["day"]: {x["id"] for x in w["exercises"]} for w in s["workouts"]}
+    pairs = [(a, b) for a, b in zip(DAYS, DAYS[1:] + DAYS[:1], strict=True) if a in days and b in days]
+    if len(days) == 7:
+        out.append(f"Stage {n} has a workout on all seven days, so there is no rest day.")
+    elif pairs:
+        same = [engine.EXERCISES[x]["name"].lower() for x in dict.fromkeys(x["id"] for x in items) if any(x in days[a] & days[b] for a, b in pairs)]
+        out.append(f"Stage {n} has workouts on days in a row ({'; '.join(f'{DAY_NAMES[a]} and {DAY_NAMES[b]}' for a, b in pairs)}), without a rest day between them"
+                   + (f". They repeat {_listed(same)}" if same else "") + ".")
+    if i:
+        jumps = []
+        for slug in dict.fromkeys(x["id"] for x in items):
+            before = next((found for t in reversed(stages[:i]) if (found := [x for w in t["workouts"] for x in w["exercises"] if x["id"] == slug])), [])
+            now = max((x for x in items if x["id"] == slug), key=lambda x: x["sets"] * x[unit_of(slug)])
+            top = max((_tops(x) for x in before), key=lambda t: t[0] * t[1], default=None)
+            if top and now["sets"] * now[unit_of(slug)] >= JUMP * top[0] * top[1]:
+                jumps.append(f"{engine.EXERCISES[slug]['name']} starts at {dose(now['sets'], now[unit_of(slug)], slug)}, after at most {dose(*top, slug)}")
+        if jumps:
+            out.append(f"Stage {n} is a big step up: {'; '.join(jumps)}.")
+        was, starts = sum(_by_type(stages[i - 1], True).values()), sum(_by_type(s, False).values())
+        if starts >= max(FEW_SETS, JUMP * was):
+            out.append(f"Stage {n} starts with {starts} sets a week, after at most {was} in stage {i}.")
+    ask = max(((x["reps"], w["day"]) for w in s["workouts"] for x in w["exercises"] if x["id"] in STRICT), key=lambda t: t[0], default=None)
+    if ask and ask[0] > (known or 0):
+        out.append(f"{DAY_NAMES[ask[1]]} in stage {n} asks for sets of {ask[0]} strict pull-ups or chin-ups. " + (
+            f"The stages before it reach {known}." if planned else f"The most you've told us or logged is {known}." if known else "You haven't told us or logged any yet."))
+    return out
 
 
 def stored(it, done=None):
@@ -544,7 +644,7 @@ THE PROGRAM
 EXERCISES
 Prefer these. Use their IDs exactly as written. Each line: ID | name | type | usual sets | usual reps or seconds | usual rest | progress allowed
 {_library(inp)}
-The usual numbers suit most beginners. You may go outside them when that fits me: 1 to {engine.OWN_MAX_SETS} sets, {engine.OWN_AMOUNT['reps'][0]} to {engine.OWN_AMOUNT['reps'][1]} reps, {engine.OWN_AMOUNT['seconds'][0]} to {engine.OWN_AMOUNT['seconds'][1]} seconds.
+The usual numbers suit most beginners. You may go outside them when that fits me: 1 to {engine.OWN_MAX_SETS} sets, {engine.OWN_AMOUNT['reps'][0]} to {engine.OWN_AMOUNT['reps'][1]} reps, {engine.OWN_AMOUNT['seconds'][0]} to {engine.OWN_AMOUNT['seconds'][1]} seconds. That is only what the app can store, not advice.
 
 If my goal needs an exercise that is not in the list, define it yourself in "exercises" (see FORMAT). Up to {MAX_OWN}, only real, well-known exercises with clear steps.
 

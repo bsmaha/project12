@@ -108,4 +108,7 @@ organization and website.
 The home page lists every feature in five groups (`core/features.py`, #49). A feature behind a server switch reads "Coming
 soon" there until this installation turns it on. When a feature is added, add it there with its switch.
 
+With `P12_OWN_PROGRAM=1` (#66) the home page leads with "My goal. Your program." and two ways to start, with its own description and
+social card (`og-card-own.png`). With it off, the page says nothing about it. `P12_SHARED_PROGRAMS` only changes the label of that feature.
+
 In announcements, only mention what the live home page doesn't mark "Coming soon".
