@@ -111,7 +111,7 @@ def equipment(request):
 
 
 def privacy(request):
-    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS})
+    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM})
 
 
 def safety(request):
