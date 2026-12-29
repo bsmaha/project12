@@ -11,6 +11,7 @@ from django.urls import reverse
 from accounts.views import delete_user
 from conftest import make_user
 from training import engine, exchange, planner, programs, shared
+from training import program_file as F
 from training.models import Program, SharedProgram
 
 from .test_own_exercises import own, with_own
@@ -218,3 +219,23 @@ def test_ladders_and_plain_sentences_are_not_contact_details(member, clock):
 def test_odd_addresses_are_simply_not_found():
     for path in ("/program/shared/%00/", "/program/shared/a%00b/file/", "/program/shared/a.b/", "/program/shared/none/"):
         assert Client().get(path).status_code == 404
+
+
+@pytest.mark.django_db
+def test_a_very_large_program_in_another_alphabet_can_be_used_and_loaded_again(member, clock, client_for):
+    many = [own(id=f"my-move-{n}", name=f"Вправа {n}", steps=["Повільно опускайся вниз. " * 10] * 6) for n in range(39)]
+    data = with_own(*many[:13])
+    for n, w in enumerate(w for s in data["stages"] for w in s["workouts"]):
+        w["exercises"] = [ex("wall-push-up")] + [{**ex("squat"), "id": d["id"]} for d in many[13 * (n % 2):13 * (n % 2) + 13]]
+    data["stages"][1]["workouts"][0]["exercises"][1:] = [{**ex("squat"), "id": d["id"]} for d in many[26:]]
+    data["exercises"] = many
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    assert len(text.encode()) < F.MAX_BYTES < len(json.dumps(data))  # it fits, but not with every letter escaped
+    programs.save_answers(member, ANSWERS)
+    assert programs.save_file(member, text) == []
+    programs.approve(member, programs.token(programs.draft(member)), clock.day)
+    x, u = put(member), other(clock)
+    assert client_for(u).post(reverse("use_shared_program", args=[x.key])).url == reverse("own_program_preview")
+    assert programs.draft(u).data == x.data
+    got = Client().get(reverse("shared_program_file", args=[x.key])).content
+    assert programs.save_file(u, got) == [] and programs.draft(u).data == x.data

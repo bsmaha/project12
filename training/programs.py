@@ -99,11 +99,15 @@ def save_answers(user, answers):
     return d
 
 
-@transaction.atomic
 def save_file(user, raw, notes=None):
-    """Check a file or a pasted answer and keep it for the preview. Returns the errors; with any, nothing is written.
+    """Read a file or a pasted answer and keep it for the preview, like `save_data`."""
+    return save_data(user, F.parse(raw), notes)
+
+
+@transaction.atomic
+def save_data(user, data, notes=None):
+    """Check a program and keep it for the preview. Returns the errors; with any, nothing is written.
     `notes` collects what was left out of the file: the preview reads the kept version, so it can't tell any more."""
-    data = F.parse(raw)
     d = _open_draft(user)
     errors, warnings, clean = check(user, data, d.answers)
     if errors:
