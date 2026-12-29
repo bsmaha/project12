@@ -15,6 +15,33 @@ Both paths share a bounded, consent-controlled coaching context and the existing
 - Both: optional opt-in, data minimization, revocable access, no automatic medical advice, no AI-driven load increases, no override of pain/illness pauses; user previews and approves validated future changes inside Project12. No automated training writes or public deployment until reviewed. Start with independent PRs after the web and Health Connect RC work; neither blocks Phase 1 launch or personal testing.
 ## Later
 Richer training library, additional providers or supported MCP clients and recovery/workout correlation views based on personal testing; expand only as useful.
+## Future commercial option — Project12 for Coaches (2026-12-28)
+
+**Owner direction: record the idea only. Do not start implementation, open a development workstream, change pricing on the public site, or deploy anything without a later decision.** First finish the free custom-program import and community program library, use the product personally, and validate demand with independent fitness coaches.
+
+### Business model
+
+- Project12 Personal remains free, with optional personal fitness and wellness features.
+- One paid offering: **Project12 for Coaches**. No Studio tier, multi-coach organization product, or complicated pricing matrix. Independent coaches each have their own subscription.
+- Proposed initial price: **USD $29/month per coach, plus $1/month per active paying subscriber** if paid client access is enabled. Free clients incur no $1 fee; any capacity limits remain an open decision. No percentage commission on client revenue.
+- Each coach sets their own customer prices and chooses whether to offer free or paid access. The coach connects their own Stripe account, receives customer payments directly, and manages their customer subscriptions, refunds and payment processing fees. Project12 separately invoices the coach for its platform fee and verified paying subscriber count.
+- Example: 100 paying clients at $49/month generate $4,900 gross client revenue; Project12 bills $129/month ($29 + $100), leaving $4,771 before processing fees and other expenses. The platform bill stays $129 if the coach charges $99 instead. Illustrative only, not a forecast.
+
+### Product concept
+
+- Public "For Fitness Coaches" page with signup and a coach-specific branded workspace at an available subdomain (e.g. sarahfitness.project12.hashcp.com; final domain convention TBD).
+- Each coach configures their branding and distributes their link to clients. Create, import, manage and assign specialized programs, including stages, progression rules, custom exercises and optional videos; use the same validated program format and calendar engine as the personal app.
+- Client roster, program enrollment, progress dashboard, optional nutrition/wellness modules, and coach feedback. Clients keep control over their sensitive information and what they share.
+- One shared application with isolated coach workspaces, not a separate installation or fork per coach. Keep personal/community programs private by default; publishing or sharing is an explicit action and doesn't expose member data.
+
+### Before any build
+
+- Validate willingness to pay and workflows with about five independent coaches; assess competitors and support/hosting costs. Revenue examples are hypotheses, not evidence of demand.
+- Design strict tenant isolation, reserved/unique subdomains and safe routing, coach/client roles, scoped and revocable client consent, export/deletion and offboarding. Do not expose photos, screenings, wearable data, or other sensitive records to coaches or AI without appropriate separate authorization.
+- Decide how to verify and reconcile active paying subscribers (unique customers, trials, cancellations, failed payments, refunds, billing-period counting and disconnected Stripe accounts), and prevent duplicate billing or cross-tenant leakage. Verify payment architecture and relevant obligations before implementation; do not collect card data ourselves.
+- Define program safety and moderation, coach qualifications/claims, applicable privacy/payment terms, and cancellation/data portability. Keep existing plan-validation and safety constraints; paid access must not bypass them.
+- Preserve the current free hosted app and license; any commercial offering is owner-operated or separately authorized under the license. No immediate engineering changes are requested by this document.
+
 ## License
 Project12 original software is licensed under [PolyForm Noncommercial 1.0.0](../LICENSE). Source-available (not OSI-approved open source); the core hosted app is free to use. Commercial exploitation requires separate permission. Preserve third-party licenses and notices; complete the reuse/asset license provenance review before releasing the integrated branches. Public copy: “Free to use. Public source code. Your data is yours.”
 ## Open decisions
