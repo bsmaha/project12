@@ -4,7 +4,7 @@
   <div style="display:grid;gap:6px">
     <h1 class="p12-h1">{% if changed %}The terms have changed{% else %}Before you start{% endif %}</h1>
     <p class="p12-lede">Project12 is general fitness, not medical advice. I'm not a doctor or certified fitness professional; you exercise voluntarily and at your own risk, and stop on pain. Please read the <a href="{% url 'terms' %}" target="_blank" rel="noopener">Terms of Use</a> and the <a href="{% url 'safety' %}" target="_blank" rel="noopener">Safety guidance</a>.</p>
-    {% if community %}<p class="p12-lede">They have a part about <a href="{% url 'terms' %}#community" target="_blank" rel="noopener">the community</a>. It only matters if you join one.</p>{% endif %}
+    {% if parts %}<p class="p12-lede">They have a part about {% for p in parts %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<a href="{% url 'terms' %}#{{ p.code }}" target="_blank" rel="noopener">{{ p.name }}</a>{% endfor %}. It only matters if you use that.</p>{% endif %}
   </div>
   <form method="post" novalidate style="display:grid;gap:16px;grid-template-columns:minmax(0,1fr)">
     {% csrf_token %}

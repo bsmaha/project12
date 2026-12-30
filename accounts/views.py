@@ -12,7 +12,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from community import kinds
 from community.models import Member
 from core.ratelimit import client_ip, rate_limited
 from wellness.models import ModuleSetting
@@ -70,7 +69,7 @@ def accept_terms(request):
         terms.record(request.user)
         return redirect(nxt or "today")
     return render(request, "project12/account/accept_terms.html", {"form": form, "next": nxt,
-                                                                    "changed": request.user.terms_acceptances.exists(), "community": bool(kinds.open_kinds())})
+                                                                    "changed": request.user.terms_acceptances.exists(), "parts": terms.parts()})
 
 
 @login_required

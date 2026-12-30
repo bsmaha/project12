@@ -36,8 +36,8 @@ def all_kinds():
     return list(_kinds.values())
 
 
-def open_kinds():
-    return [k for k in all_kinds() if k.is_on()]
+def any_on():
+    return any(k.is_on() for k in all_kinds())
 
 
 class Kind:
@@ -45,12 +45,8 @@ class Kind:
 
     categories = CATEGORIES
 
-    # The part about the community in the Terms of Use (accounts/terms.py) counts from this version. One that adds `terms` of its own needs a later one.
-    terms_version = "2026-12-31"
-    terms = ()  # more lines for it, as plain text
-
     def is_on(self):
-        """Whether this installation has its switch on."""
+        """Whether this installation has its switch on. With any of them on, the Terms of Use have the part about a community (community/apps.py)."""
         return False
 
     def title(self, space):
