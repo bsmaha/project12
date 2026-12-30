@@ -2,7 +2,7 @@
 {% block title %}Guidelines · {{ title }}{% endblock %}
 {% block body %}
 <div class="p12-screen p12-screen--wide p12-com">
-  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=title %}
+  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=short %}
   <div class="p12-com-shell">
     {% include "project12/app/community/_side.html" with nav="guidelines" %}
     <main class="p12-screen__body p12-com-main"><h1 class="p12-h1">Guidelines</h1>

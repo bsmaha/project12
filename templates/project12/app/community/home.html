@@ -3,13 +3,14 @@
 {% block title %}{{ title }} · Project12{% endblock %}
 {% block body %}
 <div class="p12-screen p12-screen--wide p12-com">
-  {% if many %}{% url 'community:index' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Communities" %}{% else %}{% url 'today' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Today" %}{% endif %}
+  {% if many and not kicker %}{% url 'community:index' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Communities" %}{% else %}{% url 'today' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Today" %}{% endif %}
   <div class="p12-com-shell">
     {% include "project12/app/community/_side.html" with nav="home" %}
     <main class="p12-screen__body p12-com-main">
-      <div class="p12-com-titlerow"><h1 class="p12-h1">{{ title }}</h1>
+      <div class="p12-com-titlerow"><div class="p12-com-heading">{% if kicker %}<p class="p12-com-kicker">{{ kicker }}</p>{% endif %}<h1 class="p12-h1">{{ heading }}</h1>
+        {% if others and kicker %}<details class="p12-com-switch"><summary><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>Switch community</summary><ul>{% for o in others %}<li><a href="{% url 'community:home' o.uid %}">{{ o.title }}</a></li>{% endfor %}</ul></details>{% endif %}</div>
         {% if here.writes %}<a class="p12-btn p12-btn--primary p12-com-new" href="{% url 'community:new' space.uid %}{% if category %}?in={{ category }}{% endif %}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New topic</a>{% endif %}</div>
-      {% if here.limit %}<div class="p12-note p12-com-limit" role="status"><strong>You can read, but not write{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</strong> A moderator gave this reason: {{ here.limit.reason }} Think it's wrong? <a href="{% url 'contact' %}">Write to us</a>.</div>
+      {% if here.limit %}<div class="p12-note p12-com-limit" role="status"><strong>You can read, but not write{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</strong> {% if here.limit.above and above_name %}{{ above_name }}{% else %}{{ team }}{% endif %} gave this reason: {{ here.limit.reason }} Think it's wrong? {% include "project12/app/community/_ask.html" with about="" %}</div>
       {% elif here.joins %}<div class="p12-com-invite"><p>Read along, or join to ask and reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
 
       <form class="p12-com-search" method="get" role="search">{% if category %}<input type="hidden" name="in" value="{{ category }}">{% endif %}
@@ -33,9 +34,9 @@
           <span class="p12-com-replies"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{ t.replies }}<span class="p12-sr"> repl{{ t.replies|pluralize:"y,ies" }}</span></span>
         </a></li>{% endfor %}
       </ul>
-      {% else %}<div class="p12-com-empty">{% if q or category %}<p><strong>Nothing found.</strong> Try another word, or look in All.</p>{% else %}<p><strong>No topics yet.</strong> Say hello and start the first one.</p>{% endif %}</div>{% endif %}
+      {% else %}<div class="p12-com-empty">{% if q or category %}<p><strong>Nothing found.</strong> Try another word, or look in All.</p>{% else %}<p><strong>No topics yet.</strong> {% if here.announces %}Start with an announcement, so the first members find a welcome.{% else %}Say hello and start the first one.{% endif %}</p>{% endif %}</div>{% endif %}
       {% include "project12/app/community/_pages.html" %}
-      <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a> · Posts are from members, not professional advice. Stop and see a qualified professional for pain or injury.</p>
+      <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a> · {% if reads %}{{ reads }} {% endif %}{{ advice }} Stop and see a qualified professional for pain or injury.</p>
     </main>
   </div>
   {% include "project12/includes/_tabbar.html" with active="" %}

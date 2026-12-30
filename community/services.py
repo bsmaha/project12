@@ -9,6 +9,7 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cached_property
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
@@ -23,11 +24,15 @@ from . import kinds
 from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Report, Restriction, Space, Topic
 
 log = logging.getLogger("project12.community")
+User = get_user_model()
 GUIDELINES = "2026-12-30"  # a new version asks everybody to agree again
 TITLE_MAX, TEXT_MAX = 120, 5000
 NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
 KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
+ASK_MAX = 1000
+OUTCOMES = ("removed topic", "removed reply", "restored topic", "restored reply", "pinned", "unpinned", "closed", "reopened")  # what anybody there can see
+DECISIONS = ("removed", "limited", "warned", "renamed")
 REMIND = dt.timedelta(days=7)  # while reports stay open
 WARN = ("warn", "Only a warning")  # what a moderator can do to a member besides Restriction.KINDS
 LENGTHS = {"1": "1 day", "7": "7 days", "30": "30 days", "": "Until I end it"}
@@ -63,6 +68,7 @@ class Here:
     member: Member | None
     moderator: bool
     limit: Restriction | None = None
+    acting: bool = False  # in the middle of a moderator's decision: only what they may decide about counts
 
     @property
     def kind(self):
@@ -74,7 +80,15 @@ class Here:
 
     @cached_property
     def case(self):
-        return self.kind.case(self.user, self.space) if self.moderator else None
+        return self.kind.case(self.user, self.space, self.acting) if self.moderator else None
+
+    @cached_property
+    def acts(self):
+        return self.moderator and self.kind.acts(self.user, self.space)
+
+    @property
+    def names_reporters(self):
+        return self.above or self.kind.names_reporters
 
     @property
     def announces(self):
@@ -163,10 +177,11 @@ def _writer(user, space):
 
 
 def _moderator(user, space):
-    """Inside a transaction, before anything a moderator does."""
+    """Inside a transaction, before anything a moderator does. Somebody who may only look can't."""
     here = enter(user, space, lock=True)
-    if not here.moderator:
+    if not here.acts:
         raise NoEntry
+    here.acting = True
     return here
 
 
@@ -382,8 +397,14 @@ def unseen(member):
 
 def news(member):
     """Announcements by others that came since the last email."""
-    return Topic.objects.filter(space=member.space, category=kinds.ANNOUNCEMENTS, removed_at__isnull=True, created_at__gt=member.emailed_at or member.joined_at).exclude(
+    return Topic.objects.filter(space=member.space, category=kinds.ANNOUNCEMENTS, mail=True, removed_at__isnull=True, created_at__gt=member.emailed_at or member.joined_at).exclude(
         Exists(Post.objects.filter(topic=OuterRef("pk"), first=True).filter(Q(author=member) | Q(author__isnull=True))))
+
+
+def want_news(space):
+    """(how many members asked for emails about announcements, how many there are). Only the numbers: nobody runs a list of who."""
+    rows = [m for m in Member.objects.filter(space=space, left_at__isnull=True).select_related("user", "space") if not kinds.of(space).moderates(m.user, space)]
+    return sum(m.news for m in rows), len(rows)
 
 
 def my_reports(member):
@@ -405,11 +426,12 @@ def _inside(member, space):
     return not (member.shut_out if hasattr(member, "shut_out") else (limit := limit_of(member)) and limit.kind == "out")
 
 
-def silence(members):
-    """They can't come in any more. What was new until now never counts as new again, and emails stay off until they ask for them again."""
+def silence(members, keep=False):
+    """They can't come in any more. What was new until now never counts as new again, and emails stay off until they ask for them again. `keep`: it's
+    the space that closed and not their access that ended, so what they chose about emails stays."""
     now = timezone.now()
     Notice.objects.filter(member__in=members, kind="reply", seen_at__isnull=True).update(seen_at=now)
-    Member.objects.filter(pk__in=[m.pk for m in members]).update(emails=False, news=False, emailed_at=now)
+    Member.objects.filter(pk__in=[m.pk for m in members]).update(emailed_at=now, **({} if keep else {"emails": False, "news": False}))
 
 
 def silence_away(members):
@@ -418,16 +440,26 @@ def silence_away(members):
     waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
     limits = Restriction.objects.filter(Q(until__isnull=True) | Q(until__gt=timezone.now()), member=OuterRef("pk"), kind="out", lifted_at__isnull=True)
     rows = members.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space").annotate(shut_out=Exists(limits))
-    if away := [m for m in rows if not _inside(m, m.space)]:
-        silence(away)
+    away = [m for m in rows if not _inside(m, m.space)]
+    closed = [m for m in away if not m.shut_out and _only_closed(m)]
+    for some, keep in ((closed, True), ([m for m in away if m not in closed], False)):
+        if some:
+            silence(some, keep)
+
+
+def _only_closed(member):
+    """Whether they are away only because the space is closed to everybody."""
+    kind, space = kinds.of(member.space), member.space
+    return not kind.works(space) or not space.is_open and kind.may_enter(member.user, space)
 
 
 def link(request):
-    """The way in from Today and Profile: {spaces, unseen, joined}, or None when there is nothing to open."""
+    """The way in from Today and Profile: {label, unseen, joined}, or None when there is nothing to open."""
     if not (found := spaces(request.user, request)):
         return None
     mine = Member.objects.filter(user=request.user, space__in=found, left_at__isnull=True)
-    return {"joined": bool(mine), "unseen": sum(unseen(m).count() for m in mine)}
+    rows = {kinds.of(s).row for s in found}
+    return {"label": rows.pop() if len(rows) == 1 else "Communities", "joined": bool(mine), "unseen": sum(unseen(m).count() for m in mine)}
 
 
 # ---- writing -------------------------------------------------------------------------------------------------------------------
@@ -457,7 +489,8 @@ def _follow(topic_, member):
 
 
 @transaction.atomic
-def start(user, space, category, title, text, form_key):
+def start(user, space, category, title, text, form_key, mail=True):
+    """An announcement goes to the top until somebody unpins it. `mail`: it counts in the email of those who asked for that."""
     here = _writer(user, space)
     if done := Post.objects.filter(author=here.member, form_key=form_key).select_related("topic").first():
         return done
@@ -466,7 +499,7 @@ def start(user, space, category, title, text, form_key):
     title = " ".join(_text(here, title, TITLE_MAX, "a title").split())
     text = _text(here, text, TEXT_MAX, "your message")
     _not_too_often(here.member, "topic", 5, 24 * 3600)
-    t = Topic.objects.create(space=space, category=category, title=title)
+    t = Topic.objects.create(space=space, category=category, title=title, pinned=category == kinds.ANNOUNCEMENTS, mail=bool(mail))
     p = Post.objects.create(topic=t, author=here.member, first=True, text=text, form_key=form_key)
     _follow(t, here.member)
     return p
@@ -629,16 +662,17 @@ def alert(space, upward, now=None):
 # ---- moderating ----------------------------------------------------------------------------------------------------------------
 
 def _log(here, action, topic_=None, member=None, detail="", above=False):
-    Action.objects.create(space=here.space, by=here.user, action=action, topic=topic_, member=member, detail=detail[:300], above=above)
+    """`above`: about something whoever runs the space isn't told of. Everything that somebody above them does is marked too (log_of)."""
+    Action.objects.create(space=here.space, by=here.user, action=action, topic=topic_, member=member, detail=detail[:300], above=above or here.above)
 
 
 def _overruled(here):
     return Refused(f"{here.kind.above_name(here.space) or 'Somebody above you'} decided this, so you can't change it.")
 
 
-def _tell(member, kind, post_=None, text=""):
+def _tell(here, member, kind, post_=None, text=""):
     if member is not None and member.left_at is None:
-        Notice.objects.create(member=member, kind=kind, post=post_, text=text)
+        Notice.objects.create(member=member, kind=kind, post=post_, text=text, above=here.above)
 
 
 def _reason(value):
@@ -671,7 +705,7 @@ def remove(user, space, uid, reason):
     Post.objects.filter(pk=p.pk).update(removed_at=now, removed_above=here.above)
     if p.first:
         Topic.objects.filter(pk=t.pk).update(removed_at=now)
-    _tell(p.author, "removed", p, reason)
+    _tell(here, p.author, "removed", p, reason)
     _log(here, "removed topic" if p.first else "removed reply", t, p.author, reason)
     return t
 
@@ -687,7 +721,7 @@ def restore(user, space, uid):
         Post.objects.filter(pk=p.pk).update(removed_at=None, removed_above=False)
         if p.first:
             Topic.objects.filter(pk=t.pk).update(removed_at=None)
-        _tell(p.author, "restored", p)
+        _tell(here, p.author, "restored", p)
         _log(here, "restored topic" if p.first else "restored reply", t, p.author)
     return t
 
@@ -702,6 +736,17 @@ def mark(user, space, topic_uid, what, on):
     if getattr(t, what) != on:
         Topic.objects.filter(pk=t.pk).update(**{what: on})
         _log(here, {"pinned": ("unpinned", "pinned"), "locked": ("reopened", "closed")}[what][on], t)
+
+
+def told(here, rows):
+    """Their notices, for the page. Whoever runs the space reads what those above decided about them, and not why: it could give away a report or who
+    sent it. They can ask. An answer is written to them."""
+    rows = list(rows)
+    if here.moderator and not here.above:
+        for n in rows:
+            if n.above and n.kind != "answer":
+                n.text = ""
+    return rows
 
 
 def _reports(here):
@@ -759,23 +804,35 @@ def times_reported(here, m):
 
 def limits_of(here, m):
     """(the one in force, the latest ones). A limit belongs to no report, so somebody with a case can't be shown whether it's about that. They only
-    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others."""
+    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others. Whoever runs the
+    space finds out the same about one from above while it's in force, and that it's from above. Afterwards there is no trace of it."""
     now = limit_of(m)
-    if here.case is None:
+    if here.case is None and here.above:
         return now, list(m.restrictions.all()[:20])
+    if here.case is None:
+        if now and now.above:
+            now.reason = ""
+        return now, list(m.restrictions.filter(above=False)[:20])
     if now:
         now.reason = ""
     return now, []
 
 
 def log_of(here):
-    """What moderators did, without reports about the one who reads it."""
+    """What moderators did, without reports about the one who reads it. Whoever runs the space reads of those above only what came of it (OUTCOMES,
+    Kind.outcomes): never why, about whom, or anything about a limit, a warning or a name. Who did it is asked too, not only the mark on the line: a
+    line without its mark, or by an account that is gone, counts as from above."""
     rows = Action.objects.filter(space=here.space).exclude(action__in=("dismissed report", "passed on report"), member__user=here.user)
     if here.case:
         rows = rows.filter(topic__in=here.case[0])
-    rows = (rows if here.above else rows.filter(above=False)).select_related("by", "topic", "member")[:30]
+    others = [] if here.above else [None, *(u.pk for u in User.objects.filter(pk__in=rows.order_by().values("by")) if here.kind.above(u, here.space))]
+    if not here.above:
+        rows = rows.exclude(Q(Q(above=True) | Q(by=None) | Q(by__in=others[1:])) & ~Q(action__in=(*OUTCOMES, *here.kind.outcomes)))
+    rows = list(rows.select_related("by", "topic", "member")[:30])
     for a in rows:
         a.who = here.kind.moderator_name(a.by, here.space) if a.by else ""
+        if not here.above and (a.above or a.by_id in others):
+            a.who, a.detail, a.member = here.kind.above_name(here.space), "", None
     return rows
 
 
@@ -813,7 +870,7 @@ def restrict(user, space, member_uid, kind, days, reason):
     m = _limited(here, member_uid)
     if kind == WARN[0]:
         reason = _reason(reason)
-        _tell(m, "warned", text=reason)
+        _tell(here, m, "warned", text=reason)
         _log(here, "warned member", None, m, reason)
         return
     if kind not in dict(Restriction.KINDS) or days not in LENGTHS:
@@ -823,7 +880,7 @@ def restrict(user, space, member_uid, kind, days, reason):
     Restriction.objects.create(member=m, kind=kind, reason=reason, above=here.above, starts_at=now, until=now + dt.timedelta(days=int(days)) if days else None)
     if kind == "out":
         silence([m])
-    _tell(m, "limited", text=reason)
+    _tell(here, m, "limited", text=reason)
     _log(here, "limited member", None, m, f"{dict(Restriction.KINDS)[kind]}, {LENGTHS[days].lower()}: {reason}")
 
 
@@ -833,7 +890,7 @@ def lift(user, space, member_uid):
     m = _limited(here, member_uid)
     if limit_of(m):
         m.restrictions.filter(lifted_at__isnull=True).update(lifted_at=timezone.now())
-        _tell(m, "lifted")
+        _tell(here, m, "lifted")
         _log(here, "ended limit", None, m)
 
 
@@ -844,8 +901,61 @@ def reset_name(user, space, member_uid):
     m = _limited(here, member_uid)
     if m.left_at is None:
         Member.objects.filter(pk=m.pk).update(name=f"Member {m.uid[:6]}")
-        _tell(m, "renamed")
+        _tell(here, m, "renamed")
         _log(here, "reset name", None, m)
+
+
+# ---- asking those above --------------------------------------------------------------------------------------------------------
+
+@transaction.atomic
+def ask(user, space, text, about=None):
+    """Ask those above whoever runs the space (Kind.above_name) to look at a decision, a post or a limit. Works for everybody who joined it, also when they
+    can't come in any more, and for whoever runs it. Whoever runs it isn't told, and it leaves no line in the log."""
+    kind = kinds.of(space)
+    member, notice = asks(user, space), None
+    if about:
+        notice = decided(member, about)
+    text = (text or "").strip()
+    if not text or len(text) > ASK_MAX or bad_text(text):
+        raise Refused(f"Write what happened as plain text, up to {ASK_MAX} characters.")
+    if rate_limited("community-ask", user.pk, 5, 24 * 3600):
+        raise Refused("That's a lot in one day. Try again tomorrow.")
+    if not kind.asked(space, member, notice, text):
+        raise Refused("That couldn't be sent just now. Try again in a while.")
+
+
+def asks(user, space):
+    """Their member row, or None for whoever runs it. NoEntry for everybody else, and where nobody stands above."""
+    kind = kinds.of(space)
+    if not kind.above_name(space):
+        raise NoEntry
+    member = Member.objects.filter(space=space, user=user, left_at__isnull=True).first()
+    runs = kind.moderates(user, space) and not kind.above(user, space)
+    if not runs and member is None:
+        raise NoEntry
+    return None if runs else member
+
+
+def decided(member, pk):
+    """The notice of a decision about them, by its number."""
+    found = Notice.objects.filter(pk=pk, member=member, kind__in=DECISIONS).select_related("post__topic").first() if member else None
+    if found is None:
+        raise NoEntry
+    return found
+
+
+@transaction.atomic
+def answer(space, member_uid, text):
+    """What those above say to a member who asked."""
+    m = Member.objects.filter(space=space, uid=member_uid, left_at__isnull=True).first()
+    if m is None:
+        raise NoEntry
+    Notice.objects.create(member=m, kind="answer", text=_reason(text), above=True)
+
+
+def answers(user, space):
+    """For somebody who can't open the page with their notices."""
+    return Notice.objects.filter(member__space=space, member__user=user, member__left_at__isnull=True, kind="answer")[:3]
 
 
 # ---- now and then --------------------------------------------------------------------------------------------------------------

@@ -11,6 +11,7 @@ urlpatterns = [
     path("<slug:space>/new/", v.new, name="new"),
     path("<slug:space>/notices/", v.notices, name="notices"),
     path("<slug:space>/settings/", v.settings, name="settings"),
+    path("<slug:space>/ask/", v.ask, name="ask"),
     path("<slug:space>/leave/", v.leave, name="leave"),
     path("<slug:space>/show/<slug:uid>/", v.unhide, name="unhide"),
     path("<slug:space>/topic/<slug:uid>/", v.topic, name="topic"),

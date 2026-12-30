@@ -8,6 +8,7 @@
     <h1 class="p12-h1">{% if again %}The guidelines changed{% else %}Join the community{% endif %}</h1>
     <p class="p12-lede">{% if again %}Read them again and confirm to carry on.{% else %}Ask questions, share what worked and cheer each other on.{% endif %}{% if note %} {{ note }}{% endif %}</p>
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    {% if points and not again %}<section class="p12-panel"><h2>Good to know</h2><ul class="p12-com-rules">{% for t in points %}<li>{{ t }}</li>{% endfor %}</ul></section>{% endif %}
     {% if not again %}<section class="p12-panel"><h2>How others see you</h2>
       <label class="p12-field">Community name<input type="text" name="name" maxlength="40" required value="{{ name }}" autocomplete="off"><span class="p12-help">It doesn't have to be your real name. Others never see your email or account name.</span></label>
       {% include "project12/app/community/_look.html" with initial=name|slice:":1"|upper %}

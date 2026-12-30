@@ -70,7 +70,7 @@ def profile(request):
     groups.insert(4, profile_group(user))  # between Optional features and Your data
     if place := community.link(request):
         value = "Not joined" if not place["joined"] else f"{place['unseen']} new" if place["unseen"] else "Joined"
-        groups.insert(4, {"title": "Community", "rows": [{"label": "Community", "value": value, "url": reverse("community:index")}]})
+        groups.insert(4, {"title": "Community", "rows": [{"label": place["label"], "value": value, "url": reverse("community:index")}]})
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
 
 

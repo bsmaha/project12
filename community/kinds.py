@@ -48,6 +48,39 @@ class Kind:
     # to be safe, while the space is open. An email is only sent after asking again in any case.
     watched = False
 
+    # What its pages say. A kind whose spaces somebody runs names them; the words here are those of the members' community.
+    advice = "Posts are from members, not professional advice."
+    row = "Community"  # the way in from Today and Profile
+    limit_words = {}  # {what a moderator can do to a member: (label, note, what a member with that limit is)} instead of the usual labels
+    names_reporters = True  # whether whoever runs the space sees who sent a report
+
+    def heading(self, space):
+        """(a line above it, the heading) of its first page."""
+        return "", self.title(space)
+
+    def short(self, space):
+        """The way back to its first page."""
+        return self.title(space)
+
+    def runner(self, space):
+        """Who runs it, by name. Empty: its moderators are only called that."""
+        return ""
+
+    def reads(self, space):
+        """Who can read what is written there, in a sentence or two."""
+        return ""
+
+    def points(self, space):
+        """What to know before joining, as a list."""
+        return []
+
+    def stays(self, space):
+        return "Your training and everything else in Project12 stay as they are."
+
+    def strip(self, user, space):
+        """(template, what it needs) of a strip at the top of every page, for somebody who sees it in a special way, or None."""
+        return None
+
     def works(self, space):
         """Whether anybody but a moderator could come in at all."""
         return True
@@ -75,7 +108,7 @@ class Kind:
         return "", ""
 
     def closed(self, user, space):
-        """(heading, text) for somebody who joined this one and can't open it now. None: a 404, as for everybody else."""
+        """(heading, [paragraphs]) for somebody who joined this one and can't open it now. None: a 404, as for everybody else."""
         return None
 
     def badge(self, member, space):
@@ -86,9 +119,14 @@ class Kind:
         """Who writes announcements: whoever runs the space, and not somebody who only looks into a case there."""
         return self.moderates(user, space)
 
-    def case(self, user, space):
-        """None: a moderator there sees all of it. Otherwise (topic row numbers, report row numbers), and nothing else opens for them."""
+    def case(self, user, space, acting=False):
+        """None: a moderator there sees all of it. Otherwise (topic row numbers, report row numbers), and nothing else opens for them. `acting`: the
+        same for what they may decide about, which can be less."""
         return None
+
+    def acts(self, user, space):
+        """For somebody who moderates there: whether they may also decide something now, or only look. Asked again with every decision."""
+        return True
 
     def above(self, user, space):
         """For somebody who moderates there: whether they stand above whoever runs it. The others don't see reports that went past them, and
@@ -98,6 +136,8 @@ class Kind:
     def above_name(self, space):
         """Who stands above whoever runs it, for a member who wants to report to them directly. Empty when it's the same people."""
         return ""
+
+    outcomes = ()  # lines in the log by those above, besides services.OUTCOMES, that whoever runs it may find there. Without why, and about whom
 
     def moderator_name(self, user, space):
         """How the other moderators read in the log who did something."""
@@ -110,6 +150,11 @@ class Kind:
     def reported(self, space, upward, again):
         """Reports are open. Tell whoever moderates the space, without what anybody wrote, and answer whether that worked: if not, it's tried again.
         `upward`: they are about somebody who moderates there, so tell whoever stands above them. `again`: they have been open for a week or longer."""
+        return False
+
+    def asked(self, space, member, about, text):
+        """Somebody asks those above whoever runs it (above_name) to look at something: a member, or whoever runs it (`member` is None then). `about`:
+        the notice of the decision, or None. Answer whether it reached them."""
         return False
 
     def address(self, space, page, user=None):

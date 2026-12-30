@@ -1,0 +1,2 @@
+{# The way to somebody who can change a moderator's decision. about: the notice of it, or none. runs: for whoever runs the space, who asks without one. Words before it end with a space. #}
+{% if above_name %}<a href="{% url 'community:ask' space.uid %}{% if about and not runs %}?about={{ about }}{% endif %}">Ask {{ above_name }} to look at it</a>.{% if runner and not runs %} {{ runner }} doesn't see what you write.{% endif %}{% else %}<a href="{% url 'contact' %}">Write to us</a>. Somebody else looks at it.{% endif %}
