@@ -1,4 +1,4 @@
-{% extends "project12/base.html" %}
+{% extends "project12/base.html" %}{% load tz %}
 {# supplements, refills: supplements.services.overview rows. Everything shown is what the member entered or recorded. #}
 {% block title %}Supplements · Project12{% endblock %}
 {% block body_class %}p12-site{% endblock %}
@@ -16,7 +16,7 @@
       {% if s.notes %}<p style="margin:0;color:var(--p12-muted);overflow-wrap:anywhere">{{ s.notes }}</p>{% endif %}
       {% if s.counts %}<p style="margin:0">Last 30 days: {{ s.counts.taken }} taken, {{ s.counts.skipped }} skipped, {{ s.counts.unlogged }} not logged</p>{% endif %}
       {% if s.stock %}<p style="margin:0">About {{ s.stock.left }} left{% if s.stock.days is not None %}, around {{ s.stock.days }} day{{ s.stock.days|pluralize }} at the pace you recorded{% endif %}.
-        <small style="display:block;color:var(--p12-muted)">From {{ s.stock.counted }} on {{ s.stock.since|date:"j M Y" }}, less what you recorded since.{% if s.stock.unknown %} {{ s.stock.unknown }} without an amount {{ s.stock.unknown|pluralize:"is,are" }} not counted.{% endif %}</small></p>{% endif %}
+        <small style="display:block;color:var(--p12-muted)">From {{ s.stock.counted }} on {{ s.stock.since|timezone:user.profile.tz|date:"j M Y" }}, less what you recorded since.{% if s.stock.unknown %} {{ s.stock.unknown }} without an amount {{ s.stock.unknown|pluralize:"is,are" }} not counted.{% endif %}</small></p>{% endif %}
       <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="p12-btn" href="{% url 'supplements:edit' s.pk %}" aria-label="Change {{ s.name }}">Change</a>
         {% if not s.refill %}<form method="post" action="{% url 'supplements:refill' s.pk %}">{% csrf_token %}<button class="p12-btn" name="refill" value="on" aria-label="Add {{ s.name }} to refills">Add to refills</button></form>{% endif %}</div>
     </section>{% empty %}<p class="p12-lede" style="margin:0">Nothing here yet. Add what you already take, and it will show on Today and Plan at the times you choose.</p>{% endfor %}

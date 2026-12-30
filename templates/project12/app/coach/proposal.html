@@ -1,4 +1,4 @@
-{% extends "project12/app/coach/_layout.html" %}
+{% extends "project12/app/coach/_layout.html" %}{% load tz %}
 {% comment %}
 Review one AI-drafted plan change, from the in-app coach (BYOK, #5) or a connected AI app via MCP (#6).
 The proposal has already passed the deterministic validator; this page only shows its result. On Approve the
@@ -23,7 +23,7 @@ Forms: POST coach:decide with decision=approve|reject (+ idempotency key = propo
 <div class="p12-ai-head">
   <p class="p12-eyebrow" style="font-size:.875rem">Suggested change · from {{ proposal.source_label }}</p>
   <h1 class="p12-h1">{{ proposal.title }}</h1>
-  <p class="p12-ai-meta">Suggested {{ proposal.created_at|date:"D j M, H:i" }}{% if proposal.feature %} · {{ proposal.feature.label }}{% else %} · for plan version {{ proposal.plan_version }} · {{ proposal.affects_label }}{% endif %}</p>
+  <p class="p12-ai-meta">Suggested {{ proposal.created_at|timezone:user.profile.tz|date:"D j M, H:i" }}{% if proposal.feature %} · {{ proposal.feature.label }}{% else %} · for plan version {{ proposal.plan_version }} · {{ proposal.affects_label }}{% endif %}</p>
 </div>
 
 {% if proposal.status == "stale" %}<div class="p12-errbox" role="alert"><strong>This suggestion is out of date</strong><span>{% if proposal.feature %}Something it was based on changed since.{% else %}Your plan changed since it was made (now version {{ proposal.current_version }}).{% endif %} Nothing was changed. Ask again for a fresh suggestion if you still want one.</span></div>{% endif %}

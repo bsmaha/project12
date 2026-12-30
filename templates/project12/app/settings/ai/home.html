@@ -1,4 +1,4 @@
-{% extends "project12/app/coach/_layout.html" %}
+{% extends "project12/app/coach/_layout.html" %}{% load tz %}
 {% comment %}
 Profile → AI connections. Hub for both optional paths. Reached from a Profile row ("AI connections").
 Context:
@@ -18,7 +18,7 @@ Forms: POST ai:off (turn off everything: delete key, revoke every grant, consent
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p12-c1">Coach in Project12</h2>{% if coach.connected %}<span class="p12-tag p12-tag--ok">Connected</span>{% else %}<span class="p12-tag">Off</span>{% endif %}</div>
   <p class="p12-ai-meta">Weekly reviews and questions here, using your own OpenAI API key.</p>
   {% if coach.connected %}
-  <ul class="p12-kv"><li><span>Provider</span><strong>{{ coach.provider_label }}</strong></li><li><span>Key</span><strong class="p12-mono">sk-{{ coach.key_hint }}</strong></li><li><span>Last successful request</span><strong>{{ coach.last_success_at|date:"D j M"|default:"Not yet" }}</strong></li></ul>
+  <ul class="p12-kv"><li><span>Provider</span><strong>{{ coach.provider_label }}</strong></li><li><span>Key</span><strong class="p12-mono">sk-{{ coach.key_hint }}</strong></li><li><span>Last successful request</span><strong>{{ coach.last_success_at|timezone:user.profile.tz|date:"D j M"|default:"Not yet" }}</strong></li></ul>
   <a class="p12-btn" href="{% url 'ai:key' %}">Manage key</a>
   {% else %}<a class="p12-btn" href="{% url 'ai:key' %}">Set up with your key</a>{% endif %}
 </section>
@@ -26,7 +26,7 @@ Forms: POST ai:off (turn off everything: delete key, revoke every grant, consent
 {% if mcp_available %}<section class="p12-panel" aria-labelledby="p12-c2">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p12-c2">ChatGPT and other AI apps</h2>{% if apps %}<span class="p12-tag p12-tag--ok">{{ apps|length }} connected</span>{% else %}<span class="p12-tag">Off</span>{% endif %}</div>
   <p class="p12-ai-meta">Talk about your training in an AI app you already use. No API key needed.</p>
-  {% for a in apps %}<a class="p12-rowlink" href="{% url 'ai:external' %}"><span><strong>{{ a.name }}</strong><small>Last used {{ a.last_used_at|date:"D j M"|default:"never" }} · {{ a.scopes_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+  {% for a in apps %}<a class="p12-rowlink" href="{% url 'ai:external' %}"><span><strong>{{ a.name }}</strong><small>Last used {{ a.last_used_at|timezone:user.profile.tz|date:"D j M"|default:"never" }} · {{ a.scopes_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
   {% empty %}<a class="p12-btn" href="{% url 'ai:external' %}">How to connect</a>{% endfor %}
 </section>{% endif %}
 
