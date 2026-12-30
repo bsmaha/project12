@@ -54,7 +54,7 @@ def posting(view):
 def _page(request, here, name, status=200, **ctx):
     return render(request, P + name, {"here": here, "space": here.space, "me": here.member, "title": here.kind.title(here.space),
                                       "unseen": services.unseen(here.member).count() if here.member else 0,
-                                      "open_reports": Report.objects.filter(space=here.space, closed_at__isnull=True).values("post").distinct().count() if here.moderator else 0,
+                                      "open_reports": services.reported_posts(here) if here.moderator else 0,
                                       **ctx}, status=status)
 
 

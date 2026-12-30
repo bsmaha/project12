@@ -479,11 +479,12 @@ def report(user, space, uid, reason, detail=""):
         return
     _not_too_often(here.member, "report", 20, 3600)
     Space.objects.select_for_update().get(pk=space.pk)  # one at a time, so that exactly one is the first
-    quiet = not Report.objects.filter(space=space, closed_at__isnull=True).exists()
-    Report.objects.create(space=space, post=p, author=p.author, reporter=here.member, reason=reason, detail=detail,
+    upward = here.kind.moderates(p.author.user, space)
+    quiet = not Report.objects.filter(space=space, closed_at__isnull=True, upward=upward).exists()
+    Report.objects.create(space=space, post=p, author=p.author, reporter=here.member, reason=reason, detail=detail, upward=upward,
                           text=(p.topic.title + "\n\n" if p.first else "") + p.text)
     if quiet:
-        transaction.on_commit(lambda: here.kind.reported(space))
+        transaction.on_commit(lambda: here.kind.reported(space, upward))
 
 
 # ---- moderating ----------------------------------------------------------------------------------------------------------------
@@ -554,10 +555,19 @@ def mark(user, space, topic_uid, what, on):
         _log(here, {"pinned": ("unpinned", "pinned"), "locked": ("reopened", "closed")}[what][on], t)
 
 
+def _reports(here):
+    """The open ones this moderator may see: never those about themselves."""
+    return Report.objects.filter(space=here.space, closed_at__isnull=True).exclude(author__user=here.user)
+
+
+def reported_posts(here):
+    return _reports(here).order_by().values("post").distinct().count()
+
+
 def open_reports(here):
     """[{key, post, author, text, reports, seen}], one for each post. A post that is gone since still has the text that was reported."""
     out = {}
-    for r in Report.objects.filter(space=here.space, closed_at__isnull=True).select_related("post__topic", "author", "reporter"):
+    for r in _reports(here).select_related("post__topic", "author", "reporter"):
         x = out.setdefault(r.post_id or f"r{r.pk}", {"post": r.post, "author": r.author, "text": r.text, "reports": [],
                                                      "changed": bool(r.post and r.post.edited_at and r.post.edited_at > r.created_at)})
         x["reports"].append(r)
@@ -568,7 +578,7 @@ def open_reports(here):
 def dismiss(user, space, pks):
     """Close exactly these reports without doing anything to the post."""
     here = _moderator(user, space)
-    rows = Report.objects.select_for_update(of=("self",)).filter(space=space, pk__in=pks, closed_at__isnull=True)
+    rows = _reports(here).filter(pk__in=pks).select_for_update(of=("self",))
     for r in {r.post_id: r for r in rows.select_related("post__topic", "author")}.values():
         _log(here, "dismissed report", r.post.topic if r.post else None, r.author)
     rows.update(closed_at=timezone.now(), outcome="dismissed")

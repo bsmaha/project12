@@ -169,6 +169,7 @@ class Report(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     closed_at = models.DateTimeField(null=True, blank=True)
     outcome = models.CharField(max_length=20, blank=True)
+    upward = models.BooleanField(default=False)  # about somebody who moderates there, who never sees or closes it
 
     class Meta:
         ordering = ["created_at", "pk"]

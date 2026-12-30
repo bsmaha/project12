@@ -489,6 +489,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(default=django.utils.timezone.now)),
                 ("closed_at", models.DateTimeField(blank=True, null=True)),
                 ("outcome", models.CharField(blank=True, max_length=20)),
+                ("upward", models.BooleanField(default=False)),
                 (
                     "author",
                     models.ForeignKey(

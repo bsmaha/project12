@@ -27,6 +27,7 @@ deploy/manage.sh community remove name@example.com
 
 - **Reports** keep the text as it was. The first open one sends an email to `P12_ADMIN_EMAIL`, without what was written. No other email comes until all are closed.
 - Moderators can remove a reply or topic and put it back, pin, close a topic, write announcements, reset a name, and limit a member: reading only, or no access, for 1, 7 or 30 days or until ended. The member is told the reason and can use the contact form. The rest of the app stays open to them.
+- A moderator never sees or closes a report about their own posts. Another one has to.
 - They never see the account behind a name, or whom somebody hides.
 - Each action is logged with who, what and when, without what a member wrote.
 

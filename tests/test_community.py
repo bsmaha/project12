@@ -448,3 +448,18 @@ def test_nobody_takes_the_name_of_who_runs_it(program, person):
     with pytest.raises(s.Refused):
         s.join(ann, one, "sam example", adult=True, agreed=True)
     assert s.join(boss, one, "Sam Example", adult=True, agreed=True).name == "Sam Example"
+
+
+def test_a_moderator_never_handles_a_report_about_themselves(person, space, client_for, settings):
+    settings.P12_ADMIN_EMAIL = "owner@example.test"
+    settings.ADMINS = [("Owner", "owner@example.test")]
+    ann, boss, other = person("Ann"), person("Boss", moderator=True), person("Other", moderator=True)
+    p = start(boss, space)
+    s.report(ann, space, p.uid, "abuse", "It was the moderator")
+    r, c = Report.objects.get(), client_for(boss)
+    assert r.upward and "It was the moderator" not in c.get(url("reports", space)).content.decode()
+    c.post(url("dismiss", space), {"report": r.pk})
+    assert Report.objects.get().closed_at is None
+    assert "It was the moderator" in client_for(other).get(url("reports", space)).content.decode()
+    client_for(other).post(url("dismiss", space), {"report": r.pk})
+    assert Report.objects.get().closed_at

@@ -66,8 +66,9 @@ class Kind:
         """Names that would look like somebody with a role there."""
         return []
 
-    def reported(self, space):
-        """The first open report of a space came in. Tell whoever moderates it, without what anybody wrote."""
+    def reported(self, space, upward):
+        """The first open report of a space came in. Tell whoever moderates it, without what anybody wrote. `upward`: it's about somebody who
+        moderates there, so tell whoever stands above them."""
 
     def address(self, space, page, user=None):
         """A link for an email to `user`, or to whoever moderates."""
@@ -101,6 +102,6 @@ class Members(Kind):
     def spaces(self, user):
         return [everyone()] if settings.P12_COMMUNITY else []
 
-    def reported(self, space):
+    def reported(self, space, upward):
         link = self.address(space, "reports")
         mail_admins("A post in the community was reported", f"Open the reports: {link}\n\nNo other email comes until these are closed.", fail_silently=True)
