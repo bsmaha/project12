@@ -1,8 +1,9 @@
 Hi {{ user.display_name }},
 
-{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.
-
-Read them: {{ link }}
+{% if count %}{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.
+{% endif %}{% if news %}{{ news }} new announcement{{ news|pluralize }} in the community.
+{% endif %}
+Open the community: {{ link }}
 
 Turn these emails off: {{ settings_link }}
 Unsubscribe in one click: {{ unsubscribe_link }}

@@ -195,6 +195,6 @@ def unsubscribe(request, token):
     if request.method == "POST":
         Profile.objects.filter(pk=profile.pk).update(reminder_enabled=False)
         ModuleSetting.objects.filter(user_id=pk).update(reminders=False)
-        Member.objects.filter(user_id=pk).update(emails=False)
+        Member.objects.filter(user_id=pk).update(emails=False, news=False)
         return render(request, "project12/account/unsubscribe.html", {"state": "done"})
     return render(request, "project12/account/unsubscribe.html", {"state": "ask"})

@@ -1,13 +1,14 @@
 {% extends "project12/app/community/_layout.html" %}
-{# posts: how many they wrote #}
+{# posts: how many they wrote. left: they left before, and only the posts they kept there are still theirs. #}
 {% block title %}Leave · {{ title }}{% endblock %}
 {% block body %}
 <form class="p12-screen" method="post">{% csrf_token %}<input type="hidden" name="confirm" value="1">
   <header class="p12-topbar">{% url 'data:home' as u %}{% include "project12/includes/_back.html" with href=u label="Your data" %}</header>
-  <main class="p12-screen__body"><h1 class="p12-h1">Leave the community?</h1>
-    <p class="p12-lede">This deletes your name there and {% if posts %}the {{ posts }} post{{ posts|pluralize }} you wrote{% else %}your settings{% endif %}. Replies that others wrote in your topics stay, without your title and text. It can't be undone.</p>
+  <main class="p12-screen__body"><h1 class="p12-h1">{% if left %}Delete the posts you left there?{% else %}Leave the community?{% endif %}</h1>
+    <p class="p12-lede">{% if left %}This deletes {% else %}Your name there goes, and unless you keep them, so do {% endif %}{% if posts %}the {{ posts }} post{{ posts|pluralize }} you wrote{% else %}your settings{% endif %}. Replies that others wrote in your topics stay, without your title and text. It can't be undone.</p>
     <p style="margin:0">Your training and everything else in the app stay. A limit that a moderator set stays too, if you join again.</p>
+    {% if posts and not left %}<label class="p12-option"><input type="checkbox" name="keep" value="1"><span class="p12-option__card"><span class="p12-option__title">Keep my posts, as “Former member”</span><span class="p12-option__note">What you wrote could still show who you are. You can delete them later under Your data.</span></span></label>{% endif %}
     <a class="p12-btn" href="{% url 'data:home' %}">Download my data first</a></main>
-  <div class="p12-actionbar"><button class="p12-btn p12-btn--stop p12-btn--block">Leave and delete my posts</button></div>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--stop p12-btn--block">{% if left %}Delete my posts{% else %}Leave{% endif %}</button></div>
 </form>
 {% endblock %}

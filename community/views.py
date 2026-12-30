@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from training.views import app_view
 
 from . import kinds, services
-from .models import Block, Follow, Member, Reaction, Report, Restriction, Space, Topic
+from .models import Block, Follow, Member, Reaction, Report, Restriction, Space
 
 TOPICS, REPLIES = 20, 30
 P = "project12/app/community/"
@@ -88,6 +88,9 @@ def join(request, space):
     except services.NotJoined:
         pass
     old, error = Member.objects.filter(space=space, user=request.user).first(), ""
+    note = kinds.of(space).note(space)
+    if old and old.left_at and old.posts.exists():
+        note = f"{note} The posts you left here will show your new name. To avoid that, delete them first under Your data.".strip()
     if request.method == "POST":
         try:
             services.join(request.user, space, request.POST.get("name", ""), request.POST.get("look", ""), "adult" in request.POST, "agree" in request.POST)
@@ -95,7 +98,7 @@ def join(request, space):
         except services.Refused as e:
             error = str(e)
     return render(request, P + "join.html", {
-        "space": space, "title": kinds.of(space).title(space), "note": kinds.of(space).note(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
+        "space": space, "title": kinds.of(space).title(space), "note": note, "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
         "name": request.POST.get("name", old.name if old else "")[:80], "look": request.POST.get("look", old.look if old else "blue")}, status=400 if error else 200)
 
 
@@ -148,7 +151,7 @@ def _shown(here, rows):
         p.badge = here.kind.badge(p.author, here.space) if p.author else ""
         p.mine = bool(here.member and p.author_id == here.member.pk)
         p.can_react = here.writes and p.author_id is not None and not p.mine and not p.removed_at
-        p.reactions_shown = [{"code": c, "sign": s, "label": label, "n": counts.get((p.pk, c), 0), "on": (p.pk, c) in mine} for c, s, label in Reaction.KINDS
+        p.reactions_shown = [{"code": c, "label": label, "n": counts.get((p.pk, c), 0), "on": (p.pk, c) in mine} for c, label in Reaction.KINDS
                              if p.can_react or counts.get((p.pk, c))]
     return rows
 
@@ -182,7 +185,7 @@ def new(request, space):
             return _to_post(services.start(request.user, space, posted.get("category", ""), posted.get("title", ""), posted.get("text", ""), key))
         except services.Refused as e:
             error = str(e)
-    choices = [c for c in here.kind.categories if here.moderator or c[0] != kinds.ANNOUNCEMENTS]
+    choices = [c for c in here.kind.categories if here.announces or c[0] != kinds.ANNOUNCEMENTS]
     return _page(request, here, "write.html", error=error, choices=choices, category=posted.get("category") or request.GET.get("in", ""), form_key=key,
                  topic_title=posted.get("title", ""), text=posted.get("text", ""), with_title=True, status=400 if error else 200)
 
@@ -200,15 +203,15 @@ def reply(request, space, uid):
 def edit(request, space, uid):
     here = services.enter(request.user, space)
     p = services.post(here, uid)
-    if here.member is None or p.author_id != here.member.pk:
+    if here.member is None or p.author_id != here.member.pk or p.removed_at:
         raise Http404
-    error = ""
+    error, seen = "", request.POST.get("seen", "") if request.method == "POST" else services.mark_of(p)
     if request.method == "POST":
         try:
-            return _to_post(services.edit(request.user, space, uid, request.POST.get("text", ""), request.POST.get("title", "")))
+            return _to_post(services.edit(request.user, space, uid, request.POST.get("seen", ""), request.POST.get("text", ""), request.POST.get("title", "")))
         except services.Refused as e:
             error = str(e)
-    return _page(request, here, "write.html", post=p, error=error, topic_title=request.POST.get("title", p.topic.title), with_title=p.first,
+    return _page(request, here, "write.html", post=p, seen=seen, error=error, topic_title=request.POST.get("title", p.topic.title), with_title=p.first,
                  text=request.POST.get("text", p.text), status=400 if error else 200)
 
 
@@ -244,7 +247,7 @@ def follow(request, space, uid):
 def hide(request, space, uid):
     ok, other = _said(request, services.hide, space, uid)
     if ok:
-        messages.info(request, f"You won't see posts by {other.name} any more. You can undo this under Settings. Nobody is told.")
+        messages.info(request, f"You won't see posts by {other.name or 'this former member'} any more. You can undo this under Settings. Nobody is told.")
     return redirect("community:home", space.uid)
 
 
@@ -262,13 +265,13 @@ def report(request, space, uid):
         raise Http404
     if request.method == "POST":
         try:
-            services.report(request.user, space, uid, request.POST.get("reason", ""), request.POST.get("detail", ""))
-            messages.info(request, "Thank you. A moderator will look at it. The author isn't told who reported it.")
+            services.report(request.user, space, uid, request.POST.get("reason", ""), request.POST.get("detail", ""), "above" in request.POST)
+            messages.info(request, "Thank you. A moderator will look at it. The author isn't told who reported it. You see what became of it under Settings.")
             return redirect("community:post", space.uid, uid)
         except services.Refused as e:
             error = str(e)
     return _page(request, here, "report.html", post=p, reasons=Report.REASONS, reason=request.POST.get("reason", ""), detail=request.POST.get("detail", ""),
-                 error=error, status=400 if error else 200)
+                 above_name=here.kind.above_name(space), above="above" in request.POST, error=error, status=400 if error else 200)
 
 
 @community_view
@@ -287,9 +290,9 @@ def settings(request, space):
     here = services.enter(request.user, space)
     if here.member is None:
         raise services.NotJoined
-    m, error, form = here.member, "", {"name": here.member.name, "look": here.member.look, "emails": here.member.emails}
+    m, error, form = here.member, "", {"name": here.member.name, "look": here.member.look, "emails": here.member.emails, "news": here.member.news}
     if request.method == "POST":
-        form = {"name": request.POST.get("name", m.name), "look": request.POST.get("look", ""), "emails": "emails" in request.POST}
+        form = {"name": request.POST.get("name", m.name), "look": request.POST.get("look", ""), "emails": "emails" in request.POST, "news": "news" in request.POST}
         try:
             services.settings(request.user, space, **form)
             messages.info(request, "Saved.")
@@ -297,7 +300,7 @@ def settings(request, space):
         except services.Refused as e:
             error = str(e)
     return _page(request, here, "settings.html", form=form, looks=Member.LOOKS, error=error, status=400 if error else 200,
-                 hidden=[b.other for b in Block.objects.filter(member=m).select_related("other") if b.other.name])
+                 hidden=[b.other for b in Block.objects.filter(member=m).select_related("other")], reports=services.my_reports(m))
 
 
 @never_cache
@@ -305,12 +308,14 @@ def settings(request, space):
 def leave(request, space):
     """Works for everybody who wrote here once, whether or not they can still come in."""
     s = _space(request, space)
-    m = get_object_or_404(Member, space=s, user=request.user, left_at__isnull=True)
+    m = get_object_or_404(services.memberships(request.user), space=s)
     if request.method == "POST" and "confirm" in request.POST:
-        services.leave(request.user, s)
-        messages.info(request, "You left the community, and what you wrote there is deleted.")
+        keep = request.POST.get("keep") == "1" and m.left_at is None
+        services.leave(request.user, s, keep)
+        messages.info(request, "You left the community. Your posts stay there without your name. You can delete them under Your data." if keep
+                      else "What you wrote in the community is deleted." if m.left_at else "You left the community, and what you wrote there is deleted.")
         return redirect("profile")
-    return render(request, P + "leave.html", {"space": s, "title": kinds.of(s).title(s), "posts": m.posts.count()})
+    return render(request, P + "leave.html", {"space": s, "title": kinds.of(s).title(s), "posts": m.posts.count(), "left": m.left_at})
 
 
 # ---- moderators ----------------------------------------------------------------------------------------------------------------
@@ -347,7 +352,7 @@ def mark(request, space, uid):
 def reports(request, space):
     here = _moderator(request, space)
     return _page(request, here, "reports.html", rows=services.open_reports(here), actions=services.log_of(here),
-                 removed=Topic.objects.filter(space=space, removed_at__isnull=False).order_by("-removed_at")[:20])
+                 removed=services.removed_topics(here))
 
 
 @posting
@@ -370,4 +375,4 @@ def member(request, space, uid):
             _said(request, services.reset_name, space, uid)
         return redirect("community:member", space.uid, uid)
     return _page(request, here, "member.html", member=m, limit=services.limit_of(m), past=m.restrictions.all()[:20], kinds=Restriction.KINDS, lengths=services.LENGTHS.items(),
-                 reported=services.times_reported(here, m), posts=m.posts.select_related("topic").order_by("-created_at")[:20], is_moderator=here.kind.moderates(m.user, space))
+                 reported=services.times_reported(here, m), posts=services.posts_by(here, m), is_moderator=here.kind.moderates(m.user, space))

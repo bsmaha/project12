@@ -1,8 +1,9 @@
 {% extends "project12/email/base.html" %}
-{% block preheader %}{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow.{% endblock %}
+{% block preheader %}{% if count %}{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow.{% else %}{{ news }} new announcement{{ news|pluralize }}.{% endif %}{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
-<p style="margin:0 0 4px 0;">{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.</p>
-{% include "project12/email/_button.html" with url=link label="Read them" %}
+{% if count %}<p style="margin:0 0 4px 0;">{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.</p>{% endif %}
+{% if news %}<p style="margin:0 0 4px 0;">{{ news }} new announcement{{ news|pluralize }} in the community.</p>{% endif %}
+{% include "project12/email/_button.html" with url=link label="Open the community" %}
 {% endblock %}
 {% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

@@ -39,10 +39,11 @@ class Member(models.Model):
     space = models.ForeignKey(Space, on_delete=models.CASCADE, related_name="members")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_members")
     uid = models.SlugField(max_length=16, unique=True, default=make_uid)
-    name = models.CharField(max_length=40, blank=True)  # empty after leaving, when the row is kept for a restriction or an open report
+    name = models.CharField(max_length=40, blank=True)  # empty after leaving, when the row is kept for posts they left there, a restriction or an open report
     look = models.CharField(max_length=8, choices=LOOKS, default="blue")
     emails = models.BooleanField(default=False)
-    emailed_at = models.DateTimeField(null=True, blank=True)  # notices up to here were counted in an email
+    news = models.BooleanField(default=False)  # emails about announcements
+    emailed_at = models.DateTimeField(null=True, blank=True)  # what is older was counted in an email, or came before they asked for them
     guidelines = models.CharField(max_length=20)  # the version they agreed to
     adult_at = models.DateTimeField(null=True, blank=True)  # when they said that they are 18 or older, together with that version
     joined_at = models.DateTimeField(default=timezone.now)
@@ -84,6 +85,7 @@ class Post(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     edited_at = models.DateTimeField(null=True, blank=True)
     removed_at = models.DateTimeField(null=True, blank=True)  # by a moderator
+    removed_above = models.BooleanField(default=False)  # by one who stands above whoever runs the space (Kind.above)
 
     class Meta:
         ordering = ["-first", "created_at", "pk"]
@@ -93,7 +95,7 @@ class Post(models.Model):
 
 
 class Reaction(models.Model):
-    KINDS = [("strong", "💪", "Strong"), ("thanks", "🙏", "Thanks"), ("cheers", "🎉", "Congratulations")]
+    KINDS = [("helpful", "Helpful"), ("done", "Well done"), ("same", "Same here")]
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="reactions")
     member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=8)
@@ -149,6 +151,7 @@ class Restriction(models.Model):
     reason = models.CharField(max_length=300)  # the member reads it
     starts_at = models.DateTimeField(default=timezone.now)
     until = models.DateTimeField(null=True, blank=True)  # none: until a moderator ends it
+    above = models.BooleanField(default=False)  # set by one who stands above whoever runs the space (Kind.above)
     lifted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -159,7 +162,7 @@ class Report(models.Model):
     """One member's report of one post, with the text as it was then. Moderators see the reports of a post together."""
 
     REASONS = [("abuse", "Rude or harassing"), ("danger", "Dangerous advice or medical claims"), ("private", "Someone's private details"),
-               ("spam", "Spam or advertising"), ("minor", "Written by somebody who seems to be under 18"), ("other", "Something else")]
+               ("spam", "Spam or advertising"), ("underage", "Might be under 18"), ("other", "Something else")]
     space = models.ForeignKey(Space, on_delete=models.CASCADE, related_name="reports")
     post = models.ForeignKey(Post, null=True, on_delete=models.SET_NULL, related_name="reports")
     author = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="reported")  # whose post it was
@@ -170,7 +173,7 @@ class Report(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     closed_at = models.DateTimeField(null=True, blank=True)
     outcome = models.CharField(max_length=20, blank=True)
-    upward = models.BooleanField(default=False)  # about somebody who moderates there, who never sees or closes it
+    upward = models.BooleanField(default=False)  # about somebody who moderates there, or sent past whoever runs the space: they never see or close it
     alerted_at = models.DateTimeField(null=True, blank=True)  # when an email about the open ones last went out
 
     class Meta:
@@ -187,6 +190,7 @@ class Action(models.Model):
     topic = models.ForeignKey(Topic, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     member = models.ForeignKey(Member, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     detail = models.CharField(max_length=300, blank=True)
+    above = models.BooleanField(default=False)  # about a report that whoever runs the space isn't told of
     at = models.DateTimeField(default=timezone.now)
 
     class Meta:

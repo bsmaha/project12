@@ -10,9 +10,11 @@
       <label class="p12-field">Name to show<input type="text" name="name" maxlength="40" required value="{{ form.name }}" autocomplete="off"><span class="p12-help">Changes on everything you wrote.</span></label>
       {% include "project12/app/community/_look.html" with look=form.look %}
       <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Email me about new replies</span><span class="p12-option__note">One a day at most. It only says how many there are.</span></span></label>
+      {% include "project12/app/community/_news.html" %}
       <button class="p12-btn p12-btn--primary">Save</button>
     </form>
-    <section class="p12-panel"><h2>People you hide</h2>{% for m in hidden %}<form class="p12-com-hidden" method="post" action="{% url 'community:unhide' space.uid m.uid %}">{% csrf_token %}<strong>{{ m.name }}</strong><button class="p12-btn">Show again</button></form>{% empty %}<p style="margin:0">Nobody.</p>{% endfor %}</section>
+    <section class="p12-panel"><h2>People you hide</h2>{% for m in hidden %}<form class="p12-com-hidden" method="post" action="{% url 'community:unhide' space.uid m.uid %}">{% csrf_token %}<strong>{{ m.name|default:"Former member" }}</strong><button class="p12-btn">Show again</button></form>{% empty %}<p style="margin:0">Nobody.</p>{% endfor %}</section>
+    {% include "project12/app/community/_reported.html" %}
     <a class="p12-btn" href="{% url 'community:leave' space.uid %}">Leave the community</a>
   </main>
 </div>

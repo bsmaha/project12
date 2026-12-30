@@ -7,6 +7,7 @@
   <main class="p12-screen__body">
     <h1 class="p12-h1">{% if not post %}New topic{% elif post.first %}Change your topic{% else %}Change your reply{% endif %}</h1>
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    {% if post %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
     {% if not post %}<input type="hidden" name="form_key" value="{{ form_key }}">
     <label class="p12-field">Where it belongs<select name="category" required><option value="">Choose</option>{% for v, l in choices %}<option value="{{ v }}"{% if v == category %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endif %}
     {% if with_title %}<label class="p12-field">Title<input type="text" name="title" maxlength="120" required value="{{ topic_title }}"></label>{% endif %}
