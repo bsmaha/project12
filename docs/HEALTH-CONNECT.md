@@ -79,7 +79,7 @@ The website works fully without it. Issue #20 turned the first version (#4, #19:
   - charts on one 14-day axis: sleep, resting heart rate, and HRV, weight and steps (each shown only when there is data), then training;
   - the table adds the day's other data.
   - Shown side by side only, with no correlation claims.
-- **Sources:** sleep, resting heart rate, HRV and weight each come from one source per window: the app with the most records, never added together. Other workouts recorded by two apps (overlapping by more than half) count once.
+- **Sources:** sleep, resting heart rate, HRV and weight each come from one source per window: the app with the most records, never added together. Other workouts recorded by two apps (overlapping by more than half) count once, also when the copies start either side of midnight.
 - **AI** (BYOK coach and the MCP `get_recovery_summary`):
   - daily summaries of only the categories ticked for AI, and only while the coach's own Health Connect sharing is on;
   - units are given, with no record ids or raw readings;
