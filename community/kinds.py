@@ -62,13 +62,18 @@ class Kind:
         """A word beside the name of somebody with a role there."""
         return ""
 
+    def moderator_name(self, user, space):
+        """How the other moderators read in the log who did something."""
+        return user.display_name
+
     def taken_names(self, space):
         """Names that would look like somebody with a role there."""
         return []
 
-    def reported(self, space, upward):
-        """The first open report of a space came in. Tell whoever moderates it, without what anybody wrote. `upward`: it's about somebody who
-        moderates there, so tell whoever stands above them."""
+    def reported(self, space, upward, again):
+        """Reports are open. Tell whoever moderates the space, without what anybody wrote, and answer whether that worked: if not, it's tried again.
+        `upward`: they are about somebody who moderates there, so tell whoever stands above them. `again`: they have been open for a week or longer."""
+        return False
 
     def address(self, space, page, user=None):
         """A link for an email to `user`, or to whoever moderates."""
@@ -102,6 +107,9 @@ class Members(Kind):
     def spaces(self, user):
         return [everyone()] if settings.P12_COMMUNITY else []
 
-    def reported(self, space, upward):
-        link = self.address(space, "reports")
-        mail_admins("A post in the community was reported", f"Open the reports: {link}\n\nNo other email comes until these are closed.", fail_silently=True)
+    def reported(self, space, upward, again):
+        if not settings.ADMINS:
+            return False
+        subject = "Reports in the community are still open" if again else "A post in the community was reported"
+        mail_admins(subject, f"Open the reports: {self.address(space, 'reports')}\n\nWhile any stays open, a reminder comes once a week.")
+        return True

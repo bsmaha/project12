@@ -10,7 +10,7 @@
     {% elif p.author and me and not p.mine and not p.removed_at %}<a class="p12-btn" href="{% url 'community:report' space.uid p.uid %}">Report</a>
       <form method="post" action="{% url 'community:hide' space.uid p.uid %}">{% csrf_token %}<button class="p12-btn">Hide everything by {{ p.author.name }}</button></form>{% endif %}
     {% if here.moderator %}{% if p.author %}<a class="p12-btn" href="{% url 'community:member' space.uid p.author.uid %}">Moderate this member</a>{% endif %}
-      {% if p.removed_at %}<form method="post" action="{% url 'community:restore' space.uid p.uid %}">{% csrf_token %}<button class="p12-btn">Put it back</button></form>
-      {% elif p.author %}<details><summary>Remove</summary>{% include "project12/app/community/_remove.html" with back="" %}</details>{% endif %}{% endif %}
+      {% if p.removed_at and not p.mine %}<form method="post" action="{% url 'community:restore' space.uid p.uid %}">{% csrf_token %}<button class="p12-btn">Put it back</button></form>
+      {% elif p.author and not p.removed_at %}<details><summary>Remove</summary>{% include "project12/app/community/_remove.html" with back="" %}</details>{% endif %}{% endif %}
   </div></details>{% endif %}
 </article>

@@ -44,6 +44,7 @@ class Member(models.Model):
     emails = models.BooleanField(default=False)
     emailed_at = models.DateTimeField(null=True, blank=True)  # notices up to here were counted in an email
     guidelines = models.CharField(max_length=20)  # the version they agreed to
+    adult_at = models.DateTimeField(null=True, blank=True)  # when they said that they are 18 or older, together with that version
     joined_at = models.DateTimeField(default=timezone.now)
     left_at = models.DateTimeField(null=True, blank=True)
 
@@ -158,7 +159,7 @@ class Report(models.Model):
     """One member's report of one post, with the text as it was then. Moderators see the reports of a post together."""
 
     REASONS = [("abuse", "Rude or harassing"), ("danger", "Dangerous advice or medical claims"), ("private", "Someone's private details"),
-               ("spam", "Spam or advertising"), ("other", "Something else")]
+               ("spam", "Spam or advertising"), ("minor", "Written by somebody who seems to be under 18"), ("other", "Something else")]
     space = models.ForeignKey(Space, on_delete=models.CASCADE, related_name="reports")
     post = models.ForeignKey(Post, null=True, on_delete=models.SET_NULL, related_name="reports")
     author = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="reported")  # whose post it was
@@ -170,6 +171,7 @@ class Report(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     outcome = models.CharField(max_length=20, blank=True)
     upward = models.BooleanField(default=False)  # about somebody who moderates there, who never sees or closes it
+    alerted_at = models.DateTimeField(null=True, blank=True)  # when an email about the open ones last went out
 
     class Meta:
         ordering = ["created_at", "pk"]

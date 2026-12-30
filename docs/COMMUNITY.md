@@ -5,6 +5,7 @@ The pages are plain ones, made from the app's own parts. They follow their desig
 
 ## Rules
 - **Joining is a choice.** Nobody reads or writes before they pick a name, say that they are 18 or older and agree to the guidelines. A new version of the guidelines (`services.GUIDELINES`) asks everybody again.
+- **18 or older** is what the member says themselves, not a check. When and for which version of the guidelines is kept (`Member.adult_at`, `guidelines`). Somebody who chose "Under 18" in the questions for their own program can't join or go on. That answer is the only thing read there, and it isn't copied.
 - **Others see the chosen name, a color with its first letter, and what the member typed.** Never the email, the account name, workouts, health, meals, photos, alcohol or anything else. No code here reads those. There are no profiles, member lists, uploads, private messages or live chat. A picture isn't offered, because Project12 keeps no members' photos on its server.
 - **Nothing is posted for anybody.** A milestone is a topic somebody writes.
 - **AI gets nothing.** No coach context and no MCP tool contains the community.
@@ -25,9 +26,11 @@ deploy/manage.sh community                      # who moderates; superusers alwa
 deploy/manage.sh community remove name@example.com
 ```
 
-- **Reports** keep the text as it was. The first open one sends an email to `P12_ADMIN_EMAIL`, without what was written. No other email comes until all are closed.
+- **Reports** keep the text as it was. The first open one sends an email to `P12_ADMIN_EMAIL`, without what was written, and while any stays open a reminder comes every week. An email that couldn't be sent is tried again every 15 minutes with `send_reminders`, and the server's log says so.
 - Moderators can remove a reply or topic and put it back, pin, close a topic, write announcements, reset a name, and limit a member: reading only, or no access, for 1, 7 or 30 days or until ended. The member is told the reason and can use the contact form. The rest of the app stays open to them.
-- A moderator never sees or closes a report about their own posts. Another one has to.
+- **Nobody decides about themselves.** A moderator never sees, closes or finds a trace of a report about their own posts, also not by removing or deleting the post: the report stays open with its copy of the text. They can't put their own removed post back. Nobody can limit, end a limit of, or rename another moderator or themselves here. So there have to be at least two, or a superuser.
+- **Appeals** come through the contact form, which works without the community and without signing in. Somebody else than the moderator who decided looks at one, where there is somebody else: the log says who it was.
+- **Somebody under 18**: whoever reports a post can say so. End their access with "Can't open the community", until ended.
 - They never see the account behind a name, or whom somebody hides.
 - Each action is logged with who, what and when, without what a member wrote.
 
@@ -40,8 +43,14 @@ Writing in a topic follows it; the member can stop that. New replies show as a n
 | A post or topic | Until its author deletes it. A topic that others replied in keeps their replies, without its title and text |
 | Everything of a member who leaves | Deleted at once. Only a limit in force, or an open report about them, stays until it ends, so that leaving doesn't undo it |
 | Everything of a deleted account | Deleted at once, with reports about them. Replies by others stay |
+| A post or topic a moderator removed | 90 days, time enough for an appeal. A topic goes with all its replies |
+| Notices | 90 days |
 | Closed reports, with their copy of the text | 90 days |
+| Open reports, and the posts they are about | Until a moderator closes them, with a reminder every week |
+| A limit | While it's in force, and 1 year after it ended |
 | The moderators' log | 1 year |
+
+`services.tidy` does this with every `send_reminders`. There is no other exception: keeping something longer, for a safety or legal reason, is the owner's decision, made and written down for that one case, and the app has no switch for it. Deleting an account is not held up by an open report.
 
 Leaving (Your data → Community) and the export work also with the switch off, after a limit, or when somebody lost access.
 
