@@ -850,3 +850,34 @@ def test_added_rules_come_after_the_apps_own_as_plain_text(program, person, clie
     for page in ("join", "guidelines"):
         text = client_for(ann).get(url(page, one)).content.decode()
         assert "&lt;script&gt;x" in text and "<script>x" not in text and text.index("medical advice") < text.index("No spoilers")
+
+
+def test_the_reminders_dont_ask_about_everybody_when_nothing_is_new(person, space, django_assert_max_num_queries):
+    """They run every 15 minutes. 20 members with emails on cost no more questions than one."""
+    from community import mail as community_mail
+    for n in range(20):
+        s.settings(person(f"M{n}"), space, f"M{n}", "blue", True, True)
+    quiet = lambda t: False  # noqa: E731
+    with django_assert_max_num_queries(16):
+        assert community_mail.send(None, None, quiet) == 0
+        s.tidy()
+    assert Member.objects.filter(emails=True, news=True).count() == 20
+
+
+def test_a_kind_that_watches_itself_is_still_asked_about_each_member_once_a_day(program, person, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    people = [person(n, joined=False) for n in ("Ann", "Bob", "Cid")]
+    program.allowed = {(u.pk, "1") for u in people}
+    for u in people:
+        s.join(u, one, u.display_name + u.email[0], adult=True, agreed=True)
+        s.settings(u, one, me(u, one).name, "blue", True)
+    monkeypatch.setattr(type(program), "watched", True)
+    program.allowed, now = set(), timezone.now()
+    on = lambda: Member.objects.filter(space=one, emails=True).count()  # noqa: E731
+    for n in range(96):
+        s.tidy(now + dt.timedelta(minutes=15 * n))
+    assert on() == 0
+    Member.objects.update(emails=True)
+    Space.objects.filter(pk=one.pk).update(is_open=False)
+    s.tidy(now)  # closed: all of them at once
+    assert on() == 0

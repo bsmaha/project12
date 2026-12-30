@@ -44,6 +44,14 @@ class Kind:
     def title(self, space):
         return "Community"
 
+    # Whether the kind itself sees at once when somebody's access changes (services.silence_away). Then the reminders ask each member only once a day,
+    # to be safe, while the space is open. An email is only sent after asking again in any case.
+    watched = False
+
+    def works(self, space):
+        """Whether anybody but a moderator could come in at all."""
+        return True
+
     def may_enter(self, user, space):
         return False
 

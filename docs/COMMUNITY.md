@@ -42,7 +42,7 @@ deploy/manage.sh community remove name@example.com
 ## Notices and emails
 Writing in a topic follows it; the member can stop that. New replies show as a number on Today, in Profile and in the community. Emails about replies and about announcements are two switches, both off until the member turns them on. They come as one email, once a day at most, through `send_reminders`. It says only how many there are, and its one-click link stops both.
 
-When somebody can't come in any more, because their access ended, the space closed or a limit shuts them out, what was new counts as seen and both emails go off. Nothing from before or meanwhile comes later, and they turn emails on again themselves (`services.silence`). A limit does this at once, everything else with the next `send_reminders`, which includes turning the server switch off.
+When somebody can't come in any more, because their access ended, the space closed or a limit shuts them out, what was new counts as seen and both emails go off. Nothing from before or meanwhile comes later, and they turn emails on again themselves (`services.silence`). A limit does this at once, everything else with the next `send_reminders`, which includes turning the server switch off. A kind that sees changes of access itself (`Kind.watched`) is asked about each member once a day there, and an email is only sent after asking again in any case.
 
 Somebody who joined a space and can't come in now can get a page that says so, with the way to delete what they wrote (`Kind.closed`). For everybody else it's a 404. Whoever runs a space can add rules of their own as plain text (`Kind.rules`). They show after the app's own and never replace them.
 
