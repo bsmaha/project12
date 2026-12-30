@@ -41,7 +41,7 @@ deploy/manage.sh community remove name@example.com
 ## Notices and emails
 Writing in a topic follows it; the member can stop that. New replies show as a number on Today, in Profile and in the community. Emails about replies and about announcements are two switches, both off until the member turns them on. They come as one email, once a day at most, through `send_reminders`. It says only how many there are, and its one-click link stops both.
 
-When somebody can't come in any more, because their access ended, the space closed or a limit shuts them out, what was new counts as seen and both emails go off. Nothing from before or meanwhile comes later, and they turn emails on again themselves (`services.silence`, with every `send_reminders`). That includes turning the server switch off.
+When somebody can't come in any more, because their access ended, the space closed or a limit shuts them out, what was new counts as seen and both emails go off. Nothing from before or meanwhile comes later, and they turn emails on again themselves (`services.silence`). A limit does this at once, everything else with the next `send_reminders`, which includes turning the server switch off.
 
 ## What is kept
 | What | How long |

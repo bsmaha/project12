@@ -402,6 +402,15 @@ def silence(members):
     Member.objects.filter(pk__in=[m.pk for m in members]).update(emails=False, news=False, emailed_at=now)
 
 
+def silence_away(members):
+    """The same for those of a queryset who can't come in just now. Everybody is asked again every 15 minutes (tidy). A kind whose members can be
+    out and in again sooner than that calls this too, before and after the change."""
+    waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
+    rows = members.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space")
+    if away := [m for m in rows if not _inside(m, m.space)]:
+        silence(away)
+
+
 def link(request):
     """The way in from Today and Profile: {spaces, unseen, joined}, or None when there is nothing to open."""
     if not (found := spaces(request.user, request)):
@@ -717,10 +726,11 @@ def dismiss(user, space, pks):
 
 
 def times_reported(here, m):
-    """None on somebody's own page: nobody learns that they were reported."""
+    """None on somebody's own page: nobody learns that they were reported. Who looks into a case sees the number in that case only."""
     if m.user_id == here.user.pk:
         return None
-    return (m.reported if here.above else m.reported.filter(upward=False)).values("post").distinct().count()
+    rows = m.reported.filter(pk__in=here.case[1]) if here.case else m.reported
+    return (rows if here.above else rows.filter(upward=False)).values("post").distinct().count()
 
 
 def log_of(here):
@@ -776,6 +786,8 @@ def restrict(user, space, member_uid, kind, days, reason):
     reason, now = _reason(reason), timezone.now()
     m.restrictions.filter(lifted_at__isnull=True).update(lifted_at=now)
     Restriction.objects.create(member=m, kind=kind, reason=reason, above=here.above, starts_at=now, until=now + dt.timedelta(days=int(days)) if days else None)
+    if kind == "out":
+        silence([m])
     _tell(m, "limited", text=reason)
     _log(here, "limited member", None, m, f"{dict(Restriction.KINDS)[kind]}, {LENGTHS[days].lower()}: {reason}")
 
@@ -825,10 +837,7 @@ def tidy(now=None):
     Notice.objects.filter(created_at__lt=now - KEEP_NOTICES).delete()
     Report.objects.filter(closed_at__lt=now - KEEP_REPORTS).delete()
     Action.objects.filter(at__lt=now - KEEP_ACTIONS).delete()
-    waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
-    away = [m for m in Member.objects.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space") if not _inside(m, m.space)]
-    if away:
-        silence(away)
+    silence_away(Member.objects)
     for m in Member.objects.filter(left_at__isnull=False):
         with transaction.atomic():
             m = Member.objects.select_for_update().filter(pk=m.pk, left_at__isnull=False).first()
