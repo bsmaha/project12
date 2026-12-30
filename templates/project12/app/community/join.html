@@ -6,7 +6,7 @@
   <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
   <main class="p12-screen__body">
     <h1 class="p12-h1">{% if again %}The guidelines changed{% else %}Join the community{% endif %}</h1>
-    <p class="p12-lede">Ask questions, share what worked and cheer each other on. Everybody who joined can read what you write there.</p>
+    <p class="p12-lede">Ask questions, share what worked and cheer each other on. Everybody who joined can read what you write there.{% if note %} {{ note }}{% endif %}</p>
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
     <section class="p12-panel"><h2>What others see</h2>
       <p style="margin:0">Only the name you choose here and what you write yourself. Never your email, your account name, workouts, meals, measurements, photos or anything else from the app.</p>

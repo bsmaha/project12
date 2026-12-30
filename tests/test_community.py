@@ -426,3 +426,25 @@ def test_old_reports_and_empty_rows_go(person, space):
     assert not Report.objects.exists() and not Member.objects.filter(user=bob).exists()
     s.tidy(timezone.now() + dt.timedelta(days=366))
     assert not Action.objects.exists()
+
+
+def test_an_address_can_show_only_some_communities(program, person, space, client_for, monkeypatch):
+    """An installation with more than one address: what doesn't belong there isn't reached or offered there, whoever asks."""
+    one, ann = Space.objects.create(kind="test-program", ref="1"), person("Ann")
+    program.allowed, program.spaces = {(ann.pk, "1")}, lambda user: [one]
+    s.join(ann, one, "Ann", adult=True, agreed=True)
+    here, there = start(ann, space), start(ann, one)
+    monkeypatch.setattr(kinds, "_places", [lambda request, found: found.kind == "test-program"])
+    c = client_for(ann)
+    assert c.get(reverse("community:index")).url == url("home", one) and c.get(url("post", one, there.uid)).status_code == 302
+    for name, address in every_address(space, here, me(ann, space)):
+        assert c.get(address).status_code in (404, 405) and c.post(address, {"confirm": "1"}).status_code == 404, name
+    assert me(ann, space).left_at is None
+
+
+def test_nobody_takes_the_name_of_who_runs_it(program, person):
+    one, ann, boss = Space.objects.create(kind="test-program", ref="1"), person("Ann"), person("Boss")
+    program.allowed, program.staff, program.taken_names = {(ann.pk, "1")}, {(boss.pk, "1")}, lambda space: ["Sam  Example"]
+    with pytest.raises(s.Refused):
+        s.join(ann, one, "sam example", adult=True, agreed=True)
+    assert s.join(boss, one, "Sam Example", adult=True, agreed=True).name == "Sam Example"

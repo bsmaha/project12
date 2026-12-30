@@ -12,7 +12,7 @@ The pages are plain ones, made from the app's own parts. They follow their desig
 - A post with the member's own account email in it is refused.
 
 ## Spaces
-A `Space` is one community, with its own members, names, posts, hidden people, reports and moderators. `kinds.py` says who may enter and who moderates. The app has one kind, `members`; another part of an installation can register its own in `AppConfig.ready()` and reuse everything else.
+A `Space` is one community, with its own members, names, posts, hidden people, reports and moderators. `kinds.py` says who may enter and who moderates. The app has one kind, `members`; another part of an installation can register its own in `AppConfig.ready()` and reuse everything else. It can also add a sentence before joining, a word beside the name of who runs it, names nobody else may take, its own email look, and the addresses where it exists (`only_where`).
 
 Every address names its space. Every page and every write calls `services.enter`, which asks the kind again, so lost access counts from the next click. Whoever can't be somewhere gets a 404. A write locks the member's row first, so a form that was already open doesn't get past a limit.
 

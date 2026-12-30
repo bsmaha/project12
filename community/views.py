@@ -23,12 +23,19 @@ TOPICS, REPLIES = 20, 30
 P = "project12/app/community/"
 
 
+def _space(request, uid):
+    s = kinds.everyone() if uid == kinds.EVERYONE else get_object_or_404(Space, uid=uid)
+    if not kinds.is_here(request, s):
+        raise Http404
+    return s
+
+
 def community_view(view):
     @functools.wraps(view)
     @never_cache
-    @app_view()
+    @app_view(onboarded=False)
     def wrapper(request, space, *args, **kwargs):
-        s = kinds.everyone() if space == kinds.EVERYONE else get_object_or_404(Space, uid=space)
+        s = _space(request, space)
         try:
             return view(request, s, *args, **kwargs)
         except services.NotJoined:
@@ -63,9 +70,9 @@ def _to_post(p):
 
 
 @never_cache
-@app_view()
+@app_view(onboarded=False)
 def index(request):
-    found = services.spaces(request.user)
+    found = services.spaces(request.user, request)
     if not found:
         raise Http404
     if len(found) == 1:
@@ -88,7 +95,7 @@ def join(request, space):
         except services.Refused as e:
             error = str(e)
     return render(request, P + "join.html", {
-        "space": space, "title": kinds.of(space).title(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
+        "space": space, "title": kinds.of(space).title(space), "note": kinds.of(space).note(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
         "name": request.POST.get("name", old.name if old else "")[:80], "look": request.POST.get("look", old.look if old else "blue")}, status=400 if error else 200)
 
 
@@ -138,6 +145,7 @@ def _shown(here, rows):
     if here.member:
         mine = set(Reaction.objects.filter(post__in=[p.pk for p in rows], member=here.member).values_list("post", "kind"))
     for p in rows:
+        p.badge = here.kind.badge(p.author, here.space) if p.author else ""
         p.mine = bool(here.member and p.author_id == here.member.pk)
         p.can_react = here.writes and p.author_id is not None and not p.mine and not p.removed_at
         p.reactions_shown = [{"code": c, "sign": s, "label": label, "n": counts.get((p.pk, c), 0), "on": (p.pk, c) in mine} for c, s, label in Reaction.KINDS
@@ -296,7 +304,7 @@ def settings(request, space):
 @app_view(onboarded=False)
 def leave(request, space):
     """Works for everybody who wrote here once, whether or not they can still come in."""
-    s = get_object_or_404(Space, uid=space)
+    s = _space(request, space)
     m = get_object_or_404(Member, space=s, user=request.user, left_at__isnull=True)
     if request.method == "POST" and "confirm" in request.POST:
         services.leave(request.user, s)

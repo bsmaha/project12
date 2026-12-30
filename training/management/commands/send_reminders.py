@@ -37,10 +37,12 @@ def claim(user, kind, key):
         return d if d.sent_at is None and d.attempts < MAX_ATTEMPTS else None
 
 
-def deliver(d, template, subject, **ctx):
+def deliver(d, template, subject, own=None, **ctx):
+    """`own(user, **ctx)` may send it another way and answer True."""
     d.attempts += 1
     try:
-        emails.send_optional(template, d.user, subject, **ctx)
+        if not (own and own(d.user, **ctx)):
+            emails.send_optional(template, d.user, subject, **ctx)
         d.sent_at = timezone.now()
         d.last_error = ""
     except Exception as e:  # noqa: BLE001 - recorded, retried next run

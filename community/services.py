@@ -115,9 +115,9 @@ def _moderator(user, space):
     return here
 
 
-def spaces(user):
-    """What to offer this person: the ones they can open now."""
-    return [s for k in kinds.all_kinds() for s in k.spaces(user) if _may(user, s)[0]]
+def spaces(user, request):
+    """What to offer this person at this address: the ones they can open now."""
+    return [s for k in kinds.all_kinds() for s in k.spaces(user) if kinds.is_here(request, s) and _may(user, s)[0]]
 
 
 def _name(here_or_none, user, space, value):
@@ -128,6 +128,8 @@ def _name(here_or_none, user, space, value):
         raise Refused("Use letters, numbers and spaces in your name, and no address or link.")
     if RESERVED.search(name) and not _may(user, space)[1]:
         raise Refused("That name could look like the Project12 team. Choose another one.")
+    if not _may(user, space)[1] and name.casefold() in {" ".join(n.split()).casefold() for n in kinds.of(space).taken_names(space)}:
+        raise Refused("That name could look like somebody who runs this community. Choose another one.")
     if Member.objects.filter(space=space, name__iexact=name).exclude(user=user).exists():
         raise Refused("Somebody here already uses that name. Choose another one.")
     return name
@@ -312,11 +314,11 @@ def see(member, **which):
     Notice.objects.filter(member=member, seen_at__isnull=True, **which).update(seen_at=timezone.now())
 
 
-def link(user):
+def link(request):
     """The way in from Today and Profile: {spaces, unseen, joined}, or None when there is nothing to open."""
-    if not (found := spaces(user)):
+    if not (found := spaces(request.user, request)):
         return None
-    mine = Member.objects.filter(user=user, space__in=found, left_at__isnull=True)
+    mine = Member.objects.filter(user=request.user, space__in=found, left_at__isnull=True)
     return {"joined": bool(mine), "unseen": sum(unseen(m).count() for m in mine)}
 
 
@@ -628,3 +630,5 @@ def tidy(now=None):
             m = Member.objects.select_for_update().filter(pk=m.pk, left_at__isnull=False).first()
             if m and not limit_of(m) and not m.reported.filter(closed_at__isnull=True).exists():
                 m.delete()
+    for kind in kinds.all_kinds():
+        kind.tidy(now)

@@ -1,8 +1,7 @@
 """At most one email a day to a member who asked for them, and it only says how many new replies there are (docs/COMMUNITY.md)."""
-from django.urls import reverse
-from django.utils import timezone
+from functools import partial
 
-from accounts import emails
+from django.utils import timezone
 
 from . import kinds, services
 from .models import Member
@@ -23,10 +22,10 @@ def send(claim, deliver, quiet):
         count = services.unseen(m).filter(kind="reply", created_at__gt=m.emailed_at or m.joined_at).count()
         if not count:
             continue
+        kind = kinds.of(m.space)
         d = claim(m.user, "community", f"community:{m.pk}:{local.date().isoformat()}")
-        if d and deliver(d, "community", "New replies in the community", count=count, title=kinds.of(m.space).title(m.space),
-                         link=emails.absolute(reverse("community:notices", args=[m.space.uid])),
-                         settings_link=emails.absolute(reverse("community:settings", args=[m.space.uid]))):
+        if d and deliver(d, "community", "New replies in the community", own=partial(kind.email, space=m.space), count=count, title=kind.title(m.space),
+                         link=kind.address(m.space, "notices"), settings_link=kind.address(m.space, "settings")):
             Member.objects.filter(pk=m.pk).update(emailed_at=now)
             sent += 1
     return sent

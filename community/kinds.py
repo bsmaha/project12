@@ -11,6 +11,17 @@ CATEGORIES = [("announcements", "Announcements"), ("introductions", "Introductio
 ANNOUNCEMENTS = "announcements"  # only moderators write topics there, and nobody can hide them
 
 _kinds = {}
+_places = []
+
+
+def only_where(rule):
+    """The app can be served at more than one address, each with some of the communities only. `rule(request, space)` says whether this space
+    belongs to the address that was asked. All rules must agree."""
+    _places.append(rule)
+
+
+def is_here(request, space):
+    return all(rule(request, space) for rule in _places)
 
 
 def register(code, kind):
@@ -43,8 +54,31 @@ class Kind:
         """The spaces to offer this person. `may_enter` still decides."""
         return []
 
+    def note(self, space):
+        """What somebody should know before they join this one, in a sentence or two."""
+        return ""
+
+    def badge(self, member, space):
+        """A word beside the name of somebody with a role there."""
+        return ""
+
+    def taken_names(self, space):
+        """Names that would look like somebody with a role there."""
+        return []
+
     def reported(self, space):
         """The first open report of a space came in. Tell whoever moderates it, without what anybody wrote."""
+
+    def address(self, space, page):
+        """A link for an email."""
+        return settings.PUBLIC_BASE_URL + reverse(f"community:{page}", args=[space.uid])
+
+    def email(self, user, space, **facts):
+        """Send the email about new replies in a look of its own and answer True. False: the usual one is right."""
+        return False
+
+    def tidy(self, now):
+        """Called with the reminders."""
 
 
 EVERYONE = "everyone"  # its address
@@ -68,5 +102,5 @@ class Members(Kind):
         return [everyone()] if settings.P12_COMMUNITY else []
 
     def reported(self, space):
-        link = settings.PUBLIC_BASE_URL + reverse("community:reports", args=[space.uid])
+        link = self.address(space, "reports")
         mail_admins("A post in the community was reported", f"Open the reports: {link}\n\nNo other email comes until these are closed.", fail_silently=True)

@@ -1,6 +1,6 @@
 {# p: a Post with mine, can_react and reactions_shown (views._shown) #}
 <article class="p12-com-post{% if p.first %} is-first{% endif %}" id="p-{{ p.uid }}">
-  <header>{% include "project12/app/community/_who.html" with author=p.author %}<small><time datetime="{{ p.created_at|date:'c' }}">{{ p.created_at|timesince }} ago</time>{% if p.edited_at %} · edited{% endif %}</small></header>
+  <header>{% include "project12/app/community/_who.html" with author=p.author badge=p.badge %}<small><time datetime="{{ p.created_at|date:'c' }}">{{ p.created_at|timesince }} ago</time>{% if p.edited_at %} · edited{% endif %}</small></header>
   {% if p.removed_at %}<p class="p12-com-gone">A moderator removed this.</p>{% if here.moderator %}<details><summary>What it said</summary>{{ p.text|linebreaks }}</details>{% endif %}
   {% elif p.text %}<div class="p12-com-text">{{ p.text|linebreaks }}</div>{% else %}<p class="p12-com-gone">Its author deleted this.</p>{% endif %}
   {% if p.reactions_shown %}<form class="p12-com-react" method="post" action="{% url 'community:react' space.uid p.uid %}">{% csrf_token %}{% for r in p.reactions_shown %}{% if p.can_react %}<button name="kind" value="{{ r.code }}" aria-pressed="{{ r.on|yesno:'true,false' }}" aria-label="{{ r.label }}{% if r.n %}, {{ r.n }}{% endif %}">{{ r.sign }}{% if r.n %} {{ r.n }}{% endif %}</button>{% else %}<span><span aria-hidden="true">{{ r.sign }}</span><span class="p12-sr">{{ r.label }}</span> {{ r.n }}</span>{% endif %}{% endfor %}</form>{% endif %}

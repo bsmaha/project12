@@ -20,6 +20,7 @@
 .p12-com-mark { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--p12-muted); }
 .p12-com-mark.is-blue { background: var(--p12-blue); } .p12-com-mark.is-green { background: var(--p12-done); } .p12-com-mark.is-brown { background: var(--p12-partial); }
 .p12-com-mark.is-red { background: var(--p12-stop); } .p12-com-mark.is-ink { background: var(--p12-ink); }
+.p12-com-badge { font-size: .8125rem; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 .p12-com-react { display: flex; flex-wrap: wrap; gap: 8px; }
 .p12-com-react button, .p12-com-react > span { font: inherit; font-weight: 700; min-width: 56px; min-height: var(--p12-tap); padding: 0 12px; border-radius: 24px; border: 2px solid var(--p12-line); background: var(--p12-ground); color: var(--p12-ink); display: inline-flex; gap: 4px; align-items: center; justify-content: center; }
 .p12-com-react button { cursor: pointer; } .p12-com-react button[aria-pressed="true"] { border-color: var(--p12-ink); background: var(--p12-blue-tint); }

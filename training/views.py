@@ -231,13 +231,13 @@ def today(request):
     agenda = wellness.agenda(user, today_d)  # None unless the member turned an optional module on
     if profile.paused_at:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "paused", "reason": profile.pause_reason},
-                                                            "agenda": agenda, "community": community.link(user)})
+                                                            "agenda": agenda, "community": community.link(request)})
     s, overdue = workouts.todays_session(user, today_d)
     state = "overdue" if overdue and s.started_at is None else None  # started: resumed or done, like any other
     checkin = _checkin_session(user, today_d)
     if s is None:
         return render(request, "project12/app/today.html", {"day": {"date": today_d, "state": "rest"}, "checkin": checkin,
-                                                            "agenda": agenda, "community": community.link(user)})
+                                                            "agenda": agenda, "community": community.link(request)})
     if state is None:
         if s.status in ("completed", "partial"):
             state = "done"
@@ -255,7 +255,7 @@ def today(request):
            "session_pk": s.pk, "next_exercise_name": nxt.exercise.name if nxt else "", "overdue_from": s.date,
            "status": s.status, "place": indoor.summary(s),
            "can_switch": s.kind == "strength" and s.status == "planned" and s.started_at is None}
-    return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin, "agenda": agenda, "community": community.link(user),
+    return render(request, "project12/app/today.html", {"day": day, "exercises": rows, "checkin": checkin, "agenda": agenda, "community": community.link(request),
                                                         "ai_links": coach_hooks.today_links(request.user)})
 
 
