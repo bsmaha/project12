@@ -1,0 +1,2 @@
+{# author: a Member, or none once they deleted it or left. badge: a role there. A letter on a colour stands for a picture. #}
+{% if author and author.name %}<span class="p12-com-who"><span class="p12-com-mark is-{{ author.look }}" aria-hidden="true">{{ author.name|slice:":1"|upper }}</span><strong>{{ author.name }}</strong>{% if badge %} <b class="p12-com-badge">{{ badge }}</b>{% endif %}</span>{% else %}<span class="p12-com-who"><span class="p12-com-mark" aria-hidden="true">–</span><strong>Former member</strong></span>{% endif %}

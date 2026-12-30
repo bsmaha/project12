@@ -1,0 +1,10 @@
+{% extends "project12/app/community/_layout.html" %}
+{% block title %}Communities · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">Communities</h1>
+    {% for s in spaces %}<a class="p12-btn" href="{% url 'community:home' s.uid %}">{{ s.title }}</a>{% endfor %}
+  </main>
+</div>
+{% endblock %}

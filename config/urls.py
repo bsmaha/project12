@@ -275,6 +275,7 @@ urlpatterns = [
     path("app/schedule/", include(schedule)),
     path("app/videos/", include(videos)),
     path("api/v1/", include(api_v1)),
+    path("app/community/", include("community.urls")),
     path("app/coach/", include(coach)),
     path("app/profile/ai/", include(ai)),
     path("app/support/", include(support)),

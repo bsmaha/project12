@@ -1,0 +1,2 @@
+<fieldset class="p12-chips" style="grid-template-columns:repeat(auto-fit,minmax(88px,1fr))"><legend>Color beside your name</legend>
+  {% for v, l in looks %}<label class="p12-chip"><input type="radio" name="look" value="{{ v }}"{% if v == look %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>

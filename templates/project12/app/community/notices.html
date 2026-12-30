@@ -1,0 +1,14 @@
+{% extends "project12/app/community/_layout.html" %}
+{# rows: Notices. Opening this page marks them as seen. #}
+{% block title %}Notices · {{ title }}{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">Notices</h1>
+    {% if rows %}<ul class="p12-list p12-com-topics">{% for n in rows %}<li>{% if n.kind == "reply" or n.kind == "restored" and n.post %}<a href="{% url 'community:post' space.uid n.post.uid %}">{% else %}<div>{% endif %}<span>
+      <strong>{% if n.kind == "reply" %}{{ n.post.author.name|default:"Former member" }} replied in “{{ n.post.topic.title }}”{% elif n.kind == "removed" %}A moderator removed your {% if n.post.first %}topic{% else %}reply{% endif %} {% if n.post.first %}“{{ n.post.topic.title }}”{% endif %}{% elif n.kind == "restored" %}A moderator put your post back{% elif n.kind == "limited" %}A moderator limited what you can do here{% elif n.kind == "lifted" %}You can take part again{% else %}A moderator reset your name. Choose another one under Settings{% endif %}</strong>
+      {% if n.text %}<small>The reason: {{ n.text }}</small>{% endif %}<small>{% if not n.seen_at %}<b>New</b> · {% endif %}{{ n.created_at|timesince }} ago</small></span>{% if n.kind == "reply" or n.kind == "restored" and n.post %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="p12-lede">Nothing yet. New replies in topics you wrote in show here.</p>{% endif %}
+  </main>
+</div>
+{% endblock %}

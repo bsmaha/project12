@@ -1,0 +1,22 @@
+{% extends "project12/app/community/_layout.html" %}
+{% comment %}space, title, error, looks, name, look, again (the guidelines changed since they joined). Nothing about the member is there before they join.{% endcomment %}
+{% block title %}Join · {{ title }}{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
+  <main class="p12-screen__body">
+    <h1 class="p12-h1">{% if again %}The guidelines changed{% else %}Join the community{% endif %}</h1>
+    <p class="p12-lede">Ask questions, share what worked and cheer each other on. Everybody who joined can read what you write there.{% if note %} {{ note }}{% endif %}</p>
+    {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    <section class="p12-panel"><h2>What others see</h2>
+      <p style="margin:0">Only the name you choose here and what you write yourself. Never your email, your account name, workouts, meals, measurements, photos or anything else from the app.</p>
+      <label class="p12-field">Name to show<input type="text" name="name" maxlength="40" required value="{{ name }}" autocomplete="off"><span class="p12-help">It doesn't have to be your real name.</span></label>
+      {% include "project12/app/community/_look.html" %}
+    </section>
+    <section class="p12-panel"><h2>Guidelines</h2>{% include "project12/app/community/_rules.html" %}</section>
+    <label class="p12-option"><input type="checkbox" name="adult" required><span class="p12-option__card"><span class="p12-option__title">I am 18 or older</span></span></label>
+    <label class="p12-option"><input type="checkbox" name="agree" required><span class="p12-option__card"><span class="p12-option__title">I agree to the guidelines</span></span></label>
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if again %}Continue{% else %}Join{% endif %}</button></div>
+</form>
+{% endblock %}

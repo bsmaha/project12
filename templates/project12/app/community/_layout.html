@@ -1,0 +1,6 @@
+{% extends "project12/base.html" %}{% load static %}
+{% comment %}Community pages (#87, docs/COMMUNITY.md). Plain pages from the app's own parts until their design is approved. What members write is always
+shown as plain text: never |safe, never a live link. People appear by the name they chose there, and nothing else about them is ever on a page.
+Every page has: here, space, me (the viewer's member row, or none for a moderator who hasn't joined), title, unseen, open_reports.{% endcomment %}
+{% block head %}<link rel="stylesheet" href="{% static 'project12/css/community.css' %}">{% endblock %}
+{% block body_class %}p12-site{% endblock %}

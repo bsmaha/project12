@@ -1,0 +1,115 @@
+"""Whose community a Space is, and so who comes in and who moderates. The app itself has one kind, "members". Another part of an installation can
+register its own in its AppConfig.ready(); everything else in this app works for any kind.
+
+Every page and every write asks again (services.enter), so somebody who loses access loses it with their next click."""
+from django.conf import settings
+from django.core.mail import mail_admins
+from django.urls import reverse
+
+CATEGORIES = [("announcements", "Announcements"), ("introductions", "Introductions"), ("training", "Training"), ("milestones", "Progress and milestones"),
+              ("questions", "Questions"), ("feedback", "Ideas and feedback")]
+ANNOUNCEMENTS = "announcements"  # only moderators write topics there, and nobody can hide them
+
+_kinds = {}
+_places = []
+
+
+def only_where(rule):
+    """The app can be served at more than one address, each with some of the communities only. `rule(request, space)` says whether this space
+    belongs to the address that was asked. All rules must agree."""
+    _places.append(rule)
+
+
+def is_here(request, space):
+    return all(rule(request, space) for rule in _places)
+
+
+def register(code, kind):
+    _kinds[code] = kind
+
+
+def of(space):
+    return _kinds.get(space.kind) or Kind()
+
+
+def all_kinds():
+    return list(_kinds.values())
+
+
+class Kind:
+    """The answers when nobody gave any: closed. A kind overrides what it needs."""
+
+    categories = CATEGORIES
+
+    def title(self, space):
+        return "Community"
+
+    def may_enter(self, user, space):
+        return False
+
+    def moderates(self, user, space):
+        return False
+
+    def spaces(self, user):
+        """The spaces to offer this person. `may_enter` still decides."""
+        return []
+
+    def note(self, space):
+        """What somebody should know before they join this one, in a sentence or two."""
+        return ""
+
+    def badge(self, member, space):
+        """A word beside the name of somebody with a role there."""
+        return ""
+
+    def moderator_name(self, user, space):
+        """How the other moderators read in the log who did something."""
+        return user.display_name
+
+    def taken_names(self, space):
+        """Names that would look like somebody with a role there."""
+        return []
+
+    def reported(self, space, upward, again):
+        """Reports are open. Tell whoever moderates the space, without what anybody wrote, and answer whether that worked: if not, it's tried again.
+        `upward`: they are about somebody who moderates there, so tell whoever stands above them. `again`: they have been open for a week or longer."""
+        return False
+
+    def address(self, space, page, user=None):
+        """A link for an email to `user`, or to whoever moderates."""
+        return settings.PUBLIC_BASE_URL + reverse(f"community:{page}", args=[space.uid])
+
+    def email(self, user, space, **facts):
+        """Send the email about new replies in a look of its own and answer True. False: the usual one is right."""
+        return False
+
+    def tidy(self, now):
+        """Called with the reminders."""
+
+
+EVERYONE = "everyone"  # its address
+
+
+def everyone():
+    from .models import Space
+    return Space.objects.get_or_create(kind="members", ref="", defaults={"uid": EVERYONE})[0]
+
+
+class Members(Kind):
+    """The one community of everybody with an account here."""
+
+    def may_enter(self, user, space):
+        return bool(settings.P12_COMMUNITY and user.is_active and (user.email_verified_at or user.is_staff))
+
+    def moderates(self, user, space):
+        return self.may_enter(user, space) and user.has_perm("community.moderate")
+
+    def spaces(self, user):
+        return [everyone()] if settings.P12_COMMUNITY else []
+
+    def reported(self, space, upward, again):
+        if not settings.ADMINS:
+            return False
+        subject = "Reports in the community are still open" if again else "A post in the community was reported"
+        mail_admins(subject, f"Open the reports: {self.address(space, 'reports')}\n\nWhile any stays open, a reminder comes once a week.")
+        return True

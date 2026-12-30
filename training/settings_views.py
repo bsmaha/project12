@@ -9,6 +9,7 @@ from django.http import HttpResponseForbidden
 
 from accounts.models import EQUIPMENT_CHOICES, EQUIPMENT_LABELS, WEEKDAY_CODES, WEEKDAYS
 
+from community import services as community
 from wellness import services as wellness
 from wellness.modules import BY_CODE
 
@@ -67,6 +68,9 @@ def profile(request):
                                             else "Off: pull-up plan only") + _gear_note(p.strength_gear)})
     from coach.hooks import profile_group
     groups.insert(4, profile_group(user))  # between Optional features and Your data
+    if place := community.link(request):
+        value = "Not joined" if not place["joined"] else f"{place['unseen']} new" if place["unseen"] else "Joined"
+        groups.insert(4, {"title": "Community", "rows": [{"label": "Community", "value": value, "url": reverse("community:index")}]})
     return render(request, "project12/app/profile.html", {"settings_groups": groups})
 
 

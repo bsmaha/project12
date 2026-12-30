@@ -1,0 +1,594 @@
+"""The community (#87, docs/COMMUNITY.md). Synthetic members and posts only."""
+import datetime as dt
+import re
+import uuid
+
+import pytest
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import Client
+from django.urls import get_resolver, reverse
+from django.utils import timezone
+
+from accounts import emails
+from accounts.models import EmailDelivery, User
+from accounts.views import delete_user
+from community import kinds, services as s
+from community.models import Action, Member, Notice, Post, Reaction, Report, Restriction, Space, Topic
+from conftest import make_user
+from training import exchange
+from training.models import Program
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits():
+    cache.clear()
+
+
+@pytest.fixture
+def space(db):
+    return kinds.Members().spaces(None)[0]
+
+
+@pytest.fixture
+def person(space):
+    def make(name, joined=True, moderator=False, days=30):
+        u = make_user(email=f"{name.lower()}@example.test", onboarded_at=timezone.now())
+        if moderator:
+            call_command("community", "add", u.email)
+            u = User.objects.get(pk=u.pk)  # permissions are cached on the object
+        if joined:
+            m = s.join(u, space, name, adult=True, agreed=True)
+            Member.objects.filter(pk=m.pk).update(joined_at=timezone.now() - dt.timedelta(days=days))
+        return u
+    return make
+
+
+def me(u, space):
+    return Member.objects.get(user=u, space=space)
+
+
+def start(u, space, title="Grip gives out first", text="Any tips for the last reps?", category="questions"):
+    return s.start(u, space, category, title, text, uuid.uuid4())
+
+
+def reply(u, p, text="Shorter sets helped me."):
+    return s.reply(u, p.topic.space, p.topic.uid, text, uuid.uuid4())
+
+
+def url(name, space, *args):
+    return reverse(f"community:{name}", args=[space.uid, *args])
+
+
+def every_address(space, p, member):
+    """Each address of the app, with real things in it, so that a new page is in these tests by itself."""
+    for name in get_resolver().namespace_dict["community"][1].reverse_dict:
+        if isinstance(name, str) and name != "index":
+            uid = {"topic": p.topic.uid, "reply": p.topic.uid, "follow": p.topic.uid, "mark": p.topic.uid, "member": member.uid, "unhide": member.uid}.get(name, p.uid)
+            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss") else [space.uid, uid]
+            yield name, reverse(f"community:{name}", args=args)
+
+
+def test_closed_to_everybody_until_the_server_opens_it(settings, person, space, client_for):
+    ann = person("Ann")
+    p = start(ann, space)
+    settings.P12_COMMUNITY = False
+    c = client_for(ann)
+    for name, address in every_address(space, p, me(ann, space)):
+        if name != "leave":
+            assert (c.get(address).status_code, c.post(address).status_code) in ((404, 404), (405, 404)), name
+    assert c.get(reverse("community:index")).status_code == 404
+    assert reverse("community:index") not in c.get(reverse("today")).content.decode() + c.get(reverse("profile")).content.decode()
+    with pytest.raises(s.NoEntry):
+        reply(ann, p)
+    assert exchange.build_export(ann, {"community"})["community"][0]["posts"][0]["text"] == p.text  # still theirs to take and to delete
+    assert c.post(url("leave", space), {"confirm": "1"}).status_code == 302 and not Topic.objects.exists()
+
+
+def test_nobody_reads_or_writes_without_an_account_and_a_yes(person, space, client_for):
+    ann, bob = person("Ann"), person("Bob", joined=False)
+    p = start(ann, space)
+    c = client_for(bob)
+    for name, address in every_address(space, p, me(ann, space)):
+        for r in (Client().get(address), Client().post(address)):
+            assert r.status_code == 405 or (r.status_code == 302 and reverse("login") in r["Location"]), name
+        if name not in ("join", "guidelines"):
+            r = c.get(address)
+            assert r.status_code in (404, 405) or r["Location"] == url("join", space), name
+            assert c.post(address, {"text": "hello", "form_key": uuid.uuid4()}).status_code in (302, 404, 405), name
+    assert Post.objects.count() == 1 and not Member.objects.filter(user=bob).exists()
+    c.post(url("join", space), {"name": "Bob", "agree": "1"})  # didn't say that they are 18
+    c.post(url("join", space), {"name": "Bob", "adult": "1"})
+    assert not Member.objects.filter(user=bob).exists()
+    c.post(url("join", space), {"name": "Bob", "agree": "1", "adult": "1"})
+    assert c.get(url("home", space)).status_code == 200
+
+
+class OneProgram(kinds.Kind):
+    """A second kind, as another part of an installation would add it."""
+    allowed, staff = set(), set()
+
+    def may_enter(self, user, space):
+        return (user.pk, space.ref) in self.allowed
+
+    def moderates(self, user, space):
+        return (user.pk, space.ref) in self.staff
+
+
+@pytest.fixture
+def program(monkeypatch):
+    kind = OneProgram()
+    kind.allowed, kind.staff = set(), set()
+    monkeypatch.setitem(kinds._kinds, "test-program", kind)
+    return kind
+
+
+def test_two_spaces_never_reach_each_other(program, person, space, client_for):
+    one, two = Space.objects.create(kind="test-program", ref="1"), Space.objects.create(kind="test-program", ref="2")
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    program.allowed = {(ann.pk, "1"), (bob.pk, "2")}
+    program.staff = {(bob.pk, "2")}
+    a = s.join(ann, one, "Ann", adult=True, agreed=True)
+    s.join(bob, two, "Bob", adult=True, agreed=True)
+    p = start(ann, one, "Only here")
+    for who in (bob, boss):  # a moderator elsewhere, and the moderator of everybody's community
+        c = client_for(who)
+        for place in (one, two, space):  # its own address, and its posts under an address they can open
+            for name, address in every_address(place, p, a):
+                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss"):
+                    assert (c.get(address).status_code in (404, 405)) and c.post(address, {"reason": "x", "text": "x"}).status_code == 404, (who.email, name)
+    assert "Only here" not in client_for(bob).get(url("home", two), {"q": "Only"}).content.decode()
+    assert Post.objects.get().removed_at is None
+    program.allowed.clear()  # access ended: the next click is too late, and no email comes
+    assert client_for(ann).get(url("topic", one, p.topic.uid)).status_code == 404
+    with pytest.raises(s.NoEntry):
+        reply(ann, p)
+    s.leave(ann, one)  # but what they wrote is still theirs to delete
+    assert not Post.objects.exists()
+
+
+def test_a_page_never_shows_who_is_behind_a_name(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    User.objects.filter(pk=ann.pk).update(display_name="Realname Surname")
+    p = start(ann, space)
+    s.report(bob, space, p.uid, "other")
+    for u in (bob, boss):
+        for name, address in every_address(space, p, me(ann, space)):
+            html = client_for(u).get(address).content.decode()
+            assert "Realname" not in html and "ann@example.test" not in html, name
+    with pytest.raises(s.Refused):
+        reply(ann, p, "Write to ANN@example.test")
+
+
+def test_what_members_write_is_only_ever_text(person, space, client_for):
+    ann = person("Ann")
+    p = start(ann, space, "<img src=x onerror=1>", "<script>alert(1)</script> https://example.com/")
+    html = client_for(ann).get(url("topic", space, p.topic.uid)).content.decode() + client_for(ann).get(url("home", space), {"q": "<script>"}).content.decode()
+    assert "<script>alert" not in html and "<img src=x" not in html and 'href="https://example.com' not in html
+    for bad in ("x" * 5001, "a\u202eb", "  "):
+        with pytest.raises(s.Refused):
+            reply(ann, p, bad)
+
+
+@pytest.mark.parametrize("name", ["a", "Project12 Team", "Moderator", "me@example.com", "www.example.com", "Ann\u200b", "ann", "x" * 41])
+def test_names_that_are_refused(person, space, name):
+    person("Ann")
+    with pytest.raises(s.Refused):
+        s.join(person("Bob", joined=False), space, name, adult=True, agreed=True)
+
+
+def test_reply_makes_one_notice_for_each_follower(person, space, client_for):
+    ann, bob, cid = person("Ann"), person("Bob"), person("Cid")
+    p = start(ann, space)
+    first = reply(bob, p)
+    key = uuid.uuid4()
+    again = [s.reply(cid, space, p.topic.uid, "Same here", key) for _ in range(2)]  # a second tap
+    assert again[0] == again[1] and Post.objects.count() == 3
+    count = lambda u: s.unseen(me(u, space)).count()
+    assert (count(ann), count(bob), count(cid)) == (2, 1, 0)
+    client_for(ann).get(url("topic", space, p.topic.uid))
+    assert (count(ann), count(bob)) == (0, 1)
+    s.follow(ann, space, p.topic.uid, False)
+    s.reply(ann, space, p.topic.uid, "Thank you both", uuid.uuid4())  # writing again doesn't start the notices again
+    reply(bob, p)
+    assert count(ann) == 0
+    s.hide(cid, space, first.uid)
+    assert count(cid) == 1  # only Ann's
+    s.delete(ann, space, Post.objects.get(text="Thank you both").uid)
+    assert count(cid) == 0
+
+
+def test_hiding_somebody_is_private_and_complete(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p, theirs = start(ann, space, "Ann asks"), start(bob, space, "Bob asks", "a zebra")
+    r = reply(bob, p, "Bob answers")
+    s.hide(ann, space, r.uid)
+    c = client_for(ann)
+    assert c.get(url("topic", space, theirs.topic.uid)).status_code == c.get(url("post", space, r.uid)).status_code == 404
+    for q in ({}, {"q": "zebra"}):
+        page = c.get(url("home", space), q)
+        assert "Bob asks" not in page.content.decode()
+    assert [t.replies for t in c.get(url("home", space)).context["page"]] == [0] and "Bob answers" not in c.get(url("topic", space, p.topic.uid)).content.decode()
+    assert client_for(bob).get(url("topic", space, p.topic.uid)).status_code == 200 and not me(bob, space).notices.exists()
+    with pytest.raises(s.Refused):
+        s.hide(ann, space, start(boss, space, "News", "x", "announcements").uid)
+    s.unhide(ann, space, me(bob, space).uid)
+    assert c.get(url("topic", space, theirs.topic.uid)).status_code == 200
+
+
+def test_only_the_author_changes_or_deletes(person, space, client_for):
+    ann, bob = person("Ann"), person("Bob")
+    p = start(ann, space)
+    r = reply(bob, p)
+    c = client_for(ann)
+    assert c.get(url("edit", space, r.uid)).status_code == c.post(url("edit", space, r.uid), {"text": "x"}).status_code == c.post(url("delete", space, r.uid)).status_code == 404
+    c.post(url("edit", space, p.uid), {"title": "Grip", "text": "Better words"})
+    p.refresh_from_db(); p.topic.refresh_from_db()
+    assert (p.text, p.topic.title) == ("Better words", "Grip") and p.edited_at
+    c.post(url("delete", space, p.uid))  # others replied: theirs stays, hers is gone
+    p.refresh_from_db(); p.topic.refresh_from_db()
+    assert (p.text, p.author, p.topic.title, p.topic.locked) == ("", None, "Deleted topic", True) and Post.objects.filter(pk=r.pk).exists()
+    alone = start(ann, space, "Nobody replied")
+    c.post(url("delete", space, alone.uid))
+    assert not Topic.objects.filter(pk=alone.topic_id).exists()
+
+
+def test_reactions_once_each_and_not_on_your_own(person, space, client_for):
+    ann, bob = person("Ann"), person("Bob")
+    p = start(ann, space)
+    s.react(bob, space, p.uid, "strong"); s.react(bob, space, p.uid, "cheers")
+    assert Reaction.objects.count() == 2
+    s.react(bob, space, p.uid, "strong")
+    assert Reaction.objects.get().kind == "cheers"
+    for u, kind in ((ann, "strong"), (bob, "bad")):
+        with pytest.raises(s.Refused):
+            s.react(u, space, p.uid, kind)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reports_reach_a_moderator_who_decides(person, space, client_for, settings):
+    settings.ADMINS = [("Owner", "owner@example.test")]
+    ann, bob, cid, boss = person("Ann"), person("Bob"), person("Cid"), person("Boss", moderator=True)
+    p = start(ann, space)
+    r = reply(bob, p, "Just train through the pain")
+    for u in (ann, ann, cid):
+        client_for(u).post(url("report", space, r.uid), {"reason": "danger", "detail": "Could hurt someone"})
+    assert Report.objects.count() == 2 and len(mail.outbox) == 1  # one email until the reports are dealt with
+    assert "pain" not in mail.outbox[0].body and "Bob" not in mail.outbox[0].body
+    s.edit(bob, space, r.uid, "Something harmless")
+    c = client_for(boss)
+    html = c.get(url("reports", space)).content.decode()
+    assert "Just train through the pain" in html and "Could hurt someone" in html
+    for u in (ann, bob):
+        assert client_for(u).get(url("reports", space)).status_code == client_for(u).post(url("remove", space, r.uid), {"reason": "x"}).status_code == 404
+    c.post(url("remove", space, r.uid))  # no reason
+    assert Post.objects.get(pk=r.pk).removed_at is None
+    c.post(url("remove", space, r.uid), {"reason": "Dangerous advice", "back": "reports"})
+    assert not Report.objects.filter(closed_at__isnull=True).exists() and Action.objects.get().action == "removed reply"
+    page = client_for(cid).get(url("topic", space, p.topic.uid)).content.decode()
+    assert "harmless" not in page and "A moderator removed this" in page
+    assert "Dangerous advice" in client_for(bob).get(url("notices", space)).content.decode()
+    c.post(url("restore", space, r.uid))
+    assert "harmless" in client_for(cid).get(url("topic", space, p.topic.uid)).content.decode()
+
+
+def test_a_removed_topic_is_gone_for_everybody_else(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p = start(ann, space, "Buy my zebra")
+    r = reply(bob, p, "zebra?")
+    s.remove(boss, space, p.uid, "Advertising")
+    for u in (ann, bob):
+        c = client_for(u)
+        assert {c.get(url(n, space, x)).status_code for n, x in (("topic", p.topic.uid), ("post", p.uid), ("post", r.uid), ("edit", p.uid))} == {404}
+        assert "Buy my" not in c.get(url("home", space), {"q": "zebra"}).content.decode()
+        with pytest.raises((s.NoEntry, s.Refused)):
+            reply(u, p)
+    assert client_for(boss).get(url("topic", space, p.topic.uid)).status_code == 200
+    assert not s.unseen(me(ann, space)).filter(kind="reply").exists()
+
+
+def test_a_limit_holds_against_open_forms_and_leaving(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p = start(ann, space)
+    r = reply(bob, p)
+    s.restrict(boss, space, me(bob, space).uid, "read", "7", "Insults")
+    for act in (lambda: start(bob, space), lambda: reply(bob, p), lambda: s.edit(bob, space, r.uid, "x"), lambda: s.react(bob, space, p.uid, "strong"),
+                lambda: s.settings(bob, space, "Other", "blue", False)):
+        with pytest.raises(s.Refused):
+            act()
+    assert "Insults" in client_for(bob).get(url("home", space)).content.decode()
+    s.leave(bob, space)
+    assert not Post.objects.filter(pk=r.pk).exists() and me(bob, space).name == ""
+    s.tidy()
+    s.join(bob, space, "Bobby", adult=True, agreed=True)
+    with pytest.raises(s.Refused):
+        reply(bob, p)
+    s.restrict(boss, space, me(bob, space).uid, "out", "", "Again")
+    c = client_for(bob)
+    assert c.get(url("home", space)).status_code == c.get(url("topic", space, p.topic.uid)).status_code == 403 and "Grip" not in c.get(url("home", space)).content.decode()
+    assert c.get(reverse("today")).status_code == 200
+    s.lift(boss, space, me(bob, space).uid)
+    reply(bob, p)
+    Restriction.objects.create(member=me(bob, space), kind="read", reason="x", until=timezone.now() - dt.timedelta(seconds=1))  # over by itself
+    reply(bob, p)
+    with pytest.raises(s.Refused):
+        s.restrict(boss, space, me(boss, space).uid, "read", "7", "x")  # never a moderator
+
+
+def test_closed_topics_and_announcements(person, space):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    with pytest.raises(s.Refused):
+        start(ann, space, category="announcements")
+    old, news = start(ann, space, "Older"), start(boss, space, "News", "Hello", "announcements")
+    start(ann, space, "Newest")
+    s.mark(boss, space, news.topic.uid, "pinned", True)
+    s.mark(boss, space, old.topic.uid, "locked", True)
+    assert s.topics(s.enter(ann, space)).first() == news.topic
+    with pytest.raises(s.NoEntry):
+        s.mark(ann, space, old.topic.uid, "pinned", True)
+    with pytest.raises(s.Refused):
+        reply(ann, old)
+    s.delete(ann, space, old.uid)  # always possible
+
+
+def test_new_members_and_floods(person, space):
+    new, ann = person("New", days=0), person("Ann")
+    p = start(ann, space, text="See www.example.com")
+    with pytest.raises(s.Refused):
+        reply(new, p, "Cheap at www.example.com")
+    for _ in range(4):
+        start(ann, space)
+    with pytest.raises(s.Refused):
+        start(ann, space)
+
+
+def test_leaving_and_deleting_the_account_leave_nothing(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p = start(ann, space, "Ann's title", "Ann's text")
+    r = reply(bob, p, "Bob's text")
+    reply(ann, p, "Ann's answer")
+    s.react(ann, space, r.uid, "thanks")
+    s.report(bob, space, p.uid, "other", "Bob's words")
+    s.report(ann, space, r.uid, "other", "Ann's words")
+    s.leave(ann, space)
+    assert Report.objects.get(reason="other", reporter=me(bob, space)).text  # an open report outlives leaving
+    s.restrict(boss, space, me(ann, space).uid, "read", "", "x")
+    delete_user(ann)
+    left = [str(v) for model in (Member, Topic, Post, Notice, Report, Action, Restriction, Reaction) for row in model.objects.values() for v in row.values()]
+    assert not [v for v in left if "Ann" in v]
+    assert Post.objects.get(pk=r.pk).text == "Bob's text" and client_for(bob).get(url("topic", space, p.topic.uid)).status_code == 200
+    bob.delete()  # as Admin does it
+    assert not Topic.objects.exists() and not Report.objects.exists()
+
+
+def test_export_has_only_their_own_words(person, space, client_for):
+    ann, bob = person("Ann"), person("Bob")
+    reply(bob, start(ann, space, text="Ann's text"), "Bob's text")
+    out = client_for(ann).get(reverse("data:export"), {"include": ["community"]}).content.decode()
+    assert "Ann's text" in out and "Bob" not in out
+    assert "community" not in client_for(ann).get(reverse("data:export"), {"include": ["profile", "wellness"]}).json()
+
+
+def test_one_email_a_day_and_only_a_number(person, space, program, monkeypatch):
+    ann, bob = person("Ann"), person("Bob")
+    noon = timezone.now().replace(hour=12, minute=0)
+    monkeypatch.setattr("accounts.models.Profile.local_now", lambda self: noon)
+    p = start(ann, space, "Secret title")
+    reply(bob, p, "Secret reply")
+    call_command("send_reminders")
+    assert not mail.outbox  # off until she asks
+    s.settings(ann, space, "Ann", "blue", True)
+    reply(bob, p, "Secret reply"); reply(bob, p, "Secret reply")
+    call_command("send_reminders"); call_command("send_reminders")
+    body = mail.outbox[0].body
+    assert len(mail.outbox) == 1 and "2 new replies" in body and "Secret" not in str(mail.outbox[0].message()) and "Bob" not in body
+    noon += dt.timedelta(days=1)
+    call_command("send_reminders")
+    assert len(mail.outbox) == 1  # nothing new since
+    assert EmailDelivery.objects.filter(kind="community").count() == 1
+    Client().post(reverse("unsubscribe", args=[emails.unsubscribe_token(ann)]))
+    reply(bob, p)
+    call_command("send_reminders")
+    assert len(mail.outbox) == 1 and re.search(r"/account/unsubscribe/", body)
+
+
+def test_no_email_after_access_ended(person, program):
+    ann, bob = person("Ann"), person("Bob")
+    one = Space.objects.create(kind="test-program", ref="1")
+    program.allowed = {(ann.pk, "1"), (bob.pk, "1")}
+    for u, n in ((ann, "Ann"), (bob, "Bob")):
+        s.join(u, one, n, adult=True, agreed=True)
+    s.settings(ann, one, "Ann", "blue", True)
+    reply(bob, start(ann, one))
+    program.allowed = {(bob.pk, "1")}
+    from community import mail as m
+    sent = []
+    m.send(lambda *a: True, lambda *a, **k: sent.append(a) or True, lambda t: False)
+    assert not sent
+    program.allowed.add((ann.pk, "1"))
+    m.send(lambda *a: True, lambda *a, **k: sent.append(a) or True, lambda t: False)
+    assert len(sent) == 1
+
+
+def test_old_reports_and_empty_rows_go(person, space):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    r = reply(bob, start(ann, space))
+    s.report(ann, space, r.uid, "spam")
+    s.dismiss(boss, space, list(Report.objects.values_list("pk", flat=True)))
+    s.restrict(boss, space, me(bob, space).uid, "read", "1", "x")
+    s.leave(bob, space)
+    s.tidy(timezone.now() + dt.timedelta(days=89))
+    assert Report.objects.exists() and Action.objects.exists()
+    Restriction.objects.update(until=timezone.now())
+    s.tidy(timezone.now() + dt.timedelta(days=91))
+    assert not Report.objects.exists() and not Member.objects.filter(user=bob).exists()
+    s.tidy(timezone.now() + dt.timedelta(days=366))
+    assert not Action.objects.exists()
+
+
+def test_an_address_can_show_only_some_communities(program, person, space, client_for, monkeypatch):
+    """An installation with more than one address: what doesn't belong there isn't reached or offered there, whoever asks."""
+    one, ann = Space.objects.create(kind="test-program", ref="1"), person("Ann")
+    program.allowed, program.spaces = {(ann.pk, "1")}, lambda user: [one]
+    s.join(ann, one, "Ann", adult=True, agreed=True)
+    here, there = start(ann, space), start(ann, one)
+    monkeypatch.setattr(kinds, "_places", [lambda request, found: found.kind == "test-program"])
+    c = client_for(ann)
+    assert c.get(reverse("community:index")).url == url("home", one) and c.get(url("post", one, there.uid)).status_code == 302
+    for name, address in every_address(space, here, me(ann, space)):
+        assert c.get(address).status_code in (404, 405) and c.post(address, {"confirm": "1"}).status_code == 404, name
+    assert me(ann, space).left_at is None
+
+
+def test_nobody_takes_the_name_of_who_runs_it(program, person):
+    one, ann, boss = Space.objects.create(kind="test-program", ref="1"), person("Ann"), person("Boss")
+    program.allowed, program.staff, program.taken_names = {(ann.pk, "1")}, {(boss.pk, "1")}, lambda space: ["Sam  Example"]
+    with pytest.raises(s.Refused):
+        s.join(ann, one, "sam example", adult=True, agreed=True)
+    assert s.join(boss, one, "Sam Example", adult=True, agreed=True).name == "Sam Example"
+
+
+def test_a_moderator_never_handles_a_report_about_themselves(person, space, client_for, settings):
+    settings.P12_ADMIN_EMAIL = "owner@example.test"
+    settings.ADMINS = [("Owner", "owner@example.test")]
+    ann, boss, other = person("Ann"), person("Boss", moderator=True), person("Other", moderator=True)
+    p = start(boss, space)
+    s.report(ann, space, p.uid, "abuse", "It was the moderator")
+    r, c = Report.objects.get(), client_for(boss)
+    assert r.upward and me(ann, space).adult_at and "It was the moderator" not in c.get(url("reports", space)).content.decode()
+    c.post(url("dismiss", space), {"report": r.pk})
+    assert Report.objects.get().closed_at is None
+    assert "It was the moderator" in client_for(other).get(url("reports", space)).content.decode()
+    client_for(other).post(url("dismiss", space), {"report": r.pk})
+    assert Report.objects.get().closed_at
+
+
+def test_taking_down_ones_own_post_never_settles_the_report(person, space, client_for):
+    ann, boss, other = person("Ann"), person("Boss", moderator=True), person("Other", moderator=True)
+    p, q = start(boss, space, text="First words"), start(boss, space, text="Second words")
+    reply(ann, p)
+    for x in (p, q):
+        s.report(ann, space, x.uid, "abuse")
+    c, still = client_for(boss), lambda: Report.objects.filter(closed_at__isnull=True).count()
+    c.post(url("remove", space, p.uid), {"reason": "Mine"})
+    assert Post.objects.get(pk=p.pk).removed_at and still() == 2
+    c.post(url("restore", space, p.uid))
+    assert Post.objects.get(pk=p.pk).removed_at  # only somebody else puts it back
+    c.post(url("delete", space, q.uid))
+    s.leave(boss, space)
+    assert still() == 2 and {r.text.split()[-2] for r in Report.objects.all()} == {"First", "Second"}
+    client_for(other).post(url("dismiss", space), {"report": list(Report.objects.values_list("pk", flat=True))})
+    assert still() == 0
+
+
+def test_a_moderator_finds_no_trace_of_a_report_about_themselves(person, space, client_for):
+    ann, boss, other = person("Ann"), person("Boss", moderator=True), person("Other", moderator=True)
+    p, c = start(boss, space), client_for(boss)
+    pages = lambda: [re.sub(r"csrfmiddlewaretoken.*?>|name=.form_key.*?>", "", c.get(url(n, space, *a)).content.decode()) for n, a in  # noqa: E731
+                     (("member", [me(boss, space).uid]), ("reports", []), ("home", []), ("notices", []), ("topic", [p.topic.uid]))]
+    before = pages()
+    s.report(ann, space, p.uid, "abuse")
+    assert pages() == before
+    s.dismiss(other, space, [Report.objects.get().pk])
+    assert pages() == before
+    assert "1 reported post" in client_for(other).get(url("member", space, me(boss, space).uid)).content.decode()
+
+
+def test_moderators_decide_nothing_about_each_other(person, space, client_for):
+    boss, other = person("Boss", moderator=True), person("Other")
+    s.restrict(boss, space, me(other, space).uid, "read", "7", "Before the role")
+    call_command("community", "add", other.email)
+    other = User.objects.get(pk=other.pk)
+    for who, about in ((boss, other), (other, other), (other, boss)):
+        for data in ({"what": "limit", "kind": "out", "days": "7", "reason": "x"}, {"what": "lift"}, {"what": "name"}):
+            client_for(who).post(url("member", space, me(about, space).uid), data)
+        for act in (lambda: s.lift(who, space, me(about, space).uid), lambda: s.reset_name(who, space, me(about, space).uid)):  # noqa: B023
+            with pytest.raises(s.Refused):
+                act()
+    assert Restriction.objects.get().lifted_at is None and me(other, space).name == "Other" and me(boss, space).name == "Boss"
+
+
+def test_nothing_comes_from_a_topic_of_somebody_they_hide(person, space, client_for, monkeypatch):
+    monkeypatch.setattr("training.management.commands.send_reminders.QUIET_START", dt.time(23, 59, 59))
+    monkeypatch.setattr("training.management.commands.send_reminders.QUIET_END", dt.time(0, 0))
+    ann, bob, cid, boss = person("Ann"), person("Bob"), person("Cid"), person("Boss", moderator=True)
+    p = start(bob, space, "Topic of Bob")
+    mine = reply(ann, p)
+    s.settings(ann, space, "Ann", "blue", True)
+    s.remove(boss, space, mine.uid, "x")
+    s.restore(boss, space, mine.uid)
+    reply(cid, p, "Before")
+    s.hide(ann, space, p.uid)
+    reply(cid, p, "After")
+    c, email = client_for(ann), lambda: [m for m in mail.outbox if m.to == [ann.email]]
+    call_command("send_reminders")
+    assert not email() and s.unseen(me(ann, space)).filter(kind__in=("reply", "restored")).count() == 0
+    page = c.get(url("notices", space)).content.decode()
+    assert "Topic of Bob" not in page and "Cid" not in page and p.topic.uid not in page
+    c.post(url("unhide", space, me(bob, space).uid))
+    assert s.unseen(me(ann, space)).filter(kind="reply").count() == 2
+    s.remove(boss, space, p.uid, "x")  # and nothing from a removed topic
+    call_command("send_reminders")
+    assert not email() and "Topic of Bob" not in c.get(url("notices", space)).content.decode()
+
+
+def test_the_email_about_reports_is_tried_again_and_repeated(person, space, settings, monkeypatch, django_capture_on_commit_callbacks):
+    settings.ADMINS = [("Owner", "owner@example.test")]
+    ann, bob = person("Ann"), person("Bob")
+    p, now = start(bob, space), timezone.now()
+
+    def broken(*args, **kwargs):
+        raise OSError("no mail today")
+    with monkeypatch.context() as m:
+        m.setattr(kinds, "mail_admins", broken)
+        with django_capture_on_commit_callbacks(execute=True):
+            s.report(ann, space, p.uid, "spam")
+        s.tidy(now)
+    assert Report.objects.get().alerted_at is None and not mail.outbox
+    settings.ADMINS = []  # nobody to tell isn't told either
+    s.tidy(now)
+    assert Report.objects.get().alerted_at is None
+    settings.ADMINS = [("Owner", "owner@example.test")]
+    for after, emails_ in ((0, 1), (1, 1), (6, 1), (7, 2), (8, 2), (14, 3)):
+        s.tidy(now + dt.timedelta(days=after))
+        assert len(mail.outbox) == emails_, after
+    Report.objects.update(closed_at=now)
+    s.tidy(now + dt.timedelta(days=30))
+    assert len(mail.outbox) == 3
+
+
+def test_what_was_removed_and_limits_that_ended_go_on_time(person, space):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    topic, other, open_case = start(ann, space, "Removed topic"), start(ann, space, "Stays"), start(ann, space, "Open case")
+    reply(bob, topic, "In the removed one")
+    gone, kept = reply(bob, other, "Removed reply"), reply(bob, other, "Kept reply")
+    s.report(bob, space, open_case.uid, "spam")
+    for x in (topic, gone, open_case):
+        s.remove(boss, space, x.uid, "x")
+    Report.objects.update(closed_at=None)
+    s.restrict(boss, space, me(bob, space).uid, "read", "1", "x")
+    s.restrict(boss, space, me(ann, space).uid, "read", "", "Still in force")
+    now = timezone.now()
+    s.tidy(now + dt.timedelta(days=89))
+    assert Topic.objects.count() == 3 and Post.objects.filter(pk=gone.pk).exists() and Notice.objects.exists()
+    s.tidy(now + dt.timedelta(days=91))
+    assert {t.title for t in Topic.objects.all()} == {"Stays", "Open case"} and not Post.objects.filter(pk=gone.pk).exists() and Post.objects.filter(pk=kept.pk).exists()
+    assert not Notice.objects.exists() and Restriction.objects.count() == 2
+    s.dismiss(boss, space, [Report.objects.get().pk])
+    s.tidy(now + dt.timedelta(days=367))
+    assert {t.title for t in Topic.objects.all()} == {"Stays"} and Restriction.objects.get().reason == "Still in force" and not Action.objects.exists()
+
+
+def test_somebody_who_said_that_they_are_under_18(person, space, client_for):
+    ann, kid = person("Ann"), person("Kid", joined=False)
+    for u, age in ((kid, "Under 18"), (ann, "Under 18")):
+        Program.objects.create(user=u, status="draft", answers={"age": age})
+    with pytest.raises(s.Refused):
+        s.join(kid, space, "Kid", adult=True, agreed=True)
+    assert not Member.objects.filter(user=kid).exists() and client_for(ann).get(url("home", space)).status_code == 404
+    assert client_for(ann).post(url("leave", space), {"confirm": "1"}).status_code == 302
+    Program.objects.filter(user=kid).update(answers={"age": "18-29"})
+    assert s.join(kid, space, "Kid", adult=True, agreed=True).adult_at

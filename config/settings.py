@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "oauth2_provider",
     "connector",
     "photos",
+    "community",
 ]
 
 MIDDLEWARE = [
@@ -198,6 +199,8 @@ GOOGLE_CLIENT_SECRET = env("P12_GOOGLE_CLIENT_SECRET", "")
 P12_PHOTOS = env_bool("P12_PHOTOS", False) and bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and COACH_SECRET)
 # Alcohol journal (#79, docs/ALCOHOL.md), an optional feature: off until the owner offers it. What members recorded stays theirs when it is off.
 P12_ALCOHOL = env_bool("P12_ALCOHOL", False)
+# The members' community (#87, docs/COMMUNITY.md): off until the owner opens it. Leaving it, and exporting what one wrote, work also while it is off.
+P12_COMMUNITY = env_bool("P12_COMMUNITY", False)
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 # AI apps over MCP (#6, docs/MCP.md): ChatGPT and other MCP clients read a bounded training summary and draft changes

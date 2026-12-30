@@ -1,0 +1,21 @@
+{% extends "project12/app/community/_layout.html" %}
+{# moderators: member, limit, past, kinds, lengths, reported, posts, is_moderator. Never the account behind the name. #}
+{% block title %}{{ member.name|default:"Former member" }} · {{ title }}{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'community:reports' space.uid as u %}{% include "project12/includes/_back.html" with href=u label="Reports" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1 p12-com-title">{{ member.name|default:"Former member" }}</h1>
+    <p class="p12-com-fine">{% if member.left_at %}Left{% else %}Joined {{ member.joined_at|date:"j M Y" }}{% endif %}{% if reported is not None %} · {{ reported }} reported post{{ reported|pluralize }}{% endif %}{% if is_moderator %} · Moderator{% endif %}</p>
+    {% if limit %}<div class="p12-note"><strong>{{ limit.get_kind_display }}{% if limit.until %} until {{ limit.until|date:"j M Y, H:i" }} UTC{% endif %}.</strong> {{ limit.reason }}
+      {% if not is_moderator %}<form method="post">{% csrf_token %}<button class="p12-btn" name="what" value="lift">End it now</button></form>{% endif %}</div>{% endif %}
+    {% if not is_moderator %}<form class="p12-panel" method="post">{% csrf_token %}<input type="hidden" name="what" value="limit"><h2>{% if limit %}Change the limit{% else %}Limit this member{% endif %}</h2>
+      <label class="p12-field">What<select name="kind">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+      <label class="p12-field">How long<select name="days">{% for v, l in lengths %}<option value="{{ v }}"{% if v == "7" %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label class="p12-field">Reason. The member reads it.<input type="text" name="reason" maxlength="300" required></label>
+      <button class="p12-btn p12-btn--stop">Limit</button><p class="p12-com-fine">Only here in the community. Their training is not touched.</p></form>{% endif %}
+    {% if member.name and not is_moderator %}<form method="post">{% csrf_token %}<button class="p12-btn p12-btn--block" name="what" value="name">Reset this name</button></form>{% endif %}
+    {% if posts %}<section class="p12-panel"><h2>Last posts</h2><ul class="p12-com-rules">{% for p in posts %}<li><a href="{% url 'community:post' space.uid p.uid %}">{{ p.text|truncatechars:90 }}</a>{% if p.removed_at %} <small>removed</small>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+    {% if past %}<section class="p12-panel"><h2>Limits so far</h2><ul class="p12-com-rules">{% for r in past %}<li>{{ r.starts_at|date:"j M Y" }}: {{ r.get_kind_display }}. {{ r.reason }}</li>{% endfor %}</ul></section>{% endif %}
+  </main>
+</div>
+{% endblock %}

@@ -36,7 +36,12 @@
       <p class="p12-lede" style="margin:0">Optional: connect the Android companion to copy the health data you choose from Health Connect, and add your Project12 workouts to it. Disconnect or delete it at any time.</p>
       <a class="p12-btn" href="{% url 'health:overview' %}">Manage</a>
     </section>
-    {% if optional_stored %}<form class="p12-panel" method="post" action="{% url 'features_delete' %}" style="padding:24px;gap:12px">{% csrf_token %}
+    {% for c in communities %}<section class="p12-panel" style="padding:24px;gap:12px">
+      <h2 style="margin:0;font-size:1.5rem">{{ c.title }}</h2>
+      <p class="p12-lede" style="margin:0">You are there as {{ c.name }}. Leaving deletes everything you wrote there.</p>
+      <a class="p12-btn" href="{% url 'community:leave' c.uid %}">Leave and delete my posts</a>
+    </section>
+    {% endfor %}{% if optional_stored %}<form class="p12-panel" method="post" action="{% url 'features_delete' %}" style="padding:24px;gap:12px">{% csrf_token %}
       <h2 style="margin:0;font-size:1.5rem">Optional features</h2>
       <p class="p12-lede" style="margin:0">Entries stay here when you turn a feature off. Nutrition also counts your recipes, repeats, food preferences and shopping list. Export them first if you want a copy. Your workouts are not affected.{% if photo_drive %} Your photos are not in the export: they are in your own Google Drive. Deleting progress photographs or meal photos {% if photo_drive.connected %}here asks Google to move that folder to the trash there, and to end our access when the other kind isn't used. We tell you if Google doesn't confirm it.{% else %}here leaves them there, because it isn't connected.{% endif %}{% endif %}</p>
       <fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend class="p12-legend">Delete everything in</legend>

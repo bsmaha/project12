@@ -1,0 +1,8 @@
+Hi {{ user.display_name }},
+
+{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.
+
+Read them: {{ link }}
+
+Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}

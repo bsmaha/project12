@@ -1,0 +1,11 @@
+{% extends "project12/app/community/_layout.html" %}
+{# limit: the Restriction in force #}
+{% block title %}{{ title }} · Project12{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">You can't open the community {% if limit.until %}until {{ limit.until|date:"j F Y" }}{% else %}for now{% endif %}</h1>
+    <p class="p12-lede">A moderator decided this. The reason: {{ limit.reason }}</p>
+    <p style="margin:0">Your training and everything else in the app stay as they are. If you think this is wrong, <a href="{% url 'contact' %}">write to us</a>. You can also delete what you wrote under <a href="{% url 'data:home' %}">Your data</a>.</p></main>
+</div>
+{% endblock %}
