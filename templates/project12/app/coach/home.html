@@ -1,4 +1,4 @@
-{% extends "project12/app/coach/_layout.html" %}
+{% extends "project12/app/coach/_layout.html" %}{% load tz %}
 {% comment %}
 Coach home. Reached only from optional links (Today, Progress, Profile → AI connections).
 Context:
@@ -49,7 +49,7 @@ Both redirect to coach:answer.
 
 <section class="p12-panel" aria-labelledby="p12-saved">
   <h2 id="p12-saved" style="font-size:1.125rem">Saved reviews</h2>
-  {% for s in saved %}<a class="p12-rowlink" href="{% url 'coach:answer' s.pk %}"><span><strong>{{ s.title }}</strong><small>{{ s.kind_label }} · saved {{ s.saved_at|date:"D j M" }} · {{ s.provider_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+  {% for s in saved %}<a class="p12-rowlink" href="{% url 'coach:answer' s.pk %}"><span><strong>{{ s.title }}</strong><small>{{ s.kind_label }} · saved {{ s.saved_at|timezone:user.profile.tz|date:"D j M" }} · {{ s.provider_label }}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
   {% empty %}<p>Nothing saved. Answers are kept only when you choose Save.</p>{% endfor %}
   <p class="p12-ai-meta">Delete or export saved reviews in Your data.</p>
 </section>
