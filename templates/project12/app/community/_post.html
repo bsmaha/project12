@@ -1,0 +1,16 @@
+{# p: a Post with mine, can_react and reactions_shown (views._shown) #}
+<article class="p12-com-post{% if p.first %} is-first{% endif %}" id="p-{{ p.uid }}">
+  <header>{% include "project12/app/community/_who.html" with author=p.author %}<small><time datetime="{{ p.created_at|date:'c' }}">{{ p.created_at|timesince }} ago</time>{% if p.edited_at %} · edited{% endif %}</small></header>
+  {% if p.removed_at %}<p class="p12-com-gone">A moderator removed this.</p>{% if here.moderator %}<details><summary>What it said</summary>{{ p.text|linebreaks }}</details>{% endif %}
+  {% elif p.text %}<div class="p12-com-text">{{ p.text|linebreaks }}</div>{% else %}<p class="p12-com-gone">Its author deleted this.</p>{% endif %}
+  {% if p.reactions_shown %}<form class="p12-com-react" method="post" action="{% url 'community:react' space.uid p.uid %}">{% csrf_token %}{% for r in p.reactions_shown %}{% if p.can_react %}<button name="kind" value="{{ r.code }}" aria-pressed="{{ r.on|yesno:'true,false' }}" aria-label="{{ r.label }}{% if r.n %}, {{ r.n }}{% endif %}">{{ r.sign }}{% if r.n %} {{ r.n }}{% endif %}</button>{% else %}<span><span aria-hidden="true">{{ r.sign }}</span><span class="p12-sr">{{ r.label }}</span> {{ r.n }}</span>{% endif %}{% endfor %}</form>{% endif %}
+  {% if p.author and me or here.moderator %}<details class="p12-com-more"><summary>More</summary><div>
+    {% if p.mine and not p.removed_at %}{% if here.writes and not topic.locked or here.moderator %}<a class="p12-btn" href="{% url 'community:edit' space.uid p.uid %}">Change</a>{% endif %}
+      <details><summary>Delete</summary><form method="post" action="{% url 'community:delete' space.uid p.uid %}">{% csrf_token %}<p>{% if p.first %}This deletes your topic. If others replied, their replies stay, without your title and text.{% else %}This deletes your reply.{% endif %}</p><button class="p12-btn p12-btn--stop">Yes, delete it</button></form></details>
+    {% elif p.author and me and not p.mine and not p.removed_at %}<a class="p12-btn" href="{% url 'community:report' space.uid p.uid %}">Report</a>
+      <form method="post" action="{% url 'community:hide' space.uid p.uid %}">{% csrf_token %}<button class="p12-btn">Hide everything by {{ p.author.name }}</button></form>{% endif %}
+    {% if here.moderator %}{% if p.author %}<a class="p12-btn" href="{% url 'community:member' space.uid p.author.uid %}">Moderate this member</a>{% endif %}
+      {% if p.removed_at %}<form method="post" action="{% url 'community:restore' space.uid p.uid %}">{% csrf_token %}<button class="p12-btn">Put it back</button></form>
+      {% elif p.author %}<details><summary>Remove</summary>{% include "project12/app/community/_remove.html" with back="" %}</details>{% endif %}{% endif %}
+  </div></details>{% endif %}
+</article>

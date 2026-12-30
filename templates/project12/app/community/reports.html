@@ -1,0 +1,20 @@
+{% extends "project12/app/community/_layout.html" %}
+{# moderators: rows [{post, author, text, reports, changed}], removed (Topics), actions #}
+{% block title %}Reports · {{ title }}{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">Reports</h1>
+    {% for x in rows %}<section class="p12-panel p12-com-report"><header>{% include "project12/app/community/_who.html" with author=x.author %}</header>
+      <blockquote class="p12-com-quote">{{ x.text|linebreaks }}</blockquote>
+      {% if x.changed %}<p class="p12-com-fine">Changed since. This is what was reported first.</p>{% elif not x.post %}<p class="p12-com-fine">Its author deleted it since.</p>{% endif %}
+      <ul class="p12-com-rules">{% for r in x.reports %}<li><strong>{{ r.get_reason_display }}</strong>{% if r.detail %}: {{ r.detail }}{% endif %} <small>{{ r.reporter.name|default:"Former member" }}, {{ r.created_at|timesince }} ago</small></li>{% endfor %}</ul>
+      <div class="p12-com-actions">{% if x.post %}<a class="p12-btn" href="{% url 'community:post' space.uid x.post.uid %}">See it in its topic</a>{% endif %}<a class="p12-btn" href="{% url 'community:member' space.uid x.author.uid %}">Moderate this member</a>
+      <form method="post" action="{% url 'community:dismiss' space.uid %}">{% csrf_token %}{% for r in x.reports %}<input type="hidden" name="report" value="{{ r.pk }}">{% endfor %}<button class="p12-btn">{% if x.post %}Leave it, close the report{% else %}Close the report{% endif %}</button></form></div>
+      {% if x.post %}{% include "project12/app/community/_remove.html" with p=x.post back="reports" %}{% endif %}</section>
+    {% empty %}<p class="p12-lede">No open reports.</p>{% endfor %}
+    {% if removed %}<section class="p12-panel"><h2>Removed topics</h2><ul class="p12-com-rules">{% for t in removed %}<li><a href="{% url 'community:topic' space.uid t.uid %}">{{ t.title }}</a></li>{% endfor %}</ul></section>{% endif %}
+    {% if actions %}<details class="p12-more"><summary>What moderators did</summary><ul class="p12-com-rules">{% for a in actions %}<li>{{ a.at|date:"j M Y, H:i" }} UTC: <strong>{{ a.action }}</strong>{% if a.member %} ({{ a.member.name|default:"left" }}){% endif %}{% if a.topic %} in <a href="{% url 'community:topic' space.uid a.topic.uid %}">{{ a.topic.title }}</a>{% endif %}{% if a.detail %}. {{ a.detail }}{% endif %} <small>by {{ a.by.display_name|default:"a former moderator" }}</small></li>{% endfor %}</ul></details>{% endif %}
+  </main>
+</div>
+{% endblock %}

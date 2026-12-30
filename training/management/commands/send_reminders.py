@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from accounts import emails
 from accounts.models import EmailDelivery, Profile
+from community import mail as community_mail, services as community
 from measurements.services import extend_due
 from training.models import ScheduledSession
 from training.planner import withdraw_full_body
@@ -93,4 +94,7 @@ class Command(BaseCommand):
                                      next_planned=ScheduledSession.objects.filter(user=p.user, date__gte=day, date__lt=day + dt.timedelta(days=7)).count(),
                                      link=emails.absolute(reverse("progress")), settings_link=settings_link):
                         sent += 1
+        if not dry_run:
+            sent += community_mail.send(claim, deliver, lambda t: t >= QUIET_START or t < QUIET_END)
+            community.tidy()
         self.stdout.write(f"reminders: {sent} sent")

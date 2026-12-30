@@ -1,0 +1,2 @@
+{# page, keep: the rest of the query, ending in & #}
+{% if page.has_other_pages %}<nav class="p12-com-pages" aria-label="Pages">{% if page.has_previous %}<a class="p12-btn" href="?{{ keep }}page={{ page.previous_page_number }}">Previous</a>{% endif %}<span>{{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="p12-btn" href="?{{ keep }}page={{ page.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}

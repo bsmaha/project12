@@ -1,0 +1,23 @@
+{% extends "project12/app/community/_layout.html" %}
+{% comment %}topic, label, first, replies (Posts), page, can_reply, following, form_key, error, text (a reply that wasn't saved){% endcomment %}
+{% block title %}{{ topic.title }} · {{ title }}{% endblock %}
+{% block body %}
+<div class="p12-screen">
+  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
+  <main class="p12-screen__body">
+    <p class="p12-com-fine">{{ label }}{% if topic.pinned %} · Pinned{% endif %}{% if topic.locked %} · Closed to new replies{% endif %}{% if topic.removed_at %} · Removed: only moderators see this topic{% endif %}</p>
+    <h1 class="p12-h1 p12-com-title">{{ topic.title }}</h1>
+    {% include "project12/app/community/_post.html" with p=first %}
+    {% if page.paginator.count %}<h2 class="p12-com-h2">{{ page.paginator.count }} repl{{ page.paginator.count|pluralize:"y,ies" }}</h2>{% endif %}
+    {% for p in replies %}{% include "project12/app/community/_post.html" %}{% endfor %}
+    {% include "project12/app/community/_pages.html" %}
+    {% if can_reply %}<form class="p12-panel" id="reply" method="post" action="{% url 'community:reply' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
+      {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+      <label class="p12-field">Your reply<textarea name="text" rows="4" maxlength="5000" required>{{ text }}</textarea></label>
+      <button class="p12-btn p12-btn--primary">Reply</button></form>{% endif %}
+    {% if me %}<form method="post" action="{% url 'community:follow' space.uid topic.uid %}">{% csrf_token %}<button class="p12-btn p12-btn--block" name="on" value="{{ following|yesno:'0,1' }}">{% if following %}Stop notices for this topic{% else %}Tell me about new replies{% endif %}</button></form>{% endif %}
+    {% if here.moderator and not topic.removed_at %}<form class="p12-com-pair" method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="pinned"><button class="p12-btn" name="on" value="{{ topic.pinned|yesno:'0,1' }}">{% if topic.pinned %}Unpin{% else %}Pin to the top{% endif %}</button></form>
+    <form class="p12-com-pair" method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="locked"><button class="p12-btn" name="on" value="{{ topic.locked|yesno:'0,1' }}">{% if topic.locked %}Open to replies again{% else %}Close to new replies{% endif %}</button></form>{% endif %}
+  </main>
+</div>
+{% endblock %}

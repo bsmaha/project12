@@ -1,0 +1,16 @@
+{% extends "project12/app/community/_layout.html" %}
+{# post, reasons, reason, detail, error #}
+{% block title %}Report · {{ title }}{% endblock %}
+{% block body %}
+<form class="p12-screen" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% url 'community:post' space.uid post.uid as u %}{% include "project12/includes/_back.html" with href=u label="Back" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">Report this post</h1>
+    {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    <blockquote class="p12-com-quote">{{ post.text|truncatechars:300|linebreaks }}</blockquote>
+    <fieldset class="p12-com-reasons"><legend class="p12-legend">What is wrong with it?</legend>{% for v, l in reasons %}<label class="p12-option"><input type="radio" name="reason" value="{{ v }}" required{% if v == reason %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ l }}</span></span></label>{% endfor %}</fieldset>
+    <label class="p12-field">Anything to add? (optional)<textarea name="detail" rows="3" maxlength="400">{{ detail }}</textarea><span class="p12-help">Moderators see your name here and this text. The author sees neither.</span></label>
+    <p class="p12-com-fine">Is somebody in danger right now? Call your local emergency number. A moderator may not see this for a while.</p>
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">Send the report</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,2 @@
+<form method="post" action="{% url 'community:remove' space.uid p.uid %}">{% csrf_token %}{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  <label class="p12-field">Reason. The author reads it.<input type="text" name="reason" maxlength="300" required></label><button class="p12-btn p12-btn--stop">Remove {% if p.first %}the whole topic{% else %}this reply{% endif %}</button></form>

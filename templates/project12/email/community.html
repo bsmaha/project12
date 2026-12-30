@@ -1,0 +1,8 @@
+{% extends "project12/email/base.html" %}
+{% block preheader %}{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow.{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
+<p style="margin:0 0 4px 0;">{{ count }} new repl{{ count|pluralize:"y,ies" }} in topics you follow in the community.</p>
+{% include "project12/email/_button.html" with url=link label="Read them" %}
+{% endblock %}
+{% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

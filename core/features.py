@@ -2,7 +2,8 @@
 
 Each feature says whether it is part of the app from the start or something a member turns on. A feature whose server
 switch is off shows as "Coming soon", so the page never offers what this installation doesn't. The exception is bringing your
-own program (#66): it changes what the whole page says, so while it is off the page doesn't mention it at all."""
+own program (#66): it changes what the whole page says, so while it is off the page doesn't mention it at all. The community (#87) isn't
+announced before it opens either."""
 from django.conf import settings
 
 from health import downloads
@@ -17,7 +18,7 @@ def _released():
     apps = ai and settings.P12_MCP_ENABLED
     return {"full_body": stages.full_body_released(), "photos": settings.P12_PHOTOS, "phone": downloads.current() is not None,
             "ai": ai, "apps": apps, "food_ai": apps and settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM,
-            "shared": settings.P12_OWN_PROGRAM and settings.P12_SHARED_PROGRAMS}
+            "shared": settings.P12_OWN_PROGRAM and settings.P12_SHARED_PROGRAMS, "community": settings.P12_COMMUNITY}
 
 
 OWN_PROGRAM = ("own", "shared")  # not on the page at all while P12_OWN_PROGRAM is off
@@ -36,6 +37,8 @@ GROUPS = [
         ("A plan that moves with you", "Shorten, swap, postpone or skip a session. Rest days stay, and missed days never pile up.", INCLUDED, ""),
         ("Progress and Your year", "Pull-up tests, best sets and history, and an estimate of how the next twelve months could go.", INCLUDED, ""),
         ("Full-body strength", "Adds legs, pressing and core to your pull-up plan, with weights if you have them.", OPTIONAL, "full_body"),
+        ("Community", "Ask questions, share what worked and cheer others on, under a name you choose. Nothing from your records is ever posted for you.",
+         OPTIONAL, "community"),
         ("Email reminders", "A reminder on training days and a weekly summary.", OPTIONAL, ""),
     ]),
     ("nutrition", "Nutrition", "utensils", "Plan and record what you eat. No calorie targets.", [
@@ -79,4 +82,4 @@ def groups():
         tag = kind if not switch or released[switch] else SOON
         return {"name": name, "text": text, "tag": tag, "style": TAG_STYLE[tag]}
     return [{"code": code, "title": title, "icon": icon, "intro": intro,
-             "items": [item(*i) for i in items if released["own"] or i[3] not in OWN_PROGRAM]} for code, title, icon, intro, items in GROUPS]
+             "items": [item(*i) for i in items if (released["own"] or i[3] not in OWN_PROGRAM) and (released["community"] or i[3] != "community")]} for code, title, icon, intro, items in GROUPS]

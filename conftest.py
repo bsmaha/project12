@@ -18,6 +18,12 @@ def alcohol_offered(settings):
     settings.P12_ALCOHOL = True
 
 
+@pytest.fixture(autouse=True)
+def community_open(settings):
+    """Off on a real server (P12_COMMUNITY); the switch itself is tested in test_community.py."""
+    settings.P12_COMMUNITY = True
+
+
 @pytest.fixture
 def catalog(db):
     from training import catalog as c

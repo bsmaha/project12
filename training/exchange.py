@@ -41,6 +41,7 @@ EXPORT_PARTS = [
     ("measurements", "Measurements and screenings", "Body measurements, results you typed in, and their reminders", False),
     ("photos", "Photo check-ins", "Their dates, titles and notes. The photos are in your own Google Drive", False),
     ("alcohol", "Alcohol tracking", "Drinks with their times, notes and context, days without alcohol, and favorites", False),
+    ("community", "Community", "The name you show there and what you wrote. Never what others wrote", False),
     ("coach", "AI Coach", "Saved coach reviews, sharing choices, plan proposals and connected AI apps. Never your API key or app tokens", False),
 ]
 MODULE_PARTS = ["nutrition", "supplements", "measurements", "photos", "alcohol"]
@@ -113,6 +114,9 @@ def build_export(user, parts):
     if modules:
         from wellness.services import export_rows as wellness_rows
         out["wellness"] = wellness_rows(user, modules)
+    if "community" in parts:
+        from community.services import export_rows as community_rows
+        out["community"] = community_rows(user)
     if "coach" in parts:
         from coach.models import CoachAnswer, CoachProposal, ConsentRecord
         out["coach"] = {
@@ -338,12 +342,16 @@ def data_home(request, upload_errors=None):
         imp.version = imp.created_version.number if imp.created_version else (imp.base_version or 0) + 1
         imp.rollback_url = reverse("data:rollback", args=[imp.base_version]) if imp.status == "applied" and imp.base_version else ""
         recent.append(imp)
+    from community import kinds as community_kinds, services as community
     from photos.services import connection as photo_drive
     from wellness.services import enabled, stored
     saved = stored(request.user)
     hidden = set(MODULE_PARTS) - set(enabled(request.user)) - {c for c, _label, _n in saved}  # nothing to export and nothing to explain
+    communities = [{"title": community_kinds.of(m.space).title(m.space), "uid": m.space.uid, "name": m.name} for m in community.memberships(request.user)]
+    if not communities:
+        hidden.add("community")
     return render(request, "project12/app/data.html", {"optional_stored": saved, "photo_drive": photo_drive(request.user),
-        "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "can_import_optional": hidden != set(MODULE_PARTS), "with_alcohol": "alcohol" not in hidden,
+        "export_parts": [p for p in EXPORT_PARTS if p[0] not in hidden], "communities": communities, "can_import_optional": not set(MODULE_PARTS) <= hidden, "with_alcohol": "alcohol" not in hidden,
         "max_kb": settings.PROJECT12_IMPORT_MAX_BYTES // 1024, "schema_version": IMPORT_SCHEMA,
         "wellness_max_mb": settings.PROJECT12_WELLNESS_IMPORT_MAX_BYTES // 1024 // 1024,
         "schema_url": reverse("data:schema"), "recent_imports": recent, "upload_errors": upload_errors or []},
