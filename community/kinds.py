@@ -36,10 +36,22 @@ def all_kinds():
     return list(_kinds.values())
 
 
+def open_kinds():
+    return [k for k in all_kinds() if k.is_on()]
+
+
 class Kind:
     """The answers when nobody gave any: closed. A kind overrides what it needs."""
 
     categories = CATEGORIES
+
+    # The part about the community in the Terms of Use (accounts/terms.py) counts from this version. One that adds `terms` of its own needs a later one.
+    terms_version = "2026-12-31"
+    terms = ()  # more lines for it, as plain text
+
+    def is_on(self):
+        """Whether this installation has its switch on."""
+        return False
 
     def title(self, space):
         return "Community"
@@ -179,6 +191,9 @@ def everyone():
 
 class Members(Kind):
     """The one community of everybody with an account here."""
+
+    def is_on(self):
+        return bool(settings.P12_COMMUNITY)
 
     def may_enter(self, user, space):
         return bool(settings.P12_COMMUNITY and user.is_active and (user.email_verified_at or user.is_staff))

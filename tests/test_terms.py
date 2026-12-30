@@ -25,7 +25,7 @@ def test_signup_records_the_accepted_version(settings):
     r = Client().post(reverse("signup"), {**SIGNUP, "accept_terms": "on"})
     assert r.status_code == 302
     row = TermsAcceptance.objects.get(user__email="sam@example.com")
-    assert row.version == terms.VERSION and row.accepted_at is not None
+    assert row.version == terms.current() and row.accepted_at is not None
     assert {f.name for f in TermsAcceptance._meta.fields} == {"id", "user", "version", "accepted_at"}  # nothing more
 
 
@@ -49,6 +49,7 @@ def test_existing_account_accepts_before_using_the_app(catalog):
 @pytest.mark.django_db
 def test_a_new_version_is_asked_again_and_history_is_kept(catalog, monkeypatch):
     u = make_user("v@example.com")
+    before = terms.current()
     c = Client()
     c.force_login(u)
     monkeypatch.setattr(terms, "VERSION", "2099-01-01")
@@ -57,7 +58,7 @@ def test_a_new_version_is_asked_again_and_history_is_kept(catalog, monkeypatch):
     assert "The terms have changed" in c.get(r["Location"]).content.decode()
     c.post(reverse("accept_terms"), {"accept_terms": "on"})
     assert list(TermsAcceptance.objects.filter(user=u).values_list("version", flat=True).order_by("accepted_at")) == [
-        "2026-12-17", "2099-01-01"]
+        before, "2099-01-01"]
 
 
 @pytest.mark.django_db
@@ -84,6 +85,25 @@ def test_connected_ai_apps_need_accepted_terms(catalog, settings):
 def test_terms_page_is_public_and_linked(client):
     page = client.get(reverse("terms")).content.decode()
     assert "Assumption of risk" in page or "assumption of risk" in page
-    assert terms.VERSION in page
+    assert terms.current() in page
     for name in ("home", "safety", "signup"):
         assert reverse("terms") in client.get(reverse(name)).content.decode(), name
+
+
+@pytest.mark.django_db
+def test_opening_the_community_asks_everybody_once_and_closing_it_asks_nobody(catalog, settings):
+    settings.P12_COMMUNITY = False
+    u = make_user("c@example.com")
+    c = Client()
+    c.force_login(u)
+    asked = lambda: not terms.accepted(u)  # noqa: E731
+    assert not asked() and 'id="community"' not in c.get(reverse("terms")).content.decode()
+    settings.P12_COMMUNITY = True
+    assert asked() and c.get(reverse("today"))["Location"].startswith(reverse("accept_terms"))
+    assert 'id="community"' in c.get(reverse("terms")).content.decode()
+    c.post(reverse("accept_terms"), {"accept_terms": "on"})
+    assert not asked()
+    settings.P12_COMMUNITY = False
+    assert not asked()
+    settings.P12_COMMUNITY = True
+    assert not asked()

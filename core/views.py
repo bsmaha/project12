@@ -122,7 +122,9 @@ def safety(request):
 
 def terms(request):
     from accounts import terms as t
-    return render(request, "project12/public/terms.html", {"terms_version": t.VERSION})
+    from community import kinds
+    found = kinds.open_kinds()
+    return render(request, "project12/public/terms.html", {"terms_version": t.current(), "community": bool(found), "more": [line for k in found for line in k.terms]})
 
 
 @require_GET
