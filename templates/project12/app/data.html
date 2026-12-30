@@ -38,8 +38,8 @@
     </section>
     {% for c in communities %}<section class="p12-panel" style="padding:24px;gap:12px">
       <h2 style="margin:0;font-size:1.5rem">{{ c.title }}</h2>
-      <p class="p12-lede" style="margin:0">You are there as {{ c.name }}. Leaving deletes everything you wrote there.</p>
-      <a class="p12-btn" href="{% url 'community:leave' c.uid %}">Leave and delete my posts</a>
+      <p class="p12-lede" style="margin:0">{% if c.name %}You are there as {{ c.name }}. When you leave, what you wrote there is deleted, unless you choose to keep it there without your name.{% else %}You left, and your posts are still there without your name.{% endif %}</p>
+      <a class="p12-btn" href="{% url 'community:leave' c.uid %}">{% if c.name %}Leave{% else %}Delete my posts{% endif %}</a>
     </section>
     {% endfor %}{% if optional_stored %}<form class="p12-panel" method="post" action="{% url 'features_delete' %}" style="padding:24px;gap:12px">{% csrf_token %}
       <h2 style="margin:0;font-size:1.5rem">Optional features</h2>

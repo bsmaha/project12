@@ -1,0 +1,2 @@
+{# reports: what this member reported, with status. Never the reason of a decision or who made it. #}
+{% if reports %}<section class="p12-panel"><h2>What you reported</h2><ul class="p12-com-rules">{% for r in reports %}<li>{{ r.get_reason_display }}, {{ r.created_at|date:"j M" }}: {{ r.status }}.</li>{% endfor %}</ul><p class="p12-com-fine">This list goes 90 days after a decision.</p></section>{% endif %}

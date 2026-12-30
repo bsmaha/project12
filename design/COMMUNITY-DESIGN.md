@@ -32,8 +32,5 @@ Pictures are in `pictures/community/`, made from the real pages with made-up peo
   - The moderation log is folded away, labelled as kept for a year.
   - Limiting a member uses cards for "what" and chips for "how long".
 
-## Needs from the engine (C, #88)
-1. Reaction kinds `helpful`, `done`, `same` with the labels Helpful, Well done and Same here, and no emoji (`Reaction.KINDS`).
-2. Report reason `underage`, "Might be under 18".
-3. `leave` reads `keep=1` to keep posts as "Former member". Deleting stays the default.
-4. Notices: in the sample, a removed reply still created a "replied in" notice. That's the visibility point MA raised in the #88 review.
+## Engine
+C's #88 now has the approved reaction names, the "Might be under 18" reason, keeping posts on leaving, the announcements email, "What you reported" and "send it above". This design uses all of them and no stand-ins.

@@ -8,6 +8,7 @@
     <h1 class="p12-h1">{% if not post %}New topic{% elif post.first %}Edit your topic{% else %}Edit your reply{% endif %}</h1>
     {% if post %}<p class="p12-com-fine">Your post will show “Edited”. If somebody reported it, moderators still see what it said before.</p>{% endif %}
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    {% if post %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
     {% if not post %}<input type="hidden" name="form_key" value="{{ form_key }}">
     <fieldset class="p12-com-pick"><legend class="p12-legend">Category</legend>
       {% for v, l in choices %}<label><input type="radio" name="category" value="{{ v }}" required{% if v == category %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>{% endif %}

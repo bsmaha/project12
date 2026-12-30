@@ -15,13 +15,15 @@
           {% include "project12/app/community/_look.html" with look=form.look initial=form.name|slice:":1"|upper %}
         </section>
         <section class="p12-panel"><h2>Email</h2>
-          <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">New replies</span><span class="p12-option__note">At most one a day. It says how many, never what was written.</span></span></label>
+          <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">New replies</span><span class="p12-option__note">At most one email a day. It says how many, never what was written.</span></span></label>
+          {% include "project12/app/community/_news.html" %}
         </section>
         <button class="p12-btn p12-btn--primary">Save</button>
       </form>
       <section class="p12-panel"><h2>People you hide</h2>
         <p class="p12-com-fine">You don't see their posts, and their replies don't count as new. They aren't told.</p>
         {% for m in hidden %}<form class="p12-com-hidden" method="post" action="{% url 'community:unhide' space.uid m.uid %}">{% csrf_token %}{% include "project12/app/community/_who.html" with author=m %}<button class="p12-btn">Show again</button></form>{% empty %}<p style="margin:0">Nobody.</p>{% endfor %}</section>
+      {% include "project12/app/community/_reported.html" %}
       <section class="p12-settings"><h2>Leave</h2><ul><li><a class="is-danger" href="{% url 'community:leave' space.uid %}"><span style="flex:1"><strong>Leave the community</strong><small>Your training stays as it is.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li></ul></section>
     </main>
   </div>

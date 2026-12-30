@@ -3,7 +3,7 @@
   createdb project12_design   # a scratch database: this script FLUSHES it
   P12_DEBUG=1 P12_DB_NAME=project12_design P12_COMMUNITY=1 python3 design/community_capture.py
 
-Everything here is invented. The reaction names and the "underage" reason are set here until the engine has them (#88).
+Everything here is invented.
 """
 import datetime as dt
 import os
@@ -26,9 +26,6 @@ from accounts.models import Profile, User  # noqa: E402
 from accounts import terms  # noqa: E402
 from community import kinds, services  # noqa: E402
 from community.models import Member, Post, Reaction, Report, Restriction, Space, Topic  # noqa: E402
-Reaction.KINDS = [("helpful", "", "Helpful"), ("done", "", "Well done"), ("same", "", "Same here")]  # MA's decision on #87; engine change is C's
-if "underage" not in dict(Report.REASONS):
-    Report.REASONS = Report.REASONS + [("underage", "Might be under 18")]
 
 OUT = os.environ.get("OUT", "/tmp/commrender")
 os.makedirs(OUT, exist_ok=True)
@@ -121,7 +118,8 @@ t4, _ = topic("long", "training",
 t5, _ = topic("tom", "feedback", "Could the rest timer vibrate?", "I keep missing the end of the rest when my phone is in my pocket.", 50)
 t6, _ = topic("jun", "training", "Rings or bar for rows?", "Low bar at home, rings at the gym. Does it matter which I use for the rows?", 70)
 # an edited reply, a removed reply, a deleted one
-services.edit(people["jun"], space, Post.objects.filter(topic=t1, author__user=people["jun"]).first().uid,
+_jp = Post.objects.filter(topic=t1, author__user=people["jun"]).first()
+services.edit(people["jun"], space, _jp.uid, services.mark_of(_jp),
               "Congratulations! How long were your negatives, roughly? And how many a week?")
 bad = services.reply(people["tom"], space, t2.uid, "Buy my grip course, link in my name", str(uuid.uuid4()))
 bad_post = Post.objects.filter(topic=t2).order_by("-pk").first()

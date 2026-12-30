@@ -8,6 +8,7 @@
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
     <blockquote class="p12-com-quote">{% include "project12/app/community/_who.html" with author=post.author %}{{ post.text|truncatechars:280|linebreaks }}</blockquote>
     <fieldset class="p12-com-reasons"><legend class="p12-legend">What's wrong with it?</legend>{% for v, l in reasons %}<label class="p12-option"><input type="radio" name="reason" value="{{ v }}" required{% if v == reason %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ l }}</span></span></label>{% endfor %}</fieldset>
+    {% include "project12/app/community/_above.html" %}
     <label class="p12-field">Anything moderators should know? <span class="p12-help" style="display:inline">Optional</span><textarea name="detail" rows="3" maxlength="400">{{ detail }}</textarea></label>
     <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Only moderators see the report. {{ post.author.name|default:"The author" }} won't see that you sent it, or your note.</span></p>
     <p class="p12-com-fine">Somebody in danger right now? Call your local emergency number. Moderators may not see this for a while.</p>

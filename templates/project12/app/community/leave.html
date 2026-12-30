@@ -1,17 +1,17 @@
 {% extends "project12/app/community/_layout.html" %}
-{% comment %}posts: how many they wrote. keep: "1" when they choose to leave their posts as "Former member" (MA, #87). Deleting is the default.{% endcomment %}
+{% comment %}posts: how many they wrote. left: they left before, and only the posts they kept there are still theirs. keep: "1" keeps posts as "Former member"; deleting is the default.{% endcomment %}
 {% block title %}Leave · {{ title }}{% endblock %}
 {% block body %}
 <form class="p12-screen p12-com p12-com-form" method="post">{% csrf_token %}<input type="hidden" name="confirm" value="1">
   <header class="p12-topbar">{% url 'community:settings' space.uid as u %}{% include "project12/includes/_back.html" with href=u label="Settings" %}</header>
-  <main class="p12-screen__body"><h1 class="p12-h1">Leave the community?</h1>
-    <p class="p12-lede">Your community name goes. Your training and everything else in Project12 stay.</p>
-    {% if posts %}<fieldset class="p12-com-reasons"><legend class="p12-legend">Your {{ posts }} post{{ posts|pluralize }}</legend>
+  <main class="p12-screen__body"><h1 class="p12-h1">{% if left %}Delete the posts you kept?{% else %}Leave the community?{% endif %}</h1>
+    <p class="p12-lede">{% if left %}You left before and kept {{ posts }} post{{ posts|pluralize }} as “Former member”. This deletes {{ posts|pluralize:"it,them" }}. Replies others wrote in your topics stay, without your title and text.{% else %}Your community name goes. Your training and everything else in Project12 stay.{% endif %}</p>
+    {% if posts and not left %}<fieldset class="p12-com-reasons"><legend class="p12-legend">Your {{ posts }} post{{ posts|pluralize }}</legend>
       <label class="p12-option"><input type="radio" name="keep" value="" checked><span class="p12-option__card"><span class="p12-option__title">Delete them</span><span class="p12-option__note">Replies others wrote in your topics stay, without your title and text.</span></span></label>
       <label class="p12-option"><input type="radio" name="keep" value="1"><span class="p12-option__card"><span class="p12-option__title">Keep them as “Former member”</span><span class="p12-option__note">Your name goes, the text stays. What you wrote could still show who you are.</span></span></label>
     </fieldset>{% endif %}
     <p class="p12-com-fine">This can't be undone. A limit a moderator set, or an open report, stays until it ends, also if you join again. <a href="{% url 'data:home' %}">Download your data</a> first if you want a copy.</p>
   </main>
-  <div class="p12-actionbar"><button class="p12-btn p12-btn--stop p12-btn--block">Leave the community</button></div>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--stop p12-btn--block">{% if left %}Delete my posts{% else %}Leave the community{% endif %}</button></div>
 </form>
 {% endblock %}
