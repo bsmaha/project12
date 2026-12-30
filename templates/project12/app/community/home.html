@@ -1,4 +1,4 @@
-{% extends "project12/app/community/_layout.html" %}
+{% extends "project12/app/community/_layout.html" %}{% load tz %}
 {% comment %}page (of Topic: title, label, by, replies, pinned, locked, last_at), categories, category, q, keep{% endcomment %}
 {% block title %}{{ title }} · Project12{% endblock %}
 {% block body %}
@@ -9,7 +9,7 @@
     <main class="p12-screen__body p12-com-main">
       <div class="p12-com-titlerow"><h1 class="p12-h1">{{ title }}</h1>
         {% if here.writes %}<a class="p12-btn p12-btn--primary p12-com-new" href="{% url 'community:new' space.uid %}{% if category %}?in={{ category }}{% endif %}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New topic</a>{% endif %}</div>
-      {% if here.limit %}<div class="p12-note p12-com-limit" role="status"><strong>You can read, but not write{% if here.limit.until %}, until {{ here.limit.until|date:"j F" }}{% endif %}.</strong> A moderator gave this reason: {{ here.limit.reason }} Think it's wrong? <a href="{% url 'contact' %}">Write to us</a>.</div>
+      {% if here.limit %}<div class="p12-note p12-com-limit" role="status"><strong>You can read, but not write{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</strong> A moderator gave this reason: {{ here.limit.reason }} Think it's wrong? <a href="{% url 'contact' %}">Write to us</a>.</div>
       {% elif here.joins %}<div class="p12-com-invite"><p>Read along, or join to ask and reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
 
       <form class="p12-com-search" method="get" role="search">{% if category %}<input type="hidden" name="in" value="{{ category }}">{% endif %}

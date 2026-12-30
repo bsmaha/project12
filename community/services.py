@@ -734,14 +734,14 @@ def times_reported(here, m):
 
 
 def limits_of(here, m):
-    """(the one in force, the latest ones). Who looks into a case finds out that one is in force, because they can end it, but not why others
-    set it, or their earlier ones: the reasons can be about something else."""
-    now, past = limit_of(m), list(m.restrictions.all()[:20])
-    if here.case:
-        past = [r for r in past if r.above]
-        if now and not now.above:
-            now.reason = ""
-    return now, past
+    """(the one in force, the latest ones). A limit belongs to no report, so somebody with a case can't be shown whether it's about that. They only
+    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others."""
+    now = limit_of(m)
+    if here.case is None:
+        return now, list(m.restrictions.all()[:20])
+    if now:
+        now.reason = ""
+    return now, []
 
 
 def log_of(here):
