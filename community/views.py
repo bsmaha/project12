@@ -43,6 +43,8 @@ def community_view(view):
         except services.ShutOut as e:
             return render(request, P + "shut_out.html", {"title": kinds.of(s).title(s), "limit": e.restriction}, status=403)
         except (services.NoEntry, ObjectDoesNotExist) as e:  # not theirs, or gone meanwhile
+            if request.method == "GET" and (closed := services.closed_to(request.user, s)):
+                return render(request, P + "closed.html", {"title": kinds.of(s).title(s), "heading": closed[0], "text": closed[1]}, status=403)
             raise Http404 from e
     return wrapper
 
@@ -98,7 +100,7 @@ def join(request, space):
         except services.Refused as e:
             error = str(e)
     return render(request, P + "join.html", {
-        "space": space, "title": kinds.of(space).title(space), "note": note, "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
+        "space": space, "title": kinds.of(space).title(space), "note": note, "rules": kinds.of(space).rules(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
         "name": request.POST.get("name", old.name if old else "")[:80], "look": request.POST.get("look", old.look if old else "blue")}, status=400 if error else 200)
 
 
@@ -109,7 +111,7 @@ def guidelines(request, space):
         services.enter(request.user, space)
     except services.NotJoined:
         pass
-    return render(request, P + "guidelines.html", {"space": space, "title": kinds.of(space).title(space)})
+    return render(request, P + "guidelines.html", {"space": space, "title": kinds.of(space).title(space), "run_by": kinds.of(space).run_by(space), "rules": kinds.of(space).rules(space)})
 
 
 @community_view
@@ -121,7 +123,7 @@ def home(request, space):
     page = Paginator(services.topics(here, category, q), TOPICS).get_page(request.GET.get("page"))
     for t in page:
         t.label = labels.get(t.category, "")
-    return _page(request, here, "home.html", page=page, categories=here.kind.categories, category=category, q=q,
+    return _page(request, here, "home.html", many=len(services.spaces(request.user, request)) > 1, page=page, categories=here.kind.categories, category=category, q=q,
                  keep=urlencode({"q": q, "in": category}) + "&" if q or category else "")
 
 
@@ -352,12 +354,19 @@ def mark(request, space, uid):
 def reports(request, space):
     here = _moderator(request, space)
     return _page(request, here, "reports.html", rows=services.open_reports(here), actions=services.log_of(here),
-                 removed=services.removed_topics(here))
+                 removed=services.removed_topics(here), passes="" if here.above else here.kind.above_name(space))
 
 
 @posting
 def dismiss(request, space):
     services.dismiss(request.user, space, [int(x) for x in request.POST.getlist("report") if x.isascii() and x.isdigit() and len(x) < 18])
+    return redirect("community:reports", space.uid)
+
+
+@posting
+def pass_up(request, space):
+    services.pass_up(request.user, space, [int(x) for x in request.POST.getlist("report") if x.isascii() and x.isdigit() and len(x) < 18])
+    messages.info(request, f"{kinds.of(space).above_name(space)} looks at it now.")
     return redirect("community:reports", space.uid)
 
 

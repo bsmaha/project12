@@ -27,5 +27,6 @@ urlpatterns = [
     path("<slug:space>/post/<slug:uid>/restore/", v.restore, name="restore"),
     path("<slug:space>/reports/", v.reports, name="reports"),
     path("<slug:space>/reports/dismiss/", v.dismiss, name="dismiss"),
+    path("<slug:space>/reports/pass/", v.pass_up, name="pass_up"),
     path("<slug:space>/member/<slug:uid>/", v.member, name="member"),
 ]

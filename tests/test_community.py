@@ -68,7 +68,7 @@ def every_address(space, p, member):
     for name in get_resolver().namespace_dict["community"][1].reverse_dict:
         if isinstance(name, str) and name != "index":
             uid = {"topic": p.topic.uid, "reply": p.topic.uid, "follow": p.topic.uid, "mark": p.topic.uid, "member": member.uid, "unhide": member.uid}.get(name, p.uid)
-            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss") else [space.uid, uid]
+            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up") else [space.uid, uid]
             yield name, reverse(f"community:{name}", args=args)
 
 
@@ -138,7 +138,7 @@ def test_two_spaces_never_reach_each_other(program, person, space, client_for):
         c = client_for(who)
         for place in (one, two, space):  # its own address, and its posts under an address they can open
             for name, address in every_address(place, p, a):
-                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss"):
+                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up"):
                     assert (c.get(address).status_code in (404, 405)) and c.post(address, {"reason": "x", "text": "x"}).status_code == 404, (who.email, name)
     assert "Only here" not in client_for(bob).get(url("home", two), {"q": "Only"}).content.decode()
     assert Post.objects.get().removed_at is None
@@ -799,3 +799,54 @@ def test_shut_out_and_let_in_again_within_minutes_brings_nothing_back(person, sp
     s.lift(boss, space, me(ann, space).uid)  # before the next tidy
     m = me(ann, space)
     assert (m.emails, m.news) == (False, False) and not s.unseen(m).filter(kind="reply").exists()
+
+
+def test_only_somebody_who_joined_hears_why_it_is_closed_to_them(program, person, client_for, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob = person("Ann", joined=False), person("Bob", joined=False)
+    program.allowed = {(ann.pk, "1")}
+    s.join(ann, one, "Ann", adult=True, agreed=True)
+    p = start(ann, one, "Only here", "Private to them")
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    program.allowed = set()
+    for name, address in every_address(one, p, me(ann, one)):
+        if name != "leave":  # that always works
+            assert client_for(bob).get(address).status_code in (404, 405), name
+            page = client_for(ann).get(address)
+            assert page.status_code in (403, 405) and "Private to them" not in page.content.decode() and "Only here" not in page.content.decode(), name
+            assert client_for(ann).post(address).status_code in (404, 405), name
+    s.leave(ann, one)
+    assert client_for(ann).get(url("home", one)).status_code == 404
+
+
+def test_whoever_runs_a_space_can_hand_a_report_to_those_above(program, person, client_for, monkeypatch, django_capture_on_commit_callbacks):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob, runs, top = (person(n, joined=False) for n in ("Ann", "Bob", "Runs", "Top"))
+    program.allowed, program.staff = {(u.pk, "1") for u in (ann, bob)}, {(runs.pk, "1"), (top.pk, "1")}
+    told = []
+    monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
+    monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The team", raising=False)
+    monkeypatch.setattr(type(program), "reported", lambda self, sp, upward, again: told.append(upward) or True, raising=False)
+    for u, n in ((ann, "Ann"), (bob, "Bob")):
+        s.join(u, one, n, adult=True, agreed=True)
+    p, other = start(bob, one), start(bob, one, "Another")
+    with django_capture_on_commit_callbacks(execute=True):
+        s.report(ann, one, p.uid, "abuse"); s.report(ann, one, other.uid, "spam")
+    r = Report.objects.get(post=p)
+    assert client_for(ann).post(url("pass_up", one), {"report": r.pk}).status_code == client_for(top).post(url("pass_up", one), {"report": r.pk}).status_code == 404
+    with django_capture_on_commit_callbacks(execute=True):
+        client_for(runs).post(url("pass_up", one), {"report": r.pk})
+    assert told == [False, True] and list(Report.objects.filter(upward=True)) == [r]
+    assert s.reported_posts(s.enter(runs, one)) == 1 and s.reported_posts(s.enter(top, one)) == 2
+    s.dismiss(runs, one, [r.pk])
+    assert Report.objects.get(pk=r.pk).closed_at is None  # no longer theirs to close
+
+
+def test_added_rules_come_after_the_apps_own_as_plain_text(program, person, client_for, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann = person("Ann", joined=False)
+    program.allowed = {(ann.pk, "1")}
+    monkeypatch.setattr(type(program), "rules", lambda self, sp: ("Runs", "<script>x</script> No spoilers."), raising=False)
+    for page in ("join", "guidelines"):
+        text = client_for(ann).get(url(page, one)).content.decode()
+        assert "&lt;script&gt;x" in text and "<script>x" not in text and text.index("medical advice") < text.index("No spoilers")

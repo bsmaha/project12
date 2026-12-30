@@ -111,6 +111,13 @@ def _joins(user, space):
     return kind.may_enter(user, space) or kind.announces(user, space)
 
 
+def closed_to(user, space):
+    """What to tell somebody who joined this space and can't come in now (Kind.closed), or None. Nobody else learns that it exists."""
+    if _may(user, space)[0] or not Member.objects.filter(space=space, user=user, left_at__isnull=True).exists():
+        return None
+    return kinds.of(space).closed(user, space)
+
+
 def under_age(user):
     """They told the app so themselves, in the questions for a program of their own. Nothing else is read or kept from there."""
     ages = Program.objects.filter(user=user).exclude(answers__age=None).exclude(answers__age="").order_by("-pk").values_list("answers__age", flat=True)
@@ -725,6 +732,19 @@ def dismiss(user, space, pks):
     rows.update(closed_at=timezone.now(), outcome="dismissed")
 
 
+@transaction.atomic
+def pass_up(user, space, pks):
+    """Whoever runs the space hands exactly these reports to those above them (Kind.above_name). From then on they see no more of them."""
+    here = _moderator(user, space)
+    if here.above or not here.kind.above_name(space):
+        raise NoEntry
+    rows = _reports(here).filter(pk__in=pks).select_for_update(of=("self",))
+    for r in {r.post_id: r for r in rows.select_related("post__topic", "author")}.values():
+        _log(here, "passed on report", r.post.topic if r.post else None, r.author)
+    if rows.update(upward=True, alerted_at=None):
+        transaction.on_commit(lambda: alert(space, True), robust=True)
+
+
 def times_reported(here, m):
     """None on somebody's own page: nobody learns that they were reported. Who looks into a case sees the number in that case only."""
     if m.user_id == here.user.pk:
@@ -746,7 +766,7 @@ def limits_of(here, m):
 
 def log_of(here):
     """What moderators did, without reports about the one who reads it."""
-    rows = Action.objects.filter(space=here.space).exclude(action="dismissed report", member__user=here.user)
+    rows = Action.objects.filter(space=here.space).exclude(action__in=("dismissed report", "passed on report"), member__user=here.user)
     if here.case:
         rows = rows.filter(topic__in=here.case[0])
     rows = (rows if here.above else rows.filter(above=False)).select_related("by", "topic", "member")[:30]

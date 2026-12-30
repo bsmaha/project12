@@ -17,6 +17,7 @@
           {% if x.post %}<a class="p12-btn" href="{% url 'community:post' space.uid x.post.uid %}">Open in topic</a>{% endif %}
           <a class="p12-btn" href="{% url 'community:member' space.uid x.author.uid %}">Warn or limit</a>
           <form method="post" action="{% url 'community:dismiss' space.uid %}">{% csrf_token %}{% for r in x.reports %}<input type="hidden" name="report" value="{{ r.pk }}">{% endfor %}<button class="p12-btn">{% if x.post %}Keep it, close{% else %}Close report{% endif %}</button></form>
+          {% if passes %}<form method="post" action="{% url 'community:pass_up' space.uid %}">{% csrf_token %}{% for r in x.reports %}<input type="hidden" name="report" value="{{ r.pk }}">{% endfor %}<button class="p12-btn">Ask {{ passes }} to decide</button></form>{% endif %}
         </div>
         {% if x.post %}<details class="p12-com-removebox"><summary>Remove this {% if x.post.first %}topic{% else %}reply{% endif %}</summary>{% include "project12/app/community/_remove.html" with p=x.post back="reports" %}</details>{% endif %}
       </section>

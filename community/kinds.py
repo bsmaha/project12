@@ -58,6 +58,18 @@ class Kind:
         """What somebody should know before they join this one, in a sentence or two."""
         return ""
 
+    def run_by(self, space):
+        """Who looks after it, as a sentence for the guidelines."""
+        return ""
+
+    def rules(self, space):
+        """(whose, text) of rules that whoever runs the space added, in plain text. They come after the app's own and never replace them."""
+        return "", ""
+
+    def closed(self, user, space):
+        """(heading, text) for somebody who joined this one and can't open it now. None: a 404, as for everybody else."""
+        return None
+
     def badge(self, member, space):
         """A word beside the name of somebody with a role there."""
         return ""
@@ -117,6 +129,9 @@ class Members(Kind):
 
     def may_enter(self, user, space):
         return bool(settings.P12_COMMUNITY and user.is_active and (user.email_verified_at or user.is_staff))
+
+    def run_by(self, space):
+        return "Project12's team moderates it."
 
     def moderates(self, user, space):
         return self.may_enter(user, space) and user.has_perm("community.moderate")
