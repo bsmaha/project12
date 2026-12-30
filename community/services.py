@@ -3,26 +3,31 @@ each write asks again on the locked member row, so a limit or a lost access can'
 
 Lock order: Member, Topic, Post."""
 import datetime as dt
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from core.ratelimit import rate_limited
+from training.models import Program
 from training.program_file import bad_text
 from training.shared import CONTACT
 
 from . import kinds
 from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Report, Restriction, Space, Topic
 
+log = logging.getLogger("project12.community")
 GUIDELINES = "2026-12-30"  # a new version asks everybody to agree again
 TITLE_MAX, TEXT_MAX = 120, 5000
 NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
-KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)
+KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
+KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
+REMIND = dt.timedelta(days=7)  # while reports stay open
 LENGTHS = {"1": "1 day", "7": "7 days", "30": "30 days", "": "Until I end it"}
 LINK = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|app|dev|info|shop|store|co|biz|me|ly|ru|xyz|online|site)\b", re.I)
 RESERVED = re.compile(r"project\s*-?_?12|p12|moderat|admin|support|\bstaff\b|official", re.I)
@@ -82,6 +87,12 @@ def _may(user, space):
     return moderator or (space.is_open and kind.may_enter(user, space)), moderator
 
 
+def under_age(user):
+    """They told the app so themselves, in the questions for a program of their own. Nothing else is read or kept from there."""
+    ages = Program.objects.filter(user=user).exclude(answers__age=None).exclude(answers__age="").order_by("-pk").values_list("answers__age", flat=True)
+    return ages.first() == "Under 18"
+
+
 def enter(user, space, lock=False):
     ok, moderator = _may(user, space)
     if not ok:
@@ -91,6 +102,8 @@ def enter(user, space, lock=False):
     limit = limit_of(member) if member and not moderator else None
     if limit and limit.kind == "out":
         raise ShutOut(limit)
+    if member and under_age(user):
+        raise NoEntry
     if member and (member.left_at or member.guidelines != GUIDELINES):
         member = None
     if member is None and not moderator:
@@ -149,7 +162,9 @@ def join(user, space, name, look="blue", adult=False, agreed=False):
         raise ShutOut(limit)
     if not (adult and agreed):
         raise Refused("To join, confirm that you are 18 or older and agree to the guidelines.")
-    fields = {"name": _name(member, user, space, name), "look": _look(look), "guidelines": GUIDELINES}
+    if under_age(user):
+        raise Refused("The community is only for people who are 18 or older.")
+    fields = {"adult_at": timezone.now(), "name": _name(member, user, space, name), "look": _look(look), "guidelines": GUIDELINES}
     try:
         with transaction.atomic():
             if member is None:
@@ -245,7 +260,7 @@ def memberships(user):
 
 def export_rows(user):
     """What the member wrote and chose, for their export. Never what anybody else wrote."""
-    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "emails": m.emails,
+    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "said_18_or_older_at": m.adult_at and m.adult_at.isoformat(), "guidelines": m.guidelines, "emails": m.emails,
              "posts": [{"topic": p.topic.title if p.first else None, "text": p.text, "reply": not p.first, "at": p.created_at.isoformat(),
                         "removed": bool(p.removed_at or p.topic.removed_at)} for p in m.posts.select_related("topic").order_by("created_at", "pk")]}
             for m in memberships(user)]
@@ -301,9 +316,11 @@ def post(here, uid):
 
 
 def notices(member):
-    """Without replies that were removed since, or by somebody they hide."""
-    gone = Q(post__removed_at__isnull=False) | Q(post__topic__removed_at__isnull=False) | Q(post__author__in=Block.objects.filter(member=member).values("other"))
-    return Notice.objects.filter(member=member).exclude(Q(kind="reply") & gone).select_related("post__topic", "post__author")
+    """Only about what they can open now: nothing in a topic of somebody they hide, no reply by them, and none that was removed since."""
+    hidden = Block.objects.filter(member=member).values("other")
+    gone = Q(post__removed_at__isnull=False) | Q(post__topic__removed_at__isnull=False) | Q(post__author__in=hidden)
+    unseen_topic = Q(post__topic__in=Post.objects.filter(first=True, author__in=hidden).values("topic"))
+    return Notice.objects.filter(member=member).exclude(Q(kind="reply") & gone).exclude(Q(kind__in=("reply", "restored")) & unseen_topic).select_related("post__topic", "post__author")
 
 
 def unseen(member):
@@ -478,13 +495,34 @@ def report(user, space, uid, reason, detail=""):
     if Report.objects.filter(post=p, reporter=here.member, closed_at__isnull=True).exists():
         return
     _not_too_often(here.member, "report", 20, 3600)
-    Space.objects.select_for_update().get(pk=space.pk)  # one at a time, so that exactly one is the first
     upward = here.kind.moderates(p.author.user, space)
-    quiet = not Report.objects.filter(space=space, closed_at__isnull=True, upward=upward).exists()
     Report.objects.create(space=space, post=p, author=p.author, reporter=here.member, reason=reason, detail=detail, upward=upward,
                           text=(p.topic.title + "\n\n" if p.first else "") + p.text)
-    if quiet:
-        transaction.on_commit(lambda: here.kind.reported(space, upward))
+    transaction.on_commit(lambda: alert(space, upward), robust=True)
+
+
+@transaction.atomic
+def alert(space, upward, now=None):
+    """The email about open reports: with the first one, and every week while any stays open. Only a sent one counts, so `tidy` tries again after a
+    failure, every 15 minutes."""
+    now = now or timezone.now()
+    space = Space.objects.select_for_update(skip_locked=True).filter(pk=space.pk).first()
+    rows = Report.objects.filter(space=space, upward=upward, closed_at__isnull=True)
+    if space is None or not rows.exists():  # somebody else is at it, or nothing is open
+        return
+    last = rows.aggregate(at=Max("alerted_at"))["at"]
+    if last and now - last < REMIND:
+        return
+    try:
+        with transaction.atomic():
+            sent = kinds.of(space).reported(space, upward, bool(last))
+    except Exception:
+        log.exception("the email about reports in %s couldn't be sent", space.uid)
+        return
+    if sent:
+        rows.update(alerted_at=now)
+    else:
+        log.error("nobody could be told about reports in %s", space.uid)
 
 
 # ---- moderating ----------------------------------------------------------------------------------------------------------------
@@ -519,13 +557,13 @@ def remove(user, space, uid, reason):
     """A reply, or a whole topic when it's the topic's text. Its author is told why, and it can be put back."""
     here, p, t = _moderated(user, space, uid)
     reason = _reason(reason)
+    now = timezone.now()
+    _reports(here).filter(post=p).update(closed_at=now, outcome="removed")  # never those about themselves: another moderator closes them
     if p.removed_at:
         return t
-    now = timezone.now()
     Post.objects.filter(pk=p.pk).update(removed_at=now)
     if p.first:
         Topic.objects.filter(pk=t.pk).update(removed_at=now)
-    Report.objects.filter(post=p, closed_at__isnull=True).update(closed_at=now, outcome="removed")
     _tell(p.author, "removed", p, reason)
     _log(here, "removed topic" if p.first else "removed reply", t, p.author, reason)
     return t
@@ -534,6 +572,8 @@ def remove(user, space, uid, reason):
 @transaction.atomic
 def restore(user, space, uid):
     here, p, t = _moderated(user, space, uid)
+    if p.author and p.author.user_id == user.pk:
+        raise Refused("Another moderator has to put your own post back.")
     if p.removed_at:
         Post.objects.filter(pk=p.pk).update(removed_at=None)
         if p.first:
@@ -584,6 +624,19 @@ def dismiss(user, space, pks):
     rows.update(closed_at=timezone.now(), outcome="dismissed")
 
 
+def times_reported(here, m):
+    """None on somebody's own page: nobody learns that they were reported."""
+    return None if m.user_id == here.user.pk else m.reported.values("post").distinct().count()
+
+
+def log_of(here):
+    """What moderators did, without reports about the one who reads it."""
+    rows = Action.objects.filter(space=here.space).exclude(action="dismissed report", member__user=here.user).select_related("by", "topic", "member")[:30]
+    for a in rows:
+        a.who = here.kind.moderator_name(a.by, here.space) if a.by else ""
+    return rows
+
+
 def member_of(here, uid):
     m = Member.objects.filter(space=here.space, uid=uid).select_related("user").first()
     if m is None:
@@ -591,13 +644,19 @@ def member_of(here, uid):
     return m
 
 
+def _limited(here, member_uid):
+    """The member, locked. A moderator decides nothing about another moderator or themselves."""
+    m = Member.objects.select_for_update(of=("self",)).get(pk=member_of(here, member_uid).pk)
+    if here.kind.moderates(m.user, here.space):
+        raise Refused("That's a moderator.")
+    return m
+
+
 @transaction.atomic
 def restrict(user, space, member_uid, kind, days, reason):
     """Replaces a limit that is in force."""
     here = _moderator(user, space)
-    m = Member.objects.select_for_update(of=("self",)).get(pk=member_of(here, member_uid).pk)
-    if here.kind.moderates(m.user, space):
-        raise Refused("That's a moderator.")
+    m = _limited(here, member_uid)
     if kind not in dict(Restriction.KINDS) or days not in LENGTHS:
         raise Refused("Choose what to limit and for how long.")
     reason, now = _reason(reason), timezone.now()
@@ -610,7 +669,7 @@ def restrict(user, space, member_uid, kind, days, reason):
 @transaction.atomic
 def lift(user, space, member_uid):
     here = _moderator(user, space)
-    m = Member.objects.select_for_update(of=("self",)).get(pk=member_of(here, member_uid).pk)
+    m = _limited(here, member_uid)
     if limit_of(m):
         m.restrictions.filter(lifted_at__isnull=True).update(lifted_at=timezone.now())
         _tell(m, "lifted")
@@ -621,7 +680,7 @@ def lift(user, space, member_uid):
 def reset_name(user, space, member_uid):
     """For a name that breaks the guidelines. The member can choose another."""
     here = _moderator(user, space)
-    m = Member.objects.select_for_update(of=("self",)).get(pk=member_of(here, member_uid).pk)
+    m = _limited(here, member_uid)
     if m.left_at is None:
         Member.objects.filter(pk=m.pk).update(name=f"Member {m.uid[:6]}")
         _tell(m, "renamed")
@@ -631,8 +690,25 @@ def reset_name(user, space, member_uid):
 # ---- now and then --------------------------------------------------------------------------------------------------------------
 
 def tidy(now=None):
-    """What is kept only for a while: closed reports with their copy of a text, the log, and empty rows of people who left."""
+    """What is kept only for a while (docs/COMMUNITY.md has the whole list), and emails about reports that are due. What an open report is about stays
+    until it's closed."""
     now = now or timezone.now()
+    for space, upward in Report.objects.filter(closed_at__isnull=True).order_by().values_list("space", "upward").distinct():
+        alert(Space(pk=space), upward, now)
+    reported = Post.objects.filter(reports__closed_at__isnull=True, reports__isnull=False)
+    old = Topic.objects.filter(removed_at__lt=now - KEEP_REMOVED).exclude(pk__in=reported.values("topic"))
+    for pk in old.values_list("pk", flat=True):
+        with transaction.atomic():
+            for t in old.select_for_update().filter(pk=pk):  # not if it was put back meanwhile
+                t.delete()
+    replies = Post.objects.filter(first=False, removed_at__lt=now - KEEP_REMOVED).exclude(pk__in=reported.values("pk"))
+    for pk in replies.order_by().values_list("topic", flat=True).distinct():
+        with transaction.atomic():
+            Topic.objects.select_for_update().filter(pk=pk).first()
+            replies.filter(topic=pk).delete()
+            _sweep([pk])
+    Restriction.objects.filter(Q(lifted_at__lt=now - KEEP_LIMITS) | Q(until__lt=now - KEEP_LIMITS)).delete()
+    Notice.objects.filter(created_at__lt=now - KEEP_NOTICES).delete()
     Report.objects.filter(closed_at__lt=now - KEEP_REPORTS).delete()
     Action.objects.filter(at__lt=now - KEEP_ACTIONS).delete()
     for m in Member.objects.filter(left_at__isnull=False):

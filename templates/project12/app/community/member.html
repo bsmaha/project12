@@ -8,10 +8,10 @@
     {% include "project12/app/community/_side.html" with nav="reports" %}
     <main class="p12-screen__body p12-com-main">
       <div class="p12-com-memberhead">{% include "project12/app/community/_who.html" with author=member %}
-        <p class="p12-com-fine">{% if member.left_at %}Left{% else %}Joined {{ member.joined_at|date:"j M Y" }}{% endif %} · {{ reported }} reported post{{ reported|pluralize }}{% if is_moderator %} · Moderator{% endif %}</p></div>
+        <p class="p12-com-fine">{% if member.left_at %}Left{% else %}Joined {{ member.joined_at|date:"j M Y" }}{% endif %}{% if reported is not None %} · {{ reported }} reported post{{ reported|pluralize }}{% endif %}{% if is_moderator %} · Moderator{% endif %}</p></div>
       <p class="p12-com-fine">You see the community name only. Never the account, email or training behind it.</p>
       {% if limit %}<div class="p12-note"><strong>{{ limit.get_kind_display }}{% if limit.until %} until {{ limit.until|date:"j M Y, H:i" }} UTC{% endif %}.</strong> {{ limit.reason }}
-        <form method="post">{% csrf_token %}<button class="p12-btn" name="what" value="lift">End it now</button></form></div>{% endif %}
+        {% if not is_moderator %}<form method="post">{% csrf_token %}<button class="p12-btn" name="what" value="lift">End it now</button></form>{% endif %}</div>{% endif %}
       {% if not is_moderator %}<form class="p12-panel" method="post">{% csrf_token %}<input type="hidden" name="what" value="limit"><h2>{% if limit %}Change the limit{% else %}Limit this member{% endif %}</h2>
         <fieldset class="p12-com-reasons"><legend class="p12-legend">What</legend>{% for v, l in kinds %}<label class="p12-option"><input type="radio" name="kind" value="{{ v }}" required{% if forloop.first %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">{{ l }}</span></span></label>{% endfor %}</fieldset>
         <fieldset class="p12-com-pick"><legend class="p12-legend">For how long</legend>{% for v, l in lengths %}<label><input type="radio" name="days" value="{{ v }}"{% if v == "7" %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>

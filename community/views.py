@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from training.views import app_view
 
 from . import kinds, services
-from .models import Action, Block, Follow, Member, Reaction, Report, Restriction, Space, Topic
+from .models import Block, Follow, Member, Reaction, Report, Restriction, Space, Topic
 
 TOPICS, REPLIES = 20, 30
 P = "project12/app/community/"
@@ -333,7 +333,8 @@ def remove(request, space, uid):
 
 @posting
 def restore(request, space, uid):
-    return redirect("community:topic", space.uid, services.restore(request.user, space, uid).uid)
+    ok, t = _said(request, services.restore, space, uid)
+    return redirect("community:topic", space.uid, t.uid) if ok else redirect("community:post", space.uid, uid)
 
 
 @posting
@@ -345,7 +346,7 @@ def mark(request, space, uid):
 @community_view
 def reports(request, space):
     here = _moderator(request, space)
-    return _page(request, here, "reports.html", rows=services.open_reports(here), actions=Action.objects.filter(space=space).select_related("by", "topic", "member")[:30],
+    return _page(request, here, "reports.html", rows=services.open_reports(here), actions=services.log_of(here),
                  removed=Topic.objects.filter(space=space, removed_at__isnull=False).order_by("-removed_at")[:20])
 
 
@@ -364,9 +365,9 @@ def member(request, space, uid):
         if what == "limit":
             _said(request, services.restrict, space, uid, request.POST.get("kind", ""), request.POST.get("days", "?"), request.POST.get("reason", ""))
         elif what == "lift":
-            services.lift(request.user, space, uid)
+            _said(request, services.lift, space, uid)
         elif what == "name":
-            services.reset_name(request.user, space, uid)
+            _said(request, services.reset_name, space, uid)
         return redirect("community:member", space.uid, uid)
     return _page(request, here, "member.html", member=m, limit=services.limit_of(m), past=m.restrictions.all()[:20], kinds=Restriction.KINDS, lengths=services.LENGTHS.items(),
-                 reported=m.reported.values("post").distinct().count(), posts=m.posts.select_related("topic").order_by("-created_at")[:20], is_moderator=here.kind.moderates(m.user, space))
+                 reported=services.times_reported(here, m), posts=m.posts.select_related("topic").order_by("-created_at")[:20], is_moderator=here.kind.moderates(m.user, space))
