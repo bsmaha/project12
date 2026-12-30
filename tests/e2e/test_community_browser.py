@@ -50,8 +50,8 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
 
     join(bob, "Bob")
     bob.click(".p12-com-topics a")
-    bob.click("button[value=strong]")
-    bob.wait_for_selector("button[value=strong][aria-pressed=true]")
+    bob.click("button[value=helpful]")
+    bob.wait_for_selector("button[value=helpful][aria-pressed=true]")
     bob.fill("#reply textarea", "It did for me. Dead hangs at the end of each session helped.")
     bob.click("#reply button")
     bob.wait_for_selector(".p12-com-post:not(.is-first)")

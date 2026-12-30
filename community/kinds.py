@@ -62,6 +62,23 @@ class Kind:
         """A word beside the name of somebody with a role there."""
         return ""
 
+    def announces(self, user, space):
+        """Who writes announcements: whoever runs the space, and not somebody who only looks into a case there."""
+        return self.moderates(user, space)
+
+    def case(self, user, space):
+        """None: a moderator there sees all of it. Otherwise (topic row numbers, report row numbers), and nothing else opens for them."""
+        return None
+
+    def above(self, user, space):
+        """For somebody who moderates there: whether they stand above whoever runs it. The others don't see reports that went past them, and
+        can't undo what somebody above them decided."""
+        return True
+
+    def above_name(self, space):
+        """Who stands above whoever runs it, for a member who wants to report to them directly. Empty when it's the same people."""
+        return ""
+
     def moderator_name(self, user, space):
         """How the other moderators read in the log who did something."""
         return user.display_name

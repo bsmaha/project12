@@ -225,7 +225,7 @@ def test_only_the_author_changes_or_deletes(person, space, client_for):
     r = reply(bob, p)
     c = client_for(ann)
     assert c.get(url("edit", space, r.uid)).status_code == c.post(url("edit", space, r.uid), {"text": "x"}).status_code == c.post(url("delete", space, r.uid)).status_code == 404
-    c.post(url("edit", space, p.uid), {"title": "Grip", "text": "Better words"})
+    c.post(url("edit", space, p.uid), {"title": "Grip", "text": "Better words", "seen": "new"})
     p.refresh_from_db(); p.topic.refresh_from_db()
     assert (p.text, p.topic.title) == ("Better words", "Grip") and p.edited_at
     c.post(url("delete", space, p.uid))  # others replied: theirs stays, hers is gone
@@ -239,11 +239,11 @@ def test_only_the_author_changes_or_deletes(person, space, client_for):
 def test_reactions_once_each_and_not_on_your_own(person, space, client_for):
     ann, bob = person("Ann"), person("Bob")
     p = start(ann, space)
-    s.react(bob, space, p.uid, "strong"); s.react(bob, space, p.uid, "cheers")
+    s.react(bob, space, p.uid, "helpful"); s.react(bob, space, p.uid, "same")
     assert Reaction.objects.count() == 2
-    s.react(bob, space, p.uid, "strong")
-    assert Reaction.objects.get().kind == "cheers"
-    for u, kind in ((ann, "strong"), (bob, "bad")):
+    s.react(bob, space, p.uid, "helpful")
+    assert Reaction.objects.get().kind == "same"
+    for u, kind in ((ann, "helpful"), (bob, "bad")):
         with pytest.raises(s.Refused):
             s.react(u, space, p.uid, kind)
 
@@ -258,7 +258,7 @@ def test_reports_reach_a_moderator_who_decides(person, space, client_for, settin
         client_for(u).post(url("report", space, r.uid), {"reason": "danger", "detail": "Could hurt someone"})
     assert Report.objects.count() == 2 and len(mail.outbox) == 1  # one email until the reports are dealt with
     assert "pain" not in mail.outbox[0].body and "Bob" not in mail.outbox[0].body
-    s.edit(bob, space, r.uid, "Something harmless")
+    s.edit(bob, space, r.uid, "new", "Something harmless")
     c = client_for(boss)
     html = c.get(url("reports", space)).content.decode()
     assert "Just train through the pain" in html and "Could hurt someone" in html
@@ -295,7 +295,7 @@ def test_a_limit_holds_against_open_forms_and_leaving(person, space, client_for)
     p = start(ann, space)
     r = reply(bob, p)
     s.restrict(boss, space, me(bob, space).uid, "read", "7", "Insults")
-    for act in (lambda: start(bob, space), lambda: reply(bob, p), lambda: s.edit(bob, space, r.uid, "x"), lambda: s.react(bob, space, p.uid, "strong"),
+    for act in (lambda: start(bob, space), lambda: reply(bob, p), lambda: s.edit(bob, space, r.uid, "new", "x"), lambda: s.react(bob, space, p.uid, "helpful"),
                 lambda: s.settings(bob, space, "Other", "blue", False)):
         with pytest.raises(s.Refused):
             act()
@@ -350,7 +350,7 @@ def test_leaving_and_deleting_the_account_leave_nothing(person, space, client_fo
     p = start(ann, space, "Ann's title", "Ann's text")
     r = reply(bob, p, "Bob's text")
     reply(ann, p, "Ann's answer")
-    s.react(ann, space, r.uid, "thanks")
+    s.react(ann, space, r.uid, "done")
     s.report(bob, space, p.uid, "other", "Bob's words")
     s.report(ann, space, r.uid, "other", "Ann's words")
     s.leave(ann, space)
@@ -592,3 +592,183 @@ def test_somebody_who_said_that_they_are_under_18(person, space, client_for):
     assert client_for(ann).post(url("leave", space), {"confirm": "1"}).status_code == 302
     Program.objects.filter(user=kid).update(answers={"age": "18-29"})
     assert s.join(kid, space, "Kid", adult=True, agreed=True).adult_at
+
+
+def test_an_older_page_never_overwrites_a_newer_text(person, space, client_for):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    p, c = start(ann, space, "Title", "First"), client_for(ann)
+    seen = re.search(r'name="seen" value="([^"]+)"', c.get(url("edit", space, p.uid)).content.decode())[1]
+    c.post(url("edit", space, p.uid), {"title": "Title", "text": "Second", "seen": seen})
+    for old in ({"seen": seen}, {}):
+        r = c.post(url("edit", space, p.uid), {"title": "Title", "text": "Third", **old})
+        assert r.status_code == 400 and "Third" in r.content.decode()  # what they typed isn't lost
+    assert Post.objects.get(pk=p.pk).text == "Second"
+    s.remove(boss, space, p.uid, "x")
+    seen = s.mark_of(Post.objects.get(pk=p.pk))
+    assert c.post(url("edit", space, p.uid), {"title": "Title", "text": "Fourth", "seen": seen}).status_code == 404
+    own = start(boss, space, text="Mine")
+    s.remove(boss, space, own.uid, "x")
+    with pytest.raises(s.NoEntry):
+        s.edit(boss, space, own.uid, "new", "Changed", "T")
+
+
+def test_kept_posts_lose_the_name_but_stay_theirs(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p = start(ann, space, "Kept title", "Kept text")
+    gone = reply(ann, p, "Removed text")
+    s.remove(boss, space, gone.uid, "x")
+    s.settings(ann, space, "Ann", "blue", True, True)
+    c = client_for(ann)
+    c.post(url("leave", space), {"confirm": "1", "keep": "1"})
+    page = client_for(bob).get(url("topic", space, p.topic.uid)).content.decode()
+    assert "Kept text" in page and "Former member" in page and "Ann" not in page
+    assert not Post.objects.filter(pk=gone.pk).exists()  # what a moderator removed isn't kept
+    s.tidy(timezone.now() + dt.timedelta(days=400))
+    m = me(ann, space)
+    assert not m.name and not m.emails and not m.news and c.get(url("home", space)).status_code == 302  # out until they join again
+    assert "Kept text" in c.get(reverse("data:export"), {"include": ["community"]}).content.decode()
+    assert url("leave", space) in c.get(reverse("data:home")).content.decode()
+    c.post(url("leave", space), {"confirm": "1", "keep": "1"})  # the way to delete them later, whatever an old form says
+    assert not Topic.objects.exists() and not Member.objects.filter(user=ann).exists()
+    b = start(bob, space, text="Bob's kept text")
+    s.leave(bob, space, keep=True)
+    delete_user(bob)
+    assert not Post.objects.filter(pk=b.pk).exists()
+
+
+def test_leaving_deletes_unless_they_choose_otherwise(person, space, client_for):
+    ann = person("Ann")
+    start(ann, space)
+    client_for(ann).post(url("leave", space), {"confirm": "1"})
+    assert not Post.objects.exists()
+
+
+def test_announcement_emails_only_for_who_asked(person, space, program, monkeypatch):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    noon = timezone.now().replace(hour=12, minute=0)
+    monkeypatch.setattr("accounts.models.Profile.local_now", lambda self: noon)
+    start(boss, space, "Before she asked", category="announcements")
+    for u in (ann, boss):
+        s.settings(u, space, me(u, space).name, "blue", False, True)
+    call_command("send_reminders")
+    assert not mail.outbox
+    p = start(boss, space, "Secret title", "Secret text", "announcements")
+    s.remove(boss, space, start(boss, space, "Taken back", category="announcements").uid, "x")
+    reply(bob, start(ann, space))  # she didn't ask for these
+    call_command("send_reminders"); call_command("send_reminders")
+    assert [x.to for x in mail.outbox] == [[ann.email]]  # not Bob, and not who wrote it
+    assert "1 new announcement in" in mail.outbox[0].body and "repl" not in mail.outbox[0].body and "Secret" not in str(mail.outbox[0].message())
+    Client().post(reverse("unsubscribe", args=[emails.unsubscribe_token(ann)]))
+    assert not me(ann, space).news and p
+
+
+def test_the_reporter_sees_what_became_of_it(person, space, client_for):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    p = start(bob, space)
+    r = reply(bob, p)
+    s.report(ann, space, p.uid, "spam")
+    s.report(ann, space, r.uid, "abuse")
+    shown = lambda: {x.reason: x.status for x in s.my_reports(me(ann, space))}
+    assert shown() == {"spam": "Waiting for a moderator", "abuse": "Waiting for a moderator"}
+    s.remove(boss, space, r.uid, "The reason for Bob")
+    s.dismiss(boss, space, [Report.objects.get(reason="spam").pk])
+    assert shown() == {"spam": "Looked at. It stays", "abuse": "Removed"}
+    page = client_for(ann).get(url("settings", space)).content.decode()
+    assert "The reason for Bob" not in page and "Boss" not in page
+    assert not s.my_reports(me(bob, space))
+
+
+def test_a_report_can_go_past_who_runs_the_space(person, program, monkeypatch, client_for):
+    """And what somebody above them decided isn't theirs to undo."""
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob, run, top = (person(n, joined=False) for n in ("Ann", "Bob", "Run", "Top"))
+    program.allowed = {(u.pk, "1") for u in (ann, bob, run, top)}
+    monkeypatch.setattr(type(program), "moderates", lambda self, u, sp: u.pk in (run.pk, top.pk), raising=False)
+    monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
+    monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The office", raising=False)
+    for u, n in ((ann, "Ann"), (bob, "Bob")):
+        s.join(u, one, n, adult=True, agreed=True)
+    p = start(bob, one, "T", "Reported words")
+    client_for(ann).post(url("report", one, p.uid), {"reason": "abuse", "detail": "Tell nobody here", "above": "on"})
+    here, there = s.enter(run, one), s.enter(top, one)
+    assert not s.open_reports(here) and not s.reported_posts(here) and s.times_reported(here, me(bob, one)) == 0
+    assert "Tell nobody here" not in client_for(run).get(url("reports", one)).content.decode()
+    s.dismiss(run, one, [Report.objects.get().pk])
+    s.remove(run, one, p.uid, "Mine to remove")
+    assert Report.objects.get().closed_at is None and len(s.open_reports(there)) == 1
+    s.restore(run, one, p.uid)
+    s.dismiss(top, one, [Report.objects.get().pk])
+    assert "dismissed report" not in [a.action for a in s.log_of(here)] and "dismissed report" in [a.action for a in s.log_of(there)]
+    s.remove(top, one, p.uid, "x")
+    s.restrict(top, one, me(bob, one).uid, "out", "", "x")
+    for act in (lambda: s.restore(run, one, p.uid), lambda: s.lift(run, one, me(bob, one).uid), lambda: s.restrict(run, one, me(bob, one).uid, "read", "1", "x")):
+        with pytest.raises(s.Refused):
+            act()
+    s.restore(top, one, p.uid); s.lift(top, one, me(bob, one).uid)
+    s.restrict(run, one, me(bob, one).uid, "read", "1", "x"); s.lift(run, one, me(bob, one).uid)
+    assert s.enter(bob, one).writes
+
+
+def test_nothing_from_before_comes_back_with_access(person, program, client_for):
+    ann, bob = person("Ann", joined=False), person("Bob", joined=False)
+    one = Space.objects.create(kind="test-program", ref="1")
+    everybody = {(ann.pk, "1"), (bob.pk, "1")}
+    program.allowed = set(everybody)
+    for u, n in ((ann, "Ann"), (bob, "Bob")):
+        s.join(u, one, n, adult=True, agreed=True)
+    p = start(ann, one)
+    from community import mail as m
+    sent = []
+    send = lambda: m.send(lambda *a: True, lambda *a, **k: sent.append(k) or True, lambda t: False)
+    for away, back in ((lambda: program.allowed.discard((ann.pk, "1")), lambda: program.allowed.add((ann.pk, "1"))),
+                       (lambda: Space.objects.update(is_open=False), lambda: Space.objects.update(is_open=True))):
+        s.settings(ann, one, "Ann", "blue", True, True)
+        reply(bob, p, "Before")
+        away()
+        s.tidy()
+        if (ann.pk, "1") not in program.allowed:
+            reply(bob, p, "Meanwhile")
+        back()
+        send(); s.tidy()
+        a = me(ann, one)
+        assert not sent and not s.unseen(a).exists() and not a.emails and not a.news and a.name == "Ann"
+    s.settings(ann, one, "Ann", "blue", True)
+    reply(bob, p, "After")
+    send()
+    assert [k["count"] for k in sent] == [1]
+
+
+def test_a_write_asks_the_database_whether_the_space_is_open(person, space):
+    ann = person("Ann")
+    p = start(ann, space)
+    Space.objects.update(is_open=False)
+    assert space.is_open  # the page still has the old answer
+    for act in (lambda: start(ann, space), lambda: reply(ann, p), lambda: s.edit(ann, space, p.uid, "new", "x", "x"), lambda: s.settings(ann, space, "Ann B", "blue"),
+                lambda: s.join(person("Cid", joined=False), space, "Cid", adult=True, agreed=True)):
+        with pytest.raises(s.NoEntry):
+            act()
+
+
+def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob, cid, top = (person(n, joined=False) for n in ("Ann", "Bob", "Cid", "Top"))
+    program.allowed = {(u.pk, "1") for u in (ann, bob, cid)}
+    program.staff = {(top.pk, "1")}
+    for u, n in ((ann, "Ann"), (bob, "Bob"), (cid, "Cid")):
+        s.join(u, one, n, adult=True, agreed=True)
+    case, other = start(bob, one, "The case"), start(cid, one, "Private to them")
+    elsewhere = reply(bob, other, "Bob elsewhere")
+    s.report(ann, one, case.uid, "abuse"); s.report(ann, one, other.uid, "spam")
+    r = Report.objects.get(post=case)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp: ({case.topic_id}, {r.pk}), raising=False)
+    monkeypatch.setattr(type(program), "announces", lambda self, u, sp: False, raising=False)
+    c = client_for(top)
+    pages = [c.get(url("home", one)), c.get(url("home", one), {"q": "Private"}), c.get(url("reports", one)), c.get(url("topic", one, case.topic.uid)), c.get(url("member", one, me(bob, one).uid))]
+    assert {x.status_code for x in pages} == {200} and not [x for x in pages if "Private to them" in x.content.decode() or "Bob elsewhere" in x.content.decode()]
+    assert "The case" in pages[2].content.decode()
+    for name, uid in (("topic", other.topic.uid), ("post", elsewhere.uid), ("member", me(cid, one).uid)):
+        assert c.get(url(name, one, uid)).status_code == 404
+    assert c.post(url("remove", one, elsewhere.uid), {"reason": "x"}).status_code == c.post(url("mark", one, other.topic.uid), {"what": "pinned", "on": "1"}).status_code == 404
+    s.dismiss(top, one, list(Report.objects.values_list("pk", flat=True)))
+    assert Report.objects.get(closed_at__isnull=True).post_id == other.pk
+    assert c.post(url("join", one), {"name": "Top", "adult": "1", "agree": "1"}).status_code == 404  # looking isn't joining
