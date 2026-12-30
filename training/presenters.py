@@ -1,6 +1,7 @@
 """Turn models into the plain dicts the logic-free design templates expect."""
 from types import SimpleNamespace
 
+from . import planner
 from .engine import load_note
 from .models import ExerciseVideo, UserVideoChoice
 
@@ -72,8 +73,12 @@ def calendar_status(session, today):
     return "planned"
 
 
-def calendar_label(status, session, today):
-    if status == "skipped" and session.status == "planned":
+def calendar_label(status, session, profile):
+    """A day in a pause reads the same before and after resuming, and so does a missed one."""
+    today = profile.today()
+    if planner.in_pause(session, profile):
+        return "Paused"
+    if status == "skipped" and (session.status == "planned" or not session.started_at and session.status_reason == "missed"):
         return "Missed"
     if session.status in ("in_progress", "paused") and session.date == today:
         return "In progress"
