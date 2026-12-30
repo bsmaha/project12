@@ -137,6 +137,8 @@ class Kind:
         """Who stands above whoever runs it, for a member who wants to report to them directly. Empty when it's the same people."""
         return ""
 
+    outcomes = ()  # lines in the log by those above, besides services.OUTCOMES, that whoever runs it may find there. Without why, and about whom
+
     def moderator_name(self, user, space):
         """How the other moderators read in the log who did something."""
         return user.display_name

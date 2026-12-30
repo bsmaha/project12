@@ -1038,3 +1038,51 @@ def test_an_announcement_can_go_without_the_email(person, space, monkeypatch):
     assert quiet.topic.pinned and not s.news(me(ann, space)).exists()
     s.start(boss, space, kinds.ANNOUNCEMENTS, "Loud", "Text", uuid.uuid4())
     assert [t.title for t in s.news(me(ann, space))] == ["Loud"] and s.want_news(space) == (1, 1)
+
+
+def test_whoever_runs_a_space_reads_only_what_came_of_a_decision_from_above(run_by_rita, client_for):
+    """Never why, who reported, whom it was about, or that there was a limit, also after it ended, also from a line without its mark."""
+    one, who = run_by_rita
+    run, top, bob = who["Rita"], who["Top"], me(who["Bob"], one)
+    Member.objects.filter(user=who["Ann"]).update(name="Zelda")
+    secret = ("SECRET-REASON", "SECRET-DETAIL", "Zelda", me(who["Ann"], one).uid)
+    gone, back, about_rita = start(who["Bob"], one, "Taken away"), start(who["Bob"], one, "Given back"), start(run, one, "By Rita")
+    s.restrict(run, one, bob.uid, "read", "7", "Ritas own reason")
+    s.lift(run, one, bob.uid)
+    for p in (gone, back, about_rita):
+        s.report(who["Ann"], one, p.uid, "abuse", "SECRET-DETAIL", above=True)
+    s.remove(top, one, gone.uid, "SECRET-REASON 1"), s.remove(top, one, back.uid, "SECRET-REASON 2"), s.restore(top, one, back.uid)
+    s.remove(top, one, about_rita.uid, "SECRET-REASON 3")
+    s.restrict(top, one, bob.uid, "warn", "7", "SECRET-REASON 4"), s.restrict(top, one, bob.uid, "read", "7", "SECRET-REASON 5")
+    c = client_for(run)
+
+    def pages():
+        found = {n: c.get(url(*a)) for n, a in {"member": ("member", one, bob.uid), "log": ("reports", one), "topic": ("topic", one, gone.topic.uid), "own": ("topic", one, about_rita.topic.uid), "notices": ("notices", one), "home": ("home", one)}.items()}
+        assert {r.status_code for r in found.values()} == {200}
+        found = {n: r.content.decode() for n, r in found.items()}
+        assert not [(n, x) for n, text in found.items() for x in secret if x in text]
+        return found
+    seen = pages()
+    limit, past = s.limits_of(s.enter(run, one), bob)
+    assert limit.above and limit.reason == "" and [x.reason for x in past] == ["Ritas own reason"] and "Ritas own reason" in seen["member"]
+    lines = lambda: [(a.action, a.detail, a.member, a.who) for a in s.log_of(s.enter(run, one)) if a.who == "The team"]  # noqa: E731
+    outcomes = [("removed topic", "", None, "The team"), ("restored topic", "", None, "The team"), ("removed topic", "", None, "The team"), ("removed topic", "", None, "The team")]
+    assert lines() == outcomes and url("restore", one, gone.uid) not in seen["topic"]
+    assert "?about=" not in seen["notices"]  # that way is for members
+
+    s.lift(top, one, bob.uid), s.reset_name(top, one, bob.uid)
+    pages()
+    limit, past = s.limits_of(s.enter(run, one), bob)
+    assert limit is None and [x.reason for x in past] == ["Ritas own reason"] and lines() == outcomes
+    Action.objects.filter(by=top).update(above=False)  # as before lines were marked
+    pages()
+    assert lines() == outcomes
+    Action.objects.filter(by=top).update(by=None)  # the account is gone
+    pages()
+    assert lines() == outcomes
+
+    text = client_for(who["Bob"]).get(url("notices", one)).content.decode()  # whom it's about reads why
+    assert "SECRET-REASON 1" in text and "SECRET-REASON 5" in text and "SECRET-DETAIL" not in text
+    text = client_for(top).get(url("member", one, bob.uid)).content.decode()
+    assert "SECRET-REASON 5" in text and "Ritas own reason" in text
+    assert "SECRET-REASON 5" in " ".join(a.detail for a in s.log_of(s.enter(top, one)))

@@ -294,7 +294,7 @@ def notices(request, space):
     here = services.enter(request.user, space)
     if here.member is None:
         raise services.NotJoined
-    rows = list(services.notices(here.member)[:50])
+    rows = services.told(here, services.notices(here.member)[:50])
     response = _page(request, here, "notices.html", rows=rows)
     services.see(here.member, pk__in=[n.pk for n in rows])
     return response

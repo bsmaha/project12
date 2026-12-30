@@ -9,6 +9,7 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cached_property
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
@@ -23,12 +24,14 @@ from . import kinds
 from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Report, Restriction, Space, Topic
 
 log = logging.getLogger("project12.community")
+User = get_user_model()
 GUIDELINES = "2026-12-30"  # a new version asks everybody to agree again
 TITLE_MAX, TEXT_MAX = 120, 5000
 NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
 KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
 ASK_MAX = 1000
+OUTCOMES = ("removed topic", "removed reply", "restored topic", "restored reply", "pinned", "unpinned", "closed", "reopened")  # what anybody there can see
 DECISIONS = ("removed", "limited", "warned", "renamed")
 REMIND = dt.timedelta(days=7)  # while reports stay open
 WARN = ("warn", "Only a warning")  # what a moderator can do to a member besides Restriction.KINDS
@@ -659,7 +662,8 @@ def alert(space, upward, now=None):
 # ---- moderating ----------------------------------------------------------------------------------------------------------------
 
 def _log(here, action, topic_=None, member=None, detail="", above=False):
-    Action.objects.create(space=here.space, by=here.user, action=action, topic=topic_, member=member, detail=detail[:300], above=above)
+    """`above`: about something whoever runs the space isn't told of. Everything that somebody above them does is marked too (log_of)."""
+    Action.objects.create(space=here.space, by=here.user, action=action, topic=topic_, member=member, detail=detail[:300], above=above or here.above)
 
 
 def _overruled(here):
@@ -734,6 +738,17 @@ def mark(user, space, topic_uid, what, on):
         _log(here, {"pinned": ("unpinned", "pinned"), "locked": ("reopened", "closed")}[what][on], t)
 
 
+def told(here, rows):
+    """Their notices, for the page. Whoever runs the space reads what those above decided about them, and not why: it could give away a report or who
+    sent it. They can ask. An answer is written to them."""
+    rows = list(rows)
+    if here.moderator and not here.above:
+        for n in rows:
+            if n.above and n.kind != "answer":
+                n.text = ""
+    return rows
+
+
 def _reports(here):
     """The open ones this moderator may see: never those about themselves, and those that went past whoever runs the space only from above."""
     rows = Report.objects.filter(space=here.space, closed_at__isnull=True).exclude(author__user=here.user)
@@ -789,23 +804,35 @@ def times_reported(here, m):
 
 def limits_of(here, m):
     """(the one in force, the latest ones). A limit belongs to no report, so somebody with a case can't be shown whether it's about that. They only
-    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others."""
+    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others. Whoever runs the
+    space finds out the same about one from above while it's in force, and that it's from above. Afterwards there is no trace of it."""
     now = limit_of(m)
-    if here.case is None:
+    if here.case is None and here.above:
         return now, list(m.restrictions.all()[:20])
+    if here.case is None:
+        if now and now.above:
+            now.reason = ""
+        return now, list(m.restrictions.filter(above=False)[:20])
     if now:
         now.reason = ""
     return now, []
 
 
 def log_of(here):
-    """What moderators did, without reports about the one who reads it."""
+    """What moderators did, without reports about the one who reads it. Whoever runs the space reads of those above only what came of it (OUTCOMES,
+    Kind.outcomes): never why, about whom, or anything about a limit, a warning or a name. Who did it is asked too, not only the mark on the line: a
+    line without its mark, or by an account that is gone, counts as from above."""
     rows = Action.objects.filter(space=here.space).exclude(action__in=("dismissed report", "passed on report"), member__user=here.user)
     if here.case:
         rows = rows.filter(topic__in=here.case[0])
-    rows = (rows if here.above else rows.filter(above=False)).select_related("by", "topic", "member")[:30]
+    others = [] if here.above else [None, *(u.pk for u in User.objects.filter(pk__in=rows.order_by().values("by")) if here.kind.above(u, here.space))]
+    if not here.above:
+        rows = rows.exclude(Q(Q(above=True) | Q(by=None) | Q(by__in=others[1:])) & ~Q(action__in=(*OUTCOMES, *here.kind.outcomes)))
+    rows = list(rows.select_related("by", "topic", "member")[:30])
     for a in rows:
         a.who = here.kind.moderator_name(a.by, here.space) if a.by else ""
+        if not here.above and (a.above or a.by_id in others):
+            a.who, a.detail, a.member = here.kind.above_name(here.space), "", None
     return rows
 
 
