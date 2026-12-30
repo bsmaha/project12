@@ -35,7 +35,7 @@
       </ul>
       {% else %}<div class="p12-com-empty">{% if q or category %}<p><strong>Nothing found.</strong> Try another word, or look in All.</p>{% else %}<p><strong>No topics yet.</strong> Say hello and start the first one.</p>{% endif %}</div>{% endif %}
       {% include "project12/app/community/_pages.html" %}
-      <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a> · Members write here, not professionals. Stop and see a qualified professional for pain or injury.</p>
+      <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a> · Posts are from members, not professional advice. Stop and see a qualified professional for pain or injury.</p>
     </main>
   </div>
   {% include "project12/includes/_tabbar.html" with active="" %}

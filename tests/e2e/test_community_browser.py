@@ -40,6 +40,14 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
 
     join(ann, "Ann of the longest hill")
     look(ann, "2-empty")
+    last = ann.locator(".p12-com-cats a").last  # the row scrolls sideways on a phone
+    ann.locator(".p12-com-cats a").first.focus()
+    while not last.evaluate("e => e === document.activeElement"):
+        ann.keyboard.press("Tab")
+        assert ann.evaluate("document.activeElement.closest('.p12-com-cats') !== null"), "the keyboard skips a category"
+    ann.wait_for_function("""() => { const e = document.activeElement, b = e.getBoundingClientRect();
+        return b.left >= 0 && b.left < innerWidth - 60 && getComputedStyle(e).boxShadow !== 'none' }""", timeout=3000)  # in view, with its ring
+    look(ann, "2-keyboard")
     ann.goto("/app/community/everyone/new/")
     ann.click("label:has([value=questions])")
     ann.fill("[name=title]", "My grip gives out before my back does")

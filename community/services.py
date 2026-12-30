@@ -733,6 +733,17 @@ def times_reported(here, m):
     return (rows if here.above else rows.filter(upward=False)).values("post").distinct().count()
 
 
+def limits_of(here, m):
+    """(the one in force, the latest ones). Who looks into a case finds out that one is in force, because they can end it, but not why others
+    set it, or their earlier ones: the reasons can be about something else."""
+    now, past = limit_of(m), list(m.restrictions.all()[:20])
+    if here.case:
+        past = [r for r in past if r.above]
+        if now and not now.above:
+            now.reason = ""
+    return now, past
+
+
 def log_of(here):
     """What moderators did, without reports about the one who reads it."""
     rows = Action.objects.filter(space=here.space).exclude(action="dismissed report", member__user=here.user)
