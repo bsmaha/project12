@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from coach import proposals
 from coach.models import CoachProposal
-from training import adjust, engine, indoor, planner, safety, workouts
+from training import adjust, engine, indoor, planner, safety, views, workouts
 from training.models import ScheduledSession, SetResult
 
 pytestmark = pytest.mark.django_db
@@ -137,6 +137,53 @@ def test_days_in_the_pause_are_not_missed(paused, client_for):
     days = [d for w in client_for(paused).get(reverse("plan")).context["weeks"] for d in w["days"]]
     assert next(d for d in days if d["date"] == paused.profile.today() - DAY)["status_label"] == "Paused"
     assert not [x for x in adjust.suggestions(paused) if x["kind"] in ("frequency", "restart")]
+
+
+def test_the_calendar_and_the_history_say_the_same_after_resuming(paused, client_for):
+    today = paused.profile.today()
+    before, during, trained = ahead(paused)[:3]
+    ScheduledSession.objects.filter(user=paused, date__lt=today).delete()
+    ScheduledSession.objects.filter(pk=before.pk).update(date=today - 5 * DAY)
+    ScheduledSession.objects.filter(pk=during.pk).update(date=today - 2 * DAY)
+    ScheduledSession.objects.filter(pk=trained.pk).update(date=today - 4 * DAY, status="completed", started_at=timezone.now() - 4 * DAY)
+    type(paused.profile).objects.filter(user=paused).update(paused_at=timezone.now() - 3 * DAY)
+    paused.profile.refresh_from_db()
+    for resumed in (False, True):
+        if resumed:
+            planner.resume(paused)
+        k = client_for(paused)
+        calendar = {d["session"].pk: d["status_label"] for d in views.calendar_days(paused, today - 6 * DAY, today) if d.get("session")}
+        listed = {s["pk"]: s["status_label"] for g in k.get(reverse("history")).context["groups"] for s in g["sessions"]}
+        for shown in (calendar, listed):
+            assert [shown[s.pk] for s in (before, during, trained)] == ["Missed", "Paused", "Done"]
+
+
+@pytest.mark.parametrize("missed", [3, 4])
+def test_days_in_a_pause_never_count_towards_training_fewer_days(paused, missed):
+    """Four missed of seven asks for two days a week. The four days in the pause, and a stop for pain, never tip it either way."""
+    today = paused.profile.today()
+    ScheduledSession.objects.filter(user=paused).delete()
+
+    def day(ago, **kw):
+        return ScheduledSession.objects.create(user=paused, date=today - ago * DAY, kind="strength", title="Strength", week=1, day_number=1, seq=ago,
+                                               plan_version=planner.latest_version(paused), **kw)
+    for ago in range(20, 20 - missed, -1):
+        day(ago)
+    for ago in range(14, 12, -1):
+        day(ago, status="completed", started_at=timezone.now() - ago * DAY)
+    day(12, status="skipped", status_reason="pain")
+    for ago in range(9, 5, -1):
+        day(ago)
+    type(paused.profile).objects.filter(user=paused).update(paused_at=timezone.now() - 10 * DAY)
+    paused.profile.refresh_from_db()
+
+    def asked():
+        s = adjust._frequency_suggestion(paused, paused.profile, today, planner.latest_version(paused))
+        return s and s["text"].split(" strength")[0]
+    now = asked()
+    assert now == ("4 of your last 7" if missed == 4 else None)
+    planner.resume(paused)
+    assert asked() == now
 
 
 def test_settings_changed_in_a_pause_keep_the_plan_ahead(paused):

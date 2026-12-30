@@ -663,9 +663,7 @@ def calendar_days(user, start, end):
         s = by_date.get(d)
         if s is not None:
             status = calendar_status(s, today_d)
-            label = calendar_label(status, s, today_d)
-            if label == "Missed" and planner.in_pause(s, profile):
-                label = "Paused"
+            label = calendar_label(status, s, profile)
             url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
                 reverse("today") if d == today_d else
                 reverse("schedule:indoor", args=[s.pk]) if s.kind == "strength" else f"#d{s.pk}")
@@ -754,7 +752,8 @@ HISTORY_FILTERS = [("completed", "Done"), ("partial", "Partial"), ("skipped", "S
 @app_view()
 def history(request):
     user = request.user
-    today_d = user.profile.today()
+    profile = user.profile
+    today_d = profile.today()
     qs = ScheduledSession.objects.filter(user=user, date__lte=today_d).exclude(status="planned", date=today_d)
     current = request.GET.get("status", "")
     if current in dict(HISTORY_FILTERS):
@@ -770,11 +769,11 @@ def history(request):
         status = calendar_status(s, today_d)
         sets = SetResult.objects.filter(attempt__session=s)
         logged = sets.exclude(status="pending").count()
-        meta = f"{s.get_kind_display()} · {logged} of {sets.count()} sets logged" if s.started_at else (s.status_reason or "Not started").capitalize()
+        meta = f"{s.get_kind_display()} · {logged} of {sets.count()} sets logged" if s.started_at else ("Not started" if s.status_reason in ("", "paused", "missed") else s.status_reason).capitalize()
         groups.setdefault(s.date.strftime("%B %Y"), []).append({
             "pk": s.pk, "dow": s.date.strftime("%a"), "day": s.date.day, "title": s.title,
             "meta": f"{s.get_place_display()} · {meta}" if s.place else meta,
-            "status": status, "status_label": calendar_label(status, s, today_d)})
+            "status": status, "status_label": calendar_label(status, s, profile)})
     older = None
     if len(rows) == 40:
         older = f"{reverse('history')}?before={rows[-1].date.isoformat()}" + (f"&status={current}" if current else "")
