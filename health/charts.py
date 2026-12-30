@@ -11,13 +11,15 @@ def _hm(h):
 
 
 def _training_text(t):
-    """t: None (rest day), "test", or {"status": "missed"|"skipped"|"logged", "prescribed", "at_target", "short"}."""
+    """t: None (rest day), "test", or {"status": "missed"|"skipped"|"paused"|"logged", "prescribed", "at_target", "short"}."""
     if t is None:
         return "Rest day"
     if t == "test":
         return "Check-in test"
     if t["status"] in ("missed", "skipped"):
         return "Missed, not logged" if t["status"] == "missed" else "Skipped"
+    if t["status"] == "paused":
+        return "Plan paused"
     n, a, b = t["prescribed"], t["at_target"], t["short"]
     if a == 0 and b == 0:
         return f"0 of {n} sets"
@@ -90,6 +92,8 @@ def recovery_charts(start, sleep_hours, resting_hr, training):
             marks.append({"x": round(X[i], 1), "y": 72, "text": "Test"})
         elif t["status"] in ("missed", "skipped"):
             marks.append({"x": round(X[i], 1), "y": 72, "text": "×"})
+        elif t["status"] == "paused":
+            continue  # nothing was due
         else:
             pres = max(t["prescribed"], 1)
             full, short = t["at_target"] / pres, t["short"] / pres
@@ -163,6 +167,7 @@ def series_chart(start, values, title, unit, kind="line", fmt=str):
 
 def training_by_day(user, start, days):
     """Per local date: None (no session), "test", or {status, prescribed, at_target, short} for the chart."""
+    from training import planner
     from training.models import PullupTest, ScheduledSession
     end = start + dt.timedelta(days=days)
     tests = set(PullupTest.objects.filter(user=user, date__gte=start, date__lt=end).values_list("date", flat=True))
@@ -170,7 +175,9 @@ def training_by_day(user, start, days):
     today = user.profile.today()
     for s in (ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end, kind="strength")
               .prefetch_related("attempts__sets")):
-        if s.status == "skipped":
+        if planner.in_pause(s, user.profile):
+            out[s.date] = {"status": "paused"}
+        elif s.status == "skipped":
             out[s.date] = {"status": "skipped"}
         elif s.started_at is None:
             out[s.date] = {"status": "missed"} if s.date < today else None

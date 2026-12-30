@@ -249,7 +249,7 @@ def get_today_plan(caller):
 
 
 @tool("get_training_summary", "Training summary", "training:read",
-      "Sessions in a date window (default the last 14 days, at most 56): done, partial, skipped or missed; planned vs "
+      "Sessions in a date window (default the last 14 days, at most 56): done, partial, skipped, missed, or plan_paused (the plan was paused, so not missed); planned vs "
       "recorded sets per exercise; weekly totals; recorded pull-up checks. Recorded null means not logged; 0 is a "
       "logged zero. A session whose place is indoor or bodyweight was an alternative for that day: training done, never "
       "evidence of pull-up ability. Notes are never included.",

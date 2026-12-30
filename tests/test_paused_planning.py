@@ -160,3 +160,57 @@ def test_a_gentle_restart_does_not_halve_a_short_session_twice(paused):
     planner.resume(paused, reduced=True)
     s.refresh_from_db()
     assert s.minutes == minutes
+
+
+def test_days_in_a_pause_are_never_missed_in_what_an_ai_or_a_chart_gets(paused):
+    from coach import context
+    from health import charts
+    today = paused.profile.today()
+    a, b = ahead(paused)[:2]
+    ScheduledSession.objects.filter(user=paused, date__lt=today).delete()
+    ScheduledSession.objects.filter(pk=a.pk).update(date=today - 5 * DAY)  # before the pause: missed
+    ScheduledSession.objects.filter(pk=b.pk).update(date=today - 2 * DAY)
+    type(paused.profile).objects.filter(user=paused).update(paused_at=timezone.now() - 3 * DAY)
+    for resumed in (False, True):
+        paused.refresh_from_db()
+        if resumed:
+            planner.resume(paused)
+        ctx, used = context.build(paused)
+        found = {h["session_id"]: h["status"] for h in ctx["history"]}
+        assert found == {a.pk: "skipped" if resumed else "missed", b.pk: "plan_paused"}
+        assert sum(w["sessions_skipped"] for w in ctx["weekly_totals"]) == sum(w["sessions_in_pause"] for w in ctx["weekly_totals"]) == 1
+        assert sum(w["sessions_done"] for w in ctx["weekly_totals"]) == 0
+        assert [t and t["status"] for t in charts.training_by_day(paused, today - 5 * DAY, 5)] == [found[a.pk], None, None, "paused", None]
+
+
+def order(user):
+    return list(ScheduledSession.objects.filter(user=user, kind="strength").order_by("date").values_list("seq", flat=True))
+
+
+def test_the_workouts_keep_their_order_when_the_last_day_became_recovery(paused):
+    *_, before, last = ahead(paused)
+    was, title = last.seq, last.title
+    planner.recover(last)
+    planner.extend(paused, until=last.date + 14 * DAY)
+    after = [s for s in ahead(paused) if s.date > last.date]
+    assert after[0].seq == was and after[0].title == title, "the workout that gave way comes next"
+    assert before.seq == was - 1 and order(paused) == sorted(set(order(paused))), "none twice in a row"
+
+
+def test_recovery_in_the_middle_a_moved_day_and_a_gentle_restart_together(paused):
+    first, second, third, fourth = ahead(paused)[:4]
+    planner.recover(second)
+    planner.postpone(first)
+    kept = {s.pk: s.date for s in ahead(paused)}
+    planner.resume(paused, reduced=True)
+    now = ahead(paused)
+    assert {s.pk: s.date for s in now if s.pk in kept} == kept
+    assert order(paused) == sorted(set(order(paused)))
+    second.refresh_from_db()
+    assert second.kind == "mobility" and not second.short  # the restart eases the next three strength days, not this one
+    due = list(planner.future_unstarted(paused, paused.profile.today()).filter(kind="strength").order_by("date"))
+    assert [s.short for s in due[:4]] == [True, True, True, False]
+    dates = [s.date for s in ScheduledSession.objects.filter(user=paused)]
+    assert len(dates) == len(set(dates))
+    planner.extend(paused, until=now[-1].date + 14 * DAY)
+    assert order(paused) == sorted(set(order(paused)))
