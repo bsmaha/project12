@@ -2,18 +2,29 @@
 {# form {name, look, emails}, looks, hidden (Members), error #}
 {% block title %}Settings · {{ title }}{% endblock %}
 {% block body %}
-<div class="p12-screen">
-  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
-  <main class="p12-screen__body"><h1 class="p12-h1">Community settings</h1>
-    <form class="p12-panel" method="post">{% csrf_token %}
-      {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
-      <label class="p12-field">Name to show<input type="text" name="name" maxlength="40" required value="{{ form.name }}" autocomplete="off"><span class="p12-help">Changes on everything you wrote.</span></label>
-      {% include "project12/app/community/_look.html" with look=form.look %}
-      <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Email me about new replies</span><span class="p12-option__note">One a day at most. It only says how many there are.</span></span></label>
-      <button class="p12-btn p12-btn--primary">Save</button>
-    </form>
-    <section class="p12-panel"><h2>People you hide</h2>{% for m in hidden %}<form class="p12-com-hidden" method="post" action="{% url 'community:unhide' space.uid m.uid %}">{% csrf_token %}<strong>{{ m.name }}</strong><button class="p12-btn">Show again</button></form>{% empty %}<p style="margin:0">Nobody.</p>{% endfor %}</section>
-    <a class="p12-btn" href="{% url 'community:leave' space.uid %}">Leave the community</a>
-  </main>
+<div class="p12-screen p12-screen--wide p12-com">
+  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=title %}
+  <div class="p12-com-shell">
+    {% include "project12/app/community/_side.html" with nav="settings" %}
+    <main class="p12-screen__body p12-com-main"><h1 class="p12-h1">Community settings</h1>
+      <form class="p12-com-settings" method="post">{% csrf_token %}
+        {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+        <section class="p12-panel"><h2>How others see you</h2>
+          <div class="p12-com-preview">{% include "project12/app/community/_who.html" with author=me %}</div>
+          <label class="p12-field">Community name<input type="text" name="name" maxlength="40" required value="{{ form.name }}" autocomplete="off"><span class="p12-help">Changes on everything you wrote.</span></label>
+          {% include "project12/app/community/_look.html" with look=form.look initial=form.name|slice:":1"|upper %}
+        </section>
+        <section class="p12-panel"><h2>Email</h2>
+          <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">New replies</span><span class="p12-option__note">At most one a day. It says how many, never what was written.</span></span></label>
+        </section>
+        <button class="p12-btn p12-btn--primary">Save</button>
+      </form>
+      <section class="p12-panel"><h2>People you hide</h2>
+        <p class="p12-com-fine">You don't see their posts, and their replies don't count as new. They aren't told.</p>
+        {% for m in hidden %}<form class="p12-com-hidden" method="post" action="{% url 'community:unhide' space.uid m.uid %}">{% csrf_token %}{% include "project12/app/community/_who.html" with author=m %}<button class="p12-btn">Show again</button></form>{% empty %}<p style="margin:0">Nobody.</p>{% endfor %}</section>
+      <section class="p12-settings"><h2>Leave</h2><ul><li><a class="is-danger" href="{% url 'community:leave' space.uid %}"><span style="flex:1"><strong>Leave the community</strong><small>Your training stays as it is.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li></ul></section>
+    </main>
+  </div>
+  {% include "project12/includes/_tabbar.html" with active="" %}
 </div>
 {% endblock %}

@@ -1,28 +1,43 @@
 {% extends "project12/app/community/_layout.html" %}
-{% comment %}page (of Topic: title, label, by, replies, pinned, locked, last_at), categories, category, q{% endcomment %}
+{% comment %}page (of Topic: title, label, by, replies, pinned, locked, last_at), categories, category, q, keep{% endcomment %}
 {% block title %}{{ title }} · Project12{% endblock %}
 {% block body %}
-<div class="p12-screen">
-  <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}
-    <nav class="p12-com-top" aria-label="Community">{% if me %}<a href="{% url 'community:notices' space.uid %}">Notices{% if unseen %} ({{ unseen }}){% endif %}</a><a href="{% url 'community:settings' space.uid %}">Settings</a>{% endif %}{% if here.moderator %}<a href="{% url 'community:reports' space.uid %}">Reports{% if open_reports %} ({{ open_reports }}){% endif %}</a>{% endif %}</nav></header>
-  <main class="p12-screen__body">
-    <h1 class="p12-h1">{{ title }}</h1>
-    {% if here.limit %}<div class="p12-note" role="status"><strong>You can read, but not write {% if here.limit.until %}until {{ here.limit.until|date:"j F Y" }}{% else %}for now{% endif %}.</strong> The reason: {{ here.limit.reason }} If you think this is wrong, <a href="{% url 'contact' %}">write to us</a>.</div>
-    {% elif here.writes %}<a class="p12-btn p12-btn--primary" href="{% url 'community:new' space.uid %}{% if category %}?in={{ category }}{% endif %}">New topic</a>
-    {% else %}<a class="p12-btn" href="{% url 'community:join' space.uid %}">Join to write</a>{% endif %}
-    <form class="p12-com-find" method="get" role="search">
-      <label class="p12-field">Search<input type="search" name="q" maxlength="80" value="{{ q }}"></label>
-      <label class="p12-field">Show<select name="in"><option value="">Everything</option>{% for v, l in categories %}<option value="{{ v }}"{% if v == category %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
-      <button class="p12-btn">Find</button>
-    </form>
-    {% if page.object_list %}<ul class="p12-list p12-com-topics">
-      {% for t in page %}<li><a href="{% url 'community:topic' space.uid t.uid %}"><span><strong>{{ t.title }}</strong>
-        <small>{% if t.pinned %}<b>Pinned</b> · {% endif %}{% if t.locked %}<b>Closed</b> · {% endif %}{{ t.label }} · {{ t.by|default:"Former member" }}</small>
-        <small>{{ t.replies }} repl{{ t.replies|pluralize:"y,ies" }} · {{ t.last_at|timesince }} ago</small></span></a></li>{% endfor %}
-    </ul>{% else %}<p class="p12-lede">{% if q or category %}Nothing found.{% else %}No topics yet. Say hello and start the first one.{% endif %}</p>{% endif %}
-    {% include "project12/app/community/_pages.html" with keep=keep %}
-    <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a>. Members write here, not professionals. Stop and see a qualified professional for pain or injury.</p>
-  </main>
+<div class="p12-screen p12-screen--wide p12-com">
+  {% url 'today' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Today" %}
+  <div class="p12-com-shell">
+    {% include "project12/app/community/_side.html" with nav="home" %}
+    <main class="p12-screen__body p12-com-main">
+      <div class="p12-com-titlerow"><h1 class="p12-h1">{{ title }}</h1>
+        {% if here.writes %}<a class="p12-btn p12-btn--primary p12-com-new" href="{% url 'community:new' space.uid %}{% if category %}?in={{ category }}{% endif %}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New topic</a>{% endif %}</div>
+      {% if here.limit %}<div class="p12-note p12-com-limit" role="status"><strong>You can read, but not write{% if here.limit.until %}, until {{ here.limit.until|date:"j F" }}{% endif %}.</strong> A moderator gave this reason: {{ here.limit.reason }} Think it's wrong? <a href="{% url 'contact' %}">Write to us</a>.</div>
+      {% elif not me %}<div class="p12-com-invite"><p>Read along, or join to ask and reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
+
+      <form class="p12-com-search" method="get" role="search">{% if category %}<input type="hidden" name="in" value="{{ category }}">{% endif %}
+        <label class="p12-sr" for="com-q">Search topics</label>
+        <input id="com-q" type="search" name="q" maxlength="80" value="{{ q }}" placeholder="Search topics" autocomplete="off">
+        <button class="p12-btn" aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+      </form>
+      <nav class="p12-com-cats" aria-label="Categories"><ul>
+        <li><a href="?{% if q %}q={{ q|urlencode }}{% endif %}"{% if not category %} aria-current="true"{% endif %}>All</a></li>
+        {% for v, l in categories %}<li><a href="?in={{ v }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}"{% if v == category %} aria-current="true"{% endif %}>{{ l }}</a></li>{% endfor %}
+      </ul></nav>
+
+      {% if q %}<p class="p12-com-found" role="status">{{ page.paginator.count }} topic{{ page.paginator.count|pluralize }} with “{{ q }}”. <a href="?{% if category %}in={{ category }}{% endif %}">Clear search</a></p>{% endif %}
+      {% if page.object_list %}<ul class="p12-com-topics">
+        {% for t in page %}<li{% if t.pinned %} class="is-pinned"{% endif %}><a href="{% url 'community:topic' space.uid t.uid %}">
+          <span class="p12-com-topic">
+            <span class="p12-com-topic__tags">{% if t.pinned %}<span class="p12-tag p12-tag--current">Pinned</span>{% endif %}{% if t.locked %}<span class="p12-tag">Closed</span>{% endif %}<span>{{ t.label }}</span></span>
+            <strong>{{ t.title }}</strong>
+            <small>{{ t.by|default:"Former member" }} · {{ t.last_at|timesince }} ago</small>
+          </span>
+          <span class="p12-com-replies"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>{{ t.replies }}<span class="p12-sr"> repl{{ t.replies|pluralize:"y,ies" }}</span></span>
+        </a></li>{% endfor %}
+      </ul>
+      {% else %}<div class="p12-com-empty">{% if q or category %}<p><strong>Nothing found.</strong> Try another word, or look in All.</p>{% else %}<p><strong>No topics yet.</strong> Say hello and start the first one.</p>{% endif %}</div>{% endif %}
+      {% include "project12/app/community/_pages.html" %}
+      <p class="p12-com-fine"><a href="{% url 'community:guidelines' space.uid %}">Guidelines</a> · Members write here, not professionals. Stop and see a qualified professional for pain or injury.</p>
+    </main>
+  </div>
   {% include "project12/includes/_tabbar.html" with active="" %}
 </div>
 {% endblock %}
