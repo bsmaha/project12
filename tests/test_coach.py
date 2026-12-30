@@ -499,20 +499,12 @@ def test_gentle_start_excludes_overhead_alternatives(planned_user):
 
 
 @pytest.mark.django_db
-def test_paused_plan_and_stale_version_are_refused(planned_user):
+def test_stale_version_is_refused(planned_user):
     s = upcoming(planned_user)
     stale = payload(planned_user, {"op": "shorten", "session_id": s.pk})
     stale["plan_version"] -= 1
     with pytest.raises(proposals.Invalid, match="changed"):
         proposals.create(planned_user, "byok", "stale-version-1", stale)
-    good = proposals.create(planned_user, "byok", "before-pause-1", payload(planned_user, {"op": "shorten", "session_id": s.pk}))
-    planner.pause(planned_user, "pain")
-    with pytest.raises(proposals.Invalid, match="paused"):
-        proposals.create(planned_user, "byok", "while-paused-1", payload(planned_user, {"op": "shorten", "session_id": s.pk}))
-    with pytest.raises(proposals.Stale):  # a proposal made before the pain stop cannot be applied after it
-        proposals.apply(planned_user, good.pk)
-    s.refresh_from_db()
-    assert not s.short and CoachProposal.objects.get(pk=good.pk).status == "stale"
 
 
 @pytest.mark.django_db

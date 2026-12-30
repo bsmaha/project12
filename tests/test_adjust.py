@@ -76,14 +76,16 @@ def test_no_step_up_after_hard_or_discomfort(planned_user, kw):
 
 
 @pytest.mark.django_db
-def test_no_suggestions_while_paused_and_short_suggests_reduce(planned_user):
+def test_short_suggests_reduce_and_a_pause_keeps_only_what_eases_the_plan(planned_user):
     two_rows(planned_user, short=True)
     sug = [s for s in adjust.suggestions(planned_user) if s.get("slug") == "low-bar-row"]
     assert sug[0]["kind"] == "reduce" and sug[0]["change"] == {"target": 5}
     planner.pause(planned_user, "pain")
-    assert adjust.suggestions(planned_user) == []
-    with pytest.raises(adjust.Stale):
-        adjust.decide(planned_user, sug[0]["key"], accept=True)
+    left = adjust.suggestions(planned_user)
+    assert sug[0]["key"] in [s["key"] for s in left] and {s["kind"] for s in left} == {"reduce"}
+    adjust.decide(planned_user, sug[0]["key"], accept=True)
+    planned_user.profile.refresh_from_db()
+    assert planned_user.profile.paused_at
 
 
 @pytest.mark.django_db

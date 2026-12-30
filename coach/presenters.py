@@ -28,6 +28,7 @@ CHECKS = {
     "postpone": "Postponed sessions keep their order and your rest days",
     "swap": "Swaps use approved alternatives your equipment and gentle-start setting allow",
     "shorten": "A shorter session uses the approved one-set variant",
+    "recovery": "A recovery day uses your plan's own mobility exercises",
     "accept_suggestion": "Uses Project12's own suggestion, worked out from your logged sessions",
 }
 
@@ -98,12 +99,12 @@ def proposal_title(p):
     return f"{len(ops)} changes to your plan"
 
 
-def _kind_label(s, short=False):
+def _kind_label(s, short=False, recovery=False):
     if s is None:
         return "Rest"
     if s.status == "skipped":
         return "Skipped"
-    label = "Train" if s.kind == "strength" else "Mobility"
+    label = "Train" if s.kind == "strength" and not recovery else "Mobility"
     return label + (" · short" if short else "")
 
 
@@ -118,15 +119,17 @@ def _rows(p):
     days = [start + dt.timedelta(days=i) for i in range(7)]
     sessions = list(ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=start + dt.timedelta(days=21)))
     now = {s.date: s for s in sessions if s.date in days}
-    moved, changed_pk, short = {}, set(), set()
+    moved, changed_pk, short, recovery = {}, set(), set(), set()
     for o in p.operations:
         if o["op"] == "postpone":
             s = next((x for x in sessions if x.pk == o["session_id"]), None)
             if s:
                 for chained, new_date in planner.postpone_plan(s):
                     moved[chained.pk] = new_date
-        elif o["op"] in ("shorten", "swap"):
+        elif o["op"] in ("shorten", "swap", "recovery"):
             changed_pk.add(o["session_id"])
+            if o["op"] == "recovery":
+                recovery.add(o["session_id"])
             if o["op"] == "shorten":
                 short.add(o["session_id"])
         elif o["op"] == "accept_suggestion":
@@ -151,7 +154,8 @@ def _rows(p):
         before = now.get(d)
         changed = (s is not None and (s.pk in changed_pk or moved.get(s.pk) is not None)) or \
                   (before is not None and before.pk in moved and s is not before)
-        after_row.append({"dow": DOW[i], "kind": _kind_label(s, short=s is not None and s.pk in short),
+        after_row.append({"dow": DOW[i], "kind": _kind_label(s, short=s is not None and s.pk in short,
+                                                                  recovery=s is not None and s.pk in recovery),
                           "changed": changed, "rest": s is None})
     return start, [{"label": "Now", "days": now_row}, {"label": "After", "days": after_row}], \
         len({*changed_pk, *moved})
@@ -183,7 +187,10 @@ def proposal_context(p):
     version = planner.latest_version(p.user)
     start, rows, n = _rows(p)
     kinds = {o["op"] for o in p.operations}
-    checks = list(CHECKS["base"]) + [CHECKS[k] for k in ("postpone", "swap", "shorten", "accept_suggestion") if k in kinds]
+    checks = list(CHECKS["base"]) + [CHECKS[k] for k in ("postpone", "swap", "shorten", "recovery", "accept_suggestion") if k in kinds]
+    paused = bool(p.user.profile.paused_at)
+    if paused and p.status == "pending":
+        checks.append("Your plan stays paused. Approving changes the coming workouts, and only you can resume training")
     if p.status == "pending":
         checks.append(f"Plan version {p.plan_version} is still current" if version and version.number == p.plan_version
                       else "Rechecked when you approve")
@@ -192,12 +199,12 @@ def proposal_context(p):
             "plan_version": p.plan_version, "current_version": version.number if version else None,
             "affects_label": f"affects {n} session{'s' if n != 1 else ''}" if n else "affects future sessions",
             "rationale": p.rationale, "week_label": f"Week of {start.strftime('%-d %b')}", "rows": rows,
-            "checks": checks, "refused": _refused(p),
+            "checks": checks, "refused": _refused(p), "paused": paused,
             "status": STATUS.get(p.status, "stale")}
 
 
 def _what(op):
-    return {"shorten": "Shorten a session", "postpone": "Move a session", "swap": "Swap an exercise",
+    return {"shorten": "Shorten a session", "postpone": "Move a session", "swap": "Swap an exercise", "recovery": "Make it a recovery day",
             "accept_suggestion": "Accept a suggestion", "add_meal": "Add a meal",
             "retime_supplement": "Change when you take a supplement", "log_meal": "Log what you ate"}.get(op, "A change Project12 doesn't support")
 

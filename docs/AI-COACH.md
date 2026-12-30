@@ -54,10 +54,14 @@ closes the coach's open proposals.
   - `shorten` (`planner.shorten`);
   - `postpone` (`planner.postpone`, which keeps rest days);
   - `swap` to an approved alternative that the member's equipment and gentle-start setting allow;
-  - `accept_suggestion`, for an open **reduce** or **restart** suggestion only.
+  - `recovery` (`planner.recover`): the plan's own mobility day instead of a strength session;
+  - `accept_suggestion`, for an open suggestion that makes the plan easier (`adjust.ai_may_accept`).
 
   No operation can raise sets, reps or seconds, resume a paused plan, or touch a started, past or closed session, or
   another member's session. An invalid draft from the model is never linked.
+- **A pause stops training, not planning.** All of these work while the plan is paused. Approving one never resumes it: that
+  is only the member's own button on Today, and `workouts._check_trainable` refuses every start and set until then. The
+  context says both (`training_allowed`, `planning_allowed`).
 - **Apply re-checks everything** under the member's profile lock, then applies all of it or none of it. A proposal that
   no longer fits is marked stale, and that is committed. A second click changes nothing.
 - **An optional feature has its own two operations**, described below. They never touch the workout plan.

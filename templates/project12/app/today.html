@@ -19,6 +19,7 @@
       <span class="p12-tag p12-tag--partial" style="justify-self:start;text-transform:uppercase;letter-spacing:.05em">Plan paused</span>
       <h2 style="margin:0;font-size:1.5rem;line-height:1.2">Rest and review first</h2>
       <p class="p12-lede">You paused because of {% if day.reason == "pain" %}pain or discomfort{% else %}feeling unwell{% endif %}. No make-up sessions and no increases. If symptoms are new, severe or don't settle, talk to a clinician before training again. This isn't medical advice.</p>
+      <p style="margin:0">You can still change the coming workouts on <a href="{% url 'plan' %}">Plan</a>. That doesn't resume training.</p>
       <form method="post" action="{% url 'schedule:resume' %}" style="display:grid;gap:10px">{% csrf_token %}
         <label class="p12-option"><input type="checkbox" name="reduced" value="1" checked><span class="p12-option__card"><span class="p12-option__title">Restart gently</span><span class="p12-option__note">One set of each exercise for the next three strength sessions.</span></span></label>
         <button class="p12-btn p12-btn--primary">I feel ready · resume my plan</button>

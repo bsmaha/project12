@@ -76,7 +76,7 @@ A stage is an ordinary plan version. Calendar, workouts, timers, logging, sugges
   reached. A lighter weekday that was never at the mark is left out. The next stage is built with today's settings and open stages first:
   what changes is in the question, and it stays closed when a workout or its own `move_on_when` can't be done. The weeks in the file only make the estimated dates. After the last stage it goes on until the member loads something new.
 - Changed equipment, weights or safety answers rebuild the stage with its progress. Approved alternatives take over, or the exercise is left out.
-- Before the start date the days belong to the old plan. A paused plan stays paused, and no program starts on it.
+- Before the start date the days belong to the old plan. A paused plan stays paused: a program can be approved meanwhile, and training it waits until the member resumes.
 - Leaving goes back to the Project12 plan with the days and length from before. Logged workouts never change.
 - Switch turned off: nobody can make or load one, and a started program goes on. Its owner can still download or leave it.
 

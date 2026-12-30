@@ -183,6 +183,7 @@ def start(request):
         messages.error(request, str(e))
         return redirect("own_program_preview")
     messages.info(request, f"{program.data['name']} starts " + ("today." if day == request.user.profile.today() else f"on {day:%A %-d %B}.")
+                  + (" Your plan stays paused until you resume it on Today." if request.user.profile.paused_at else "")
                   + " Everything you did before stays in your history.")
     return redirect("plan")
 

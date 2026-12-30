@@ -35,6 +35,7 @@ Every status shows its word; colour is secondary.{% endcomment %}
     {% if stage %}
     <section class="p12-panel" aria-labelledby="p12-stage" style="display:grid;gap:8px">
       <h2 id="p12-stage" style="margin:0;font-size:1.1875rem">{{ stage.decision_label }}</h2>
+      {% if plan.paused %}<p style="margin:0">You can still change the coming workouts. Training waits until you resume on <a href="{% url 'today' %}">Today</a>.</p>{% endif %}
       {% if stage.review == "own" %}<p style="margin:0" class="p12-tag">Your own program · not professionally reviewed</p>{% endif %}
       {% if stage.review == "draft" %}<p style="margin:0" class="p12-tag">Draft stage · not professionally reviewed</p>{% endif %}
       {% if stage.checks %}<p style="margin:0;color:var(--p12-muted)">Next: Stage {{ stage.next.stage }} · {{ stage.next.name }}</p>

@@ -7,9 +7,11 @@ Allowed operations, each reusing the app's own rule so no AI path can do what th
 - shorten   -> planner.shorten   (the approved one-set variant)
 - postpone  -> planner.postpone  (moves the chain of sessions, keeps rest days)
 - swap      -> an approved alternative the member's equipment and gentle-start setting allow
+- recovery  -> planner.recover   (the plan's own mobility day instead of a strength session)
 - accept_suggestion -> adjust.decide, only for an open suggestion that eases the plan (adjust.ai_may_accept:
   reduce, easier variant, restart, previous stage, fewer days, maintenance)
 There is no operation that increases sets, reps or seconds, resumes a paused plan, or touches a started session.
+A pause stops training, not planning: all of them work on a paused plan, which stays paused when one is applied.
 
 A draft for an optional feature (`create_feature`, #27) is stored, reviewed and applied the same way. What it may do is in
 `wellness/ai.py`. It never mixes with the workout plan, so a paused or changed plan doesn't affect it, and the other way round."""
@@ -29,7 +31,7 @@ SCHEMA = "project12.plan_proposal.v1"
 MAX_OPS = 5
 MAX_RATIONALE = 1000
 KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
-OPS = {"shorten", "postpone", "swap", "accept_suggestion"}
+OPS = {"shorten", "postpone", "swap", "recovery", "accept_suggestion"}
 
 # JSON schema handed to providers (strict structured output) and published for MCP clients. Limits such as MAX_OPS
 # are enforced by validate(), not by the schema, because strict mode does not accept every keyword.
@@ -100,6 +102,12 @@ def _check(user, profile, op, today, suggestions):
             return None, "That session cannot be postponed."
         return {"op": kind, "session_id": session.pk,
                 "label": f"{when}: postpone {session.get_kind_display().lower()} to the next free training day"}, None
+    if kind == "recovery":
+        if session.kind != "strength":
+            return None, "That session is already a recovery day."
+        if planner.recovery(session) is None:
+            return None, "Your plan has no recovery day to use instead."
+        return {"op": kind, "session_id": session.pk, "label": f"{when}: a recovery day with easy mobility instead of strength"}, None
     # swap
     slug, alt_slug = op.get("exercise"), op.get("alternative")
     attempt = next((a for a in session.attempts.select_related("exercise") if a.exercise.slug == slug), None)
@@ -126,9 +134,6 @@ def validate(user, payload):
     if not isinstance(payload, dict):
         raise Invalid("The coach's answer was not a proposal.")
     profile = Profile.objects.get(user=user)
-    if profile.paused_at:
-        raise Invalid("Your plan is paused after pain or illness. Resume it yourself when you are ready; "
-                      "an AI cannot change a paused plan.")
     version = planner.latest_version(user)
     if version is None or payload.get("plan_version") != version.number:
         raise Invalid("Your plan changed since this was suggested. Ask again for an up-to-date suggestion.")
@@ -323,6 +328,8 @@ def _apply_op(user, op):
         planner.shorten(session)
     elif op["op"] == "postpone":
         planner.postpone(session)
+    elif op["op"] == "recovery":
+        planner.recover(session)
     else:
         _swap(session, op["exercise"], op["alternative"])
 
