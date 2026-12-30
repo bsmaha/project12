@@ -64,6 +64,7 @@ class Topic(models.Model):
     category = models.CharField(max_length=20)
     title = models.CharField(max_length=120)
     pinned = models.BooleanField(default=False)
+    mail = models.BooleanField(default=True)  # an announcement: also counts in the email of those who asked for that
     locked = models.BooleanField(default=False)
     removed_at = models.DateTimeField(null=True, blank=True)  # by a moderator, together with everything in it
     created_at = models.DateTimeField(default=timezone.now)
@@ -119,11 +120,13 @@ class Follow(models.Model):
 class Notice(models.Model):
     """Something for one member to see in the app. An email only ever says how many there are."""
 
-    KINDS = [("reply", "Reply"), ("removed", "Removed"), ("restored", "Restored"), ("limited", "Limited"), ("lifted", "Limit ended"), ("warned", "Warning"), ("renamed", "Name reset")]
+    KINDS = [("reply", "Reply"), ("removed", "Removed"), ("restored", "Restored"), ("limited", "Limited"), ("lifted", "Limit ended"), ("warned", "Warning"), ("renamed", "Name reset"),
+             ("answer", "Answer")]
     member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="notices")
     kind = models.CharField(max_length=8, choices=KINDS)
     post = models.ForeignKey(Post, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     text = models.CharField(max_length=300, blank=True)  # a moderator's reason
+    above = models.BooleanField(default=False)  # decided by one who stands above whoever runs the space (Kind.above)
     created_at = models.DateTimeField(default=timezone.now)
     seen_at = models.DateTimeField(null=True, blank=True)
 

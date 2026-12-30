@@ -6,3 +6,4 @@
     {% if here.moderator %}<a href="{% url 'community:reports' space.uid %}" aria-label="Reports{% if open_reports %}, {{ open_reports }} open{% endif %}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>{% if open_reports %}<b class="p12-com-count p12-com-count--stop">{{ open_reports }}</b>{% endif %}</a>{% endif %}
   </nav>{% endif %}
 </header>
+{% if strip %}<div class="p12-com-strip">{% include strip.0 with strip=strip.1 %}</div>{% endif %}

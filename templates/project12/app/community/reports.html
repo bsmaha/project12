@@ -3,25 +3,26 @@
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block body %}
 <div class="p12-screen p12-screen--wide p12-com">
-  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=title %}
+  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=short %}
   <div class="p12-com-shell">
     {% include "project12/app/community/_side.html" with nav="reports" %}
     <main class="p12-screen__body p12-com-main"><h1 class="p12-h1">Reports</h1>
-      <p class="p12-com-fine">{% if rows %}{{ rows|length }} post{{ rows|length|pluralize }} to look at, oldest first.{% endif %} Every action needs a reason. The member reads it.</p>
+      <p class="p12-com-fine">{% if rows %}{{ rows|length }} post{{ rows|length|pluralize }} to look at, oldest first.{% endif %} Every action needs a reason. The member reads it.{% if not here.names_reporters %} You never see who reported, and reports sent only to {{ above_name }} aren't here.{% endif %}</p>
       {% for x in rows %}<section class="p12-com-case">
         <header>{% include "project12/app/community/_who.html" with author=x.author %}<span class="p12-tag p12-tag--warning">{{ x.reports|length }} report{{ x.reports|length|pluralize }}</span></header>
         <blockquote class="p12-com-quote">{{ x.text|linebreaks }}</blockquote>
         {% if x.changed %}<p class="p12-com-fine"><b>Edited since.</b> This is what was reported.</p>{% elif not x.post %}<p class="p12-com-fine"><b>Deleted by its author since.</b> The report stays open until you close it.</p>{% endif %}
-        <ul class="p12-com-why">{% for r in x.reports %}<li><span class="p12-tag">{{ r.get_reason_display }}</span>{% if r.detail %}<span>“{{ r.detail }}”</span>{% endif %}<small>{{ r.reporter.name|default:"Former member" }} · {{ r.created_at|timesince }} ago</small></li>{% endfor %}</ul>
-        <div class="p12-com-caseacts">
+        <ul class="p12-com-why">{% for r in x.reports %}<li><span class="p12-tag">{{ r.get_reason_display }}</span>{% if r.detail %}<span>“{{ r.detail }}”</span>{% endif %}<small>{% if here.names_reporters %}{{ r.reporter.name|default:"Former member" }}{% else %}A member{% endif %} · {{ r.created_at|timesince }} ago</small></li>{% endfor %}</ul>
+        {% if not here.acts %}{% if x.post %}<div class="p12-com-caseacts"><a class="p12-btn" href="{% url 'community:post' space.uid x.post.uid %}">Open in topic</a></div>{% endif %}{% else %}<div class="p12-com-caseacts">
           {% if x.post %}<a class="p12-btn" href="{% url 'community:post' space.uid x.post.uid %}">Open in topic</a>{% endif %}
           <a class="p12-btn" href="{% url 'community:member' space.uid x.author.uid %}">Warn or limit</a>
           <form method="post" action="{% url 'community:dismiss' space.uid %}">{% csrf_token %}{% for r in x.reports %}<input type="hidden" name="report" value="{{ r.pk }}">{% endfor %}<button class="p12-btn">{% if x.post %}Keep it, close{% else %}Close report{% endif %}</button></form>
           {% if passes %}<form method="post" action="{% url 'community:pass_up' space.uid %}">{% csrf_token %}{% for r in x.reports %}<input type="hidden" name="report" value="{{ r.pk }}">{% endfor %}<button class="p12-btn">Ask {{ passes }} to decide</button></form>{% endif %}
         </div>
-        {% if x.post %}<details class="p12-com-removebox"><summary>Remove this {% if x.post.first %}topic{% else %}reply{% endif %}</summary>{% include "project12/app/community/_remove.html" with p=x.post back="reports" %}</details>{% endif %}
+        {% if x.post %}<details class="p12-com-removebox"><summary>Remove this {% if x.post.first %}topic{% else %}reply{% endif %}</summary>{% include "project12/app/community/_remove.html" with p=x.post back="reports" %}</details>{% endif %}{% endif %}
       </section>
-      {% empty %}<div class="p12-com-empty"><p><strong>No open reports.</strong> New ones also come by email to the team address.</p></div>{% endfor %}
+      {% empty %}<div class="p12-com-empty"><p><strong>No open reports.</strong> {% if here.names_reporters %}New ones also come by email to the team address.{% else %}New ones also come to you by email.{% endif %}</p></div>{% endfor %}
+      {% if passes %}<div class="p12-settings"><ul><li><a href="{% url 'community:ask' space.uid %}"><span style="flex:1"><strong>Ask {{ passes }} to step in</strong><small>At any time, for something you can't or shouldn't decide alone.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li></ul></div>{% endif %}
       {% if removed %}<section class="p12-panel"><h2>Removed topics</h2><ul class="p12-com-rules p12-com-plain">{% for t in removed %}<li><a href="{% url 'community:topic' space.uid t.uid %}">{{ t.title }}</a></li>{% endfor %}</ul></section>{% endif %}
       {% if actions %}<details class="p12-com-log"><summary>Moderation log <small>kept for a year</small></summary><ul>{% for a in actions %}<li><time>{{ a.at|timezone:user.profile.tz|date:"j M, H:i" }}</time><span><strong>{{ a.action }}</strong>{% if a.member %} · {{ a.member.name|default:"Former member" }}{% endif %}{% if a.topic %} · <a href="{% url 'community:topic' space.uid a.topic.uid %}">{{ a.topic.title|truncatechars:60 }}</a>{% endif %}{% if a.detail %}<small>{{ a.detail }}</small>{% endif %}{% if a.who %}<small>by {{ a.who }}</small>{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
     </main>

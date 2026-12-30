@@ -68,7 +68,7 @@ def every_address(space, p, member):
     for name in get_resolver().namespace_dict["community"][1].reverse_dict:
         if isinstance(name, str) and name != "index":
             uid = {"topic": p.topic.uid, "reply": p.topic.uid, "follow": p.topic.uid, "mark": p.topic.uid, "member": member.uid, "unhide": member.uid}.get(name, p.uid)
-            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up") else [space.uid, uid]
+            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up", "ask") else [space.uid, uid]
             yield name, reverse(f"community:{name}", args=args)
 
 
@@ -138,7 +138,7 @@ def test_two_spaces_never_reach_each_other(program, person, space, client_for):
         c = client_for(who)
         for place in (one, two, space):  # its own address, and its posts under an address they can open
             for name, address in every_address(place, p, a):
-                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up"):
+                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up", "ask"):
                     assert (c.get(address).status_code in (404, 405)) and c.post(address, {"reason": "x", "text": "x"}).status_code == 404, (who.email, name)
     assert "Only here" not in client_for(bob).get(url("home", two), {"q": "Only"}).content.decode()
     assert Post.objects.get().removed_at is None
@@ -720,8 +720,8 @@ def test_nothing_from_before_comes_back_with_access(person, program, client_for)
     from community import mail as m
     sent = []
     send = lambda: m.send(lambda *a: True, lambda *a, **k: sent.append(k) or True, lambda t: False)
-    for away, back in ((lambda: program.allowed.discard((ann.pk, "1")), lambda: program.allowed.add((ann.pk, "1"))),
-                       (lambda: Space.objects.update(is_open=False), lambda: Space.objects.update(is_open=True))):
+    for keeps, away, back in ((False, lambda: program.allowed.discard((ann.pk, "1")), lambda: program.allowed.add((ann.pk, "1"))),
+                              (True, lambda: Space.objects.update(is_open=False), lambda: Space.objects.update(is_open=True))):
         s.settings(ann, one, "Ann", "blue", True, True)
         reply(bob, p, "Before")
         away()
@@ -731,8 +731,7 @@ def test_nothing_from_before_comes_back_with_access(person, program, client_for)
         back()
         send(); s.tidy()
         a = me(ann, one)
-        assert not sent and not s.unseen(a).exists() and not a.emails and not a.news and a.name == "Ann"
-    s.settings(ann, one, "Ann", "blue", True)
+        assert not sent and not s.unseen(a).exists() and a.emails == a.news == keeps and a.name == "Ann"  # a space that closed changes nobody's choice
     reply(bob, p, "After")
     send()
     assert [k["count"] for k in sent] == [1]
@@ -760,7 +759,7 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
     elsewhere = reply(bob, other, "Bob elsewhere")
     s.report(ann, one, case.uid, "abuse"); s.report(ann, one, other.uid, "spam"); s.report(ann, one, elsewhere.uid, "spam")
     r = Report.objects.get(post=case)
-    monkeypatch.setattr(type(program), "case", lambda self, u, sp: ({case.topic_id}, {r.pk}), raising=False)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp, acting=False: ({case.topic_id}, {r.pk}), raising=False)
     monkeypatch.setattr(type(program), "announces", lambda self, u, sp: False, raising=False)
     c = client_for(top)
     pages = [c.get(url("home", one)), c.get(url("home", one), {"q": "Private"}), c.get(url("reports", one)), c.get(url("topic", one, case.topic.uid)), c.get(url("member", one, me(bob, one).uid))]
@@ -773,7 +772,7 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
         assert "1 reported post" in page and "End it now" in page
         assert "About something else" not in page and "An earlier one" not in page and "Earlier limits" not in page
         with monkeypatch.context() as whole:
-            whole.setattr(type(program), "case", lambda self, u, sp: None, raising=False)
+            whole.setattr(type(program), "case", lambda self, u, sp, acting=False: None, raising=False)
             page = c.get(url("member", one, me(bob, one).uid)).content.decode()
             assert "About something else" in page and "An earlier one" in page
         now.delete()
@@ -815,10 +814,10 @@ def test_only_somebody_who_joined_hears_why_it_is_closed_to_them(program, person
     program.allowed = {(ann.pk, "1")}
     s.join(ann, one, "Ann", adult=True, agreed=True)
     p = start(ann, one, "Only here", "Private to them")
-    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", ["Ask whoever runs it."]), raising=False)
     program.allowed = set()
     for name, address in every_address(one, p, me(ann, one)):
-        if name != "leave":  # that always works
+        if name not in ("leave", "ask"):  # these have tests of their own
             assert client_for(bob).get(address).status_code in (404, 405), name
             page = client_for(ann).get(address)
             assert page.status_code in (403, 405) and "Private to them" not in page.content.decode() and "Only here" not in page.content.decode(), name
@@ -913,7 +912,7 @@ def test_a_closed_space_looks_like_none_at_all_to_everybody_who_didnt_join(progr
         s.join(u, sp, n, adult=True, agreed=True)
     p = start(ann, one, "Only here", "Private to them")
     s.leave(left, one)
-    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", ["Ask whoever runs it."]), raising=False)
     program.allowed = {(elsewhere.pk, "2")}
     Space.objects.filter(pk=one.pk).update(is_open=False)
     body = lambda r: re.sub(r"csrfmiddlewaretoken.*?>|nonce=.*?>", "", r.content.decode()).replace(one.uid, "x").replace("nowhere", "x")  # noqa: E731
@@ -937,7 +936,7 @@ def test_only_reports_of_the_own_queue_can_be_handed_on(program, person, client_
     case = {}
     monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
     monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The team", raising=False)
-    monkeypatch.setattr(type(program), "case", lambda self, u, sp: case.get(u.pk), raising=False)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp, acting=False: case.get(u.pk), raising=False)
     for u, n in ((ann, "Ann"), (bob, "Bob"), (runs, "Runs")):
         for sp in (one, two):
             s.join(u, sp, n, adult=True, agreed=True)
@@ -963,3 +962,79 @@ def test_only_reports_of_the_own_queue_can_be_handed_on(program, person, client_
     assert {r.pk for x in s.open_reports(s.enter(top, one)) for r in x["reports"]} == {mine.pk, outside.pk, again.pk, own.pk}
     page = client_for(helper).get(url("reports", one)).content.decode()
     assert not [t for t in ("Outside", "Closed", "Again", "Foreign", "About me") if t in page.split("<main")[1].split("</main")[0]]
+
+
+@pytest.fixture
+def run_by_rita(program, person, monkeypatch):
+    """(space, {name: user}) of a space that Rita runs, with Top above her."""
+    one = Space.objects.create(kind="test-program", ref="1")
+    who = {n: person(n, joined=False) for n in ("Ann", "Bob", "Rita", "Top", "Out")}
+    program.allowed, program.staff = {(who[n].pk, "1") for n in ("Ann", "Bob", "Rita")}, {(who["Rita"].pk, "1"), (who["Top"].pk, "1")}
+    for name, value in {"above": lambda self, u, sp: u.pk == who["Top"].pk, "above_name": lambda self, sp: "The team", "runner": lambda self, sp: "Rita", "names_reporters": False}.items():
+        monkeypatch.setattr(type(program), name, value, raising=False)
+    for n in ("Ann", "Bob", "Rita"):
+        s.join(who[n], one, n, adult=True, agreed=True)
+    return one, who
+
+
+def test_whoever_runs_a_space_never_learns_who_reported(run_by_rita, client_for):
+    one, who = run_by_rita
+    p = start(who["Bob"], one)
+    s.report(who["Ann"], one, p.uid, "abuse", "He does this a lot")
+    pages = {n: client_for(who[n]).get(url("reports", one)).content.decode() for n in ("Rita", "Top")}
+    assert "He does this a lot" in pages["Rita"] and "Ann" not in pages["Rita"] and "Ann" in pages["Top"]
+
+
+def test_who_may_only_look_decides_nothing(run_by_rita, client_for, program, monkeypatch):
+    """Asked with every decision, so a permission that ended meanwhile doesn't count, and one for another case neither."""
+    one, who = run_by_rita
+    case, other = start(who["Bob"], one, "The case"), start(who["Bob"], one, "Another")
+    s.report(who["Ann"], one, case.uid, "abuse", above=True); s.report(who["Ann"], one, other.uid, "abuse", above=True)
+    s.restrict(who["Top"], one, me(who["Bob"], one).uid, "read", "7", "Insults")
+    may = {"act": False}
+    monkeypatch.setattr(type(program), "acts", lambda self, u, sp: u.pk != who["Top"].pk or may["act"], raising=False)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp, acting=False: ({case.topic_id}, {case.reports.get().pk}) if acting else None, raising=False)
+    c, bob = client_for(who["Top"]), me(who["Bob"], one)
+    acts = lambda p: [(url("remove", one, p.uid), {"reason": "x"}), (url("mark", one, p.topic.uid), {"what": "pinned", "on": "1"}), (url("dismiss", one), {"report": p.reports.get().pk})]  # noqa: E731
+    about = [(url("member", one, bob.uid), {"what": w, "kind": "out", "days": "", "reason": "x"}) for w in ("limit", "lift", "name")]
+    state = lambda: [list(m.objects.order_by("pk").values()) for m in (Post, Topic, Report, Restriction, Member, Action)]  # noqa: E731
+    before = state()
+    assert "The case" in c.get(url("reports", one)).content.decode() and c.get(url("member", one, bob.uid)).status_code == 200
+    for address, data in acts(case) + about:
+        assert c.post(address, data).status_code == 404
+    may["act"] = True
+    for address, data in acts(other):
+        assert c.post(address, data).status_code in (302, 404)
+    assert state() == before
+    assert c.post(*acts(case)[0]).status_code == 302 and Post.objects.get(pk=case.pk).removed_above
+
+
+def test_asking_those_above_works_without_access_and_nobody_else_can(run_by_rita, client_for, program, monkeypatch):
+    one, who = run_by_rita
+    asked = []
+    monkeypatch.setattr(type(program), "asked", lambda self, sp, member, about, text: asked.append((member and member.name, about and about.kind, text)) or True, raising=False)
+    p = start(who["Bob"], one)
+    s.remove(who["Rita"], one, p.uid, "Off topic")
+    n = Notice.objects.get(member=me(who["Bob"], one), kind="removed")
+    logged = Action.objects.count()
+    assert client_for(who["Ann"]).get(url("ask", one) + f"?about={n.pk}").status_code == 404 == client_for(who["Ann"]).post(url("ask", one) + f"?about={n.pk}", {"text": "x"}).status_code  # not hers
+    assert client_for(who["Out"]).get(url("ask", one)).status_code == client_for(who["Top"]).post(url("ask", one), {"text": "x"}).status_code == 404
+    assert client_for(who["Bob"]).post(url("ask", one) + f"?about={n.pk}", {"text": "It was a joke"}).status_code == 302
+    s.restrict(who["Rita"], one, me(who["Bob"], one).uid, "out", "", "Enough")
+    client_for(who["Bob"]).post(url("ask", one), {"text": "Please look"})
+    program.allowed.discard((who["Ann"].pk, "1"))
+    client_for(who["Ann"]).post(url("ask", one), {"text": "From outside"})
+    client_for(who["Rita"]).post(url("ask", one), {"text": "I need help"})
+    assert asked == [("Bob", "removed", "It was a joke"), ("Bob", None, "Please look"), ("Ann", None, "From outside"), (None, None, "I need help")]
+    assert Action.objects.count() == logged + 1  # only the limit: the log doesn't say that anybody asked
+    s.answer(one, me(who["Bob"], one).uid, "We looked. It stays.")
+    assert "We looked. It stays." in client_for(who["Bob"]).get(url("home", one)).content.decode()  # also while they are out
+
+
+def test_an_announcement_can_go_without_the_email(person, space, monkeypatch):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    s.settings(ann, space, "Ann", "blue", news=True)
+    quiet = s.start(boss, space, kinds.ANNOUNCEMENTS, "Quiet", "Text", uuid.uuid4(), mail=False)
+    assert quiet.topic.pinned and not s.news(me(ann, space)).exists()
+    s.start(boss, space, kinds.ANNOUNCEMENTS, "Loud", "Text", uuid.uuid4())
+    assert [t.title for t in s.news(me(ann, space))] == ["Loud"] and s.want_news(space) == (1, 1)

@@ -1,0 +1,5 @@
+{# Always open to somebody who can't come in: their own words, and somebody to ask. #}
+<div class="p12-settings"><ul>
+    <li><a href="{% url 'data:home' %}"><span style="flex:1"><strong>Delete what you wrote</strong><small>Under Your data. Works without the community.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>
+    <li><a href="{% if above_name %}{% url 'community:ask' space.uid %}{% else %}{% url 'contact' %}{% endif %}"><span style="flex:1"><strong>{% if above_name %}Ask {{ above_name }}{% elif limit %}Ask for another look{% else %}Write to Project12{% endif %}</strong><small>{% if above_name %}About a post or a decision.{% if runner %} {{ runner }} doesn't see it.{% endif %}{% elif limit %}Somebody who didn't decide this reads it.{% else %}If you think this is wrong.{% endif %}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>
+  </ul></div>

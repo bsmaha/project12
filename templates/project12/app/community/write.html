@@ -5,17 +5,20 @@
 <form class="p12-screen p12-com p12-com-form" method="post">{% csrf_token %}
   <header class="p12-topbar">{% if post %}{% url 'community:post' space.uid post.uid as u %}{% include "project12/includes/_back.html" with href=u label="Cancel" %}{% else %}{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label="Cancel" %}{% endif %}</header>
   <main class="p12-screen__body">
-    <h1 class="p12-h1">{% if not post %}New topic{% elif post.first %}Edit your topic{% else %}Edit your reply{% endif %}</h1>
+    <h1 class="p12-h1">{% if announcing %}New announcement{% elif not post %}New topic{% elif post.first %}Edit your topic{% else %}Edit your reply{% endif %}</h1>
     {% if post %}<p class="p12-com-fine">Your post will show “Edited”. If somebody reported it, moderators still see what it said before.</p>{% endif %}
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
     {% if post %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
-    {% if not post %}<input type="hidden" name="form_key" value="{{ form_key }}">
+    {% if not post %}<input type="hidden" name="form_key" value="{{ form_key }}">{% endif %}
+    {% if announcing %}<input type="hidden" name="category" value="announcements"><p class="p12-com-fine">It goes to the top of the list until you unpin it.</p>
+    {% elif not post %}{% if here.announces %}<p class="p12-com-fine"><a href="?in=announcements">Write an announcement instead</a></p>{% endif %}
     <fieldset class="p12-com-pick"><legend class="p12-legend">Category</legend>
       {% for v, l in choices %}<label><input type="radio" name="category" value="{{ v }}" required{% if v == category %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>{% endif %}
     {% if with_title %}<label class="p12-field">Title<input type="text" name="title" maxlength="120" required value="{{ topic_title }}"></label>{% endif %}
     <label class="p12-field">{% if with_title %}Message{% else %}Your reply{% endif %}<textarea name="text" rows="9" maxlength="5000" required>{{ text }}</textarea></label>
-    <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Every member can read this. Only what you type is posted: nothing from your training, journals or measurements.</span></p>
+    {% if announcing %}<label class="p12-option"><input type="checkbox" name="mail"{% if mail %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Also email the members who asked for that</span><span class="p12-option__note">{{ told.0 }} of {{ told.1 }} member{{ told.1|pluralize }} turned on emails about announcements. Only they can do that. The email says there is one, never the title or the text.</span></span></label>{% endif %}
+    <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>{{ reads|default:"Every member can read this." }} Only what you type is posted: nothing from your training, journals or measurements.</span></p>
   </main>
-  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if post %}Save changes{% else %}Post topic{% endif %}</button></div>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if post %}Save changes{% else %}{% if announcing %}Post announcement{% else %}Post topic{% endif %}{% endif %}</button></div>
 </form>
 {% endblock %}

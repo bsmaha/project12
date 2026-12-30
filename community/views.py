@@ -30,6 +30,15 @@ def _space(request, uid):
     return s
 
 
+def _words(space):
+    """What every page may say about the space it's in."""
+    kind = kinds.of(space)
+    kicker, heading = kind.heading(space)
+    runner = kind.runner(space)
+    return {"space": space, "title": kind.title(space), "kicker": kicker, "heading": heading, "short": kind.short(space), "runner": runner, "team": runner or "A moderator",
+            "above_name": kind.above_name(space), "reads": kind.reads(space), "advice": kind.advice, "stays": kind.stays(space)}
+
+
 def community_view(view):
     @functools.wraps(view)
     @never_cache
@@ -41,10 +50,10 @@ def community_view(view):
         except services.NotJoined:
             return redirect("community:join", s.uid)
         except services.ShutOut as e:
-            return render(request, P + "shut_out.html", {"title": kinds.of(s).title(s), "limit": e.restriction}, status=403)
+            return render(request, P + "shut_out.html", {**_words(s), "limit": e.restriction, "answers": services.answers(request.user, s)}, status=403)
         except (services.NoEntry, ObjectDoesNotExist) as e:  # not theirs, or gone meanwhile
             if request.method == "GET" and (closed := services.closed_to(request.user, s)):
-                return render(request, P + "closed.html", {"title": kinds.of(s).title(s), "heading": closed[0], "text": closed[1]}, status=403)
+                return render(request, P + "closed.html", {**_words(s), "why": closed[0], "texts": closed[1], "answers": services.answers(request.user, s)}, status=403)
             raise Http404 from e
     return wrapper
 
@@ -54,7 +63,7 @@ def posting(view):
 
 
 def _page(request, here, name, status=200, **ctx):
-    return render(request, P + name, {"here": here, "space": here.space, "me": here.member, "title": here.kind.title(here.space),
+    return render(request, P + name, {**_words(here.space), "here": here, "me": here.member, "strip": here.kind.strip(here.user, here.space),
                                       "unseen": services.unseen(here.member).count() if here.member else 0,
                                       "open_reports": services.reported_posts(here) if here.moderator else 0,
                                       **ctx}, status=status)
@@ -100,7 +109,7 @@ def join(request, space):
         except services.Refused as e:
             error = str(e)
     return render(request, P + "join.html", {
-        "space": space, "title": kinds.of(space).title(space), "note": note, "rules": kinds.of(space).rules(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
+        **_words(space), "note": note, "points": kinds.of(space).points(space), "rules": kinds.of(space).rules(space), "error": error, "looks": Member.LOOKS, "again": bool(old and old.name),
         "name": request.POST.get("name", old.name if old else "")[:80], "look": request.POST.get("look", old.look if old else "blue")}, status=400 if error else 200)
 
 
@@ -111,7 +120,7 @@ def guidelines(request, space):
         services.enter(request.user, space)
     except services.NotJoined:
         pass
-    return render(request, P + "guidelines.html", {"space": space, "title": kinds.of(space).title(space), "run_by": kinds.of(space).run_by(space), "rules": kinds.of(space).rules(space)})
+    return render(request, P + "guidelines.html", {**_words(space), "run_by": kinds.of(space).run_by(space), "rules": kinds.of(space).rules(space)})
 
 
 @community_view
@@ -123,7 +132,8 @@ def home(request, space):
     page = Paginator(services.topics(here, category, q), TOPICS).get_page(request.GET.get("page"))
     for t in page:
         t.label = labels.get(t.category, "")
-    return _page(request, here, "home.html", many=len(services.spaces(request.user, request)) > 1, page=page, categories=here.kind.categories, category=category, q=q,
+    others = [s for s in services.spaces(request.user, request) if s.pk != space.pk]
+    return _page(request, here, "home.html", many=bool(others), others=[{"uid": s.uid, "title": kinds.of(s).heading(s)[1]} for s in others], page=page, categories=here.kind.categories, category=category, q=q,
                  keep=urlencode({"q": q, "in": category}) + "&" if q or category else "")
 
 
@@ -182,13 +192,16 @@ def new(request, space):
         return redirect("community:home" if here.member else "community:join", space.uid)
     error, posted = "", request.POST
     key = _key(posted.get("form_key"))
+    category = posted.get("category") or request.GET.get("in", "")
+    announcing = here.announces and category == kinds.ANNOUNCEMENTS  # a form of its own
     if request.method == "POST":
         try:
-            return _to_post(services.start(request.user, space, posted.get("category", ""), posted.get("title", ""), posted.get("text", ""), key))
+            return _to_post(services.start(request.user, space, posted.get("category", ""), posted.get("title", ""), posted.get("text", ""), key, not announcing or "mail" in posted))
         except services.Refused as e:
             error = str(e)
-    choices = [c for c in here.kind.categories if here.announces or c[0] != kinds.ANNOUNCEMENTS]
-    return _page(request, here, "write.html", error=error, choices=choices, category=posted.get("category") or request.GET.get("in", ""), form_key=key,
+    choices = [c for c in here.kind.categories if c[0] != kinds.ANNOUNCEMENTS]
+    return _page(request, here, "write.html", error=error, choices=choices, category=category, announcing=announcing, form_key=key,
+                 told=services.want_news(space) if announcing else None, mail=request.method == "GET" or "mail" in posted,
                  topic_title=posted.get("title", ""), text=posted.get("text", ""), with_title=True, status=400 if error else 200)
 
 
@@ -267,13 +280,13 @@ def report(request, space, uid):
         raise Http404
     if request.method == "POST":
         try:
-            services.report(request.user, space, uid, request.POST.get("reason", ""), request.POST.get("detail", ""), "above" in request.POST)
+            services.report(request.user, space, uid, request.POST.get("reason", ""), request.POST.get("detail", ""), bool(request.POST.get("above")))
             messages.info(request, "Thank you. A moderator will look at it. The author isn't told who reported it. You see what became of it under Settings.")
             return redirect("community:post", space.uid, uid)
         except services.Refused as e:
             error = str(e)
     return _page(request, here, "report.html", post=p, reasons=Report.REASONS, reason=request.POST.get("reason", ""), detail=request.POST.get("detail", ""),
-                 above_name=here.kind.above_name(space), above="above" in request.POST, error=error, status=400 if error else 200)
+                 past=here.kind.moderates(p.author.user, space), above="above" in request.POST, error=error, status=400 if error else 200)
 
 
 @community_view
@@ -307,6 +320,26 @@ def settings(request, space):
 
 @never_cache
 @app_view(onboarded=False)
+def ask(request, space):
+    """Ask those above whoever runs the space. Not through `enter`: it's also for somebody who was removed or whose access ended."""
+    s, about, error = _space(request, space), request.GET.get("about", ""), ""
+    about = int(about) if about.isascii() and about.isdigit() and len(about) < 18 else None
+    try:
+        member = services.asks(request.user, s)
+        notice = services.decided(member, about) if about else None
+        if request.method == "POST":
+            services.ask(request.user, s, request.POST.get("text", ""), about)
+            messages.info(request, f"Sent to {kinds.of(s).above_name(s)}." + (" What comes of it shows under Replies to you." if member else ""))
+            return redirect("community:home" if member else "community:reports", s.uid)
+    except services.NoEntry as e:
+        raise Http404 from e
+    except services.Refused as e:
+        error = str(e)
+    return render(request, P + "ask.html", {**_words(s), "me": member, "notice": notice, "text": request.POST.get("text", ""), "error": error, "most": services.ASK_MAX}, status=400 if error else 200)
+
+
+@never_cache
+@app_view(onboarded=False)
 def leave(request, space):
     """Works for everybody who wrote here once, whether or not they can still come in."""
     s = _space(request, space)
@@ -317,7 +350,7 @@ def leave(request, space):
         messages.info(request, "You left the community. Your posts stay there without your name. You can delete them under Your data." if keep
                       else "What you wrote in the community is deleted." if m.left_at else "You left the community, and what you wrote there is deleted.")
         return redirect("profile")
-    return render(request, P + "leave.html", {"space": s, "title": kinds.of(s).title(s), "posts": m.posts.count(), "left": m.left_at})
+    return render(request, P + "leave.html", {**_words(s), "posts": m.posts.count(), "left": m.left_at})
 
 
 # ---- moderators ----------------------------------------------------------------------------------------------------------------
@@ -354,7 +387,7 @@ def mark(request, space, uid):
 def reports(request, space):
     here = _moderator(request, space)
     return _page(request, here, "reports.html", rows=services.open_reports(here), actions=services.log_of(here),
-                 removed=services.removed_topics(here), passes="" if here.above else here.kind.above_name(space))
+                 removed=services.removed_topics(here), passes="" if here.above or not here.acts else here.kind.above_name(space))
 
 
 @posting
@@ -368,6 +401,10 @@ def pass_up(request, space):
     services.pass_up(request.user, space, [int(x) for x in request.POST.getlist("report") if x.isascii() and x.isdigit() and len(x) < 18])
     messages.info(request, f"{kinds.of(space).above_name(space)} looks at it now.")
     return redirect("community:reports", space.uid)
+
+
+def _limit_name(words, r):
+    return words.get(r.kind, (r.get_kind_display(),))[-1]
 
 
 @community_view
@@ -384,5 +421,8 @@ def member(request, space, uid):
             _said(request, services.reset_name, space, uid)
         return redirect("community:member", space.uid, uid)
     limit, past = services.limits_of(here, m)
-    return _page(request, here, "member.html", member=m, limit=limit, past=past, kinds=[services.WARN, *Restriction.KINDS], lengths=services.LENGTHS.items(),
+    words = here.kind.limit_words
+    return _page(request, here, "member.html", member=m, limit=limit, past=[(r, _limit_name(words, r)) for r in past if not limit or r.pk != limit.pk], kinds=[(v, *words.get(v, (label, ""))[:2]) for v, label in (services.WARN, *Restriction.KINDS)],
+                 limit_name=limit and _limit_name(words, limit),
+                 lengths=services.LENGTHS.items(),
                  reported=services.times_reported(here, m), posts=services.posts_by(here, m), is_moderator=here.kind.moderates(m.user, space))

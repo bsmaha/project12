@@ -14,7 +14,7 @@ def send(claim, deliver, quiet):
     sent = 0
     since = Coalesce(OuterRef("emailed_at"), OuterRef("joined_at"))  # only who may have something new is asked for the rest
     replies = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True, created_at__gt=since))
-    topics = Exists(Topic.objects.filter(space=OuterRef("space"), category=kinds.ANNOUNCEMENTS, removed_at__isnull=True, created_at__gt=since))
+    topics = Exists(Topic.objects.filter(space=OuterRef("space"), category=kinds.ANNOUNCEMENTS, mail=True, removed_at__isnull=True, created_at__gt=since))
     for m in Member.objects.filter(Q(emails=True) & replies | Q(news=True) & topics, left_at__isnull=True, user__is_active=True, user__email_verified_at__isnull=False).select_related("user__profile", "space"):
         local, now = m.user.profile.local_now(), timezone.now()
         if quiet(local.time()):

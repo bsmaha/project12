@@ -1,0 +1,17 @@
+{% extends "project12/app/community/_layout.html" %}
+{% comment %}me: the member who asks, or none for whoever runs the space. notice: the decision it's about, or none. text, error, most{% endcomment %}
+{% block title %}Ask {{ above_name }} · {{ title }}{% endblock %}
+{% block body %}
+<form class="p12-screen p12-com p12-com-form" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% if me %}{% url 'community:home' space.uid as u %}{% else %}{% url 'community:reports' space.uid as u %}{% endif %}{% include "project12/includes/_back.html" with href=u label="Cancel" %}</header>
+  <main class="p12-screen__body"><h1 class="p12-h1">{% if not me %}Ask {{ above_name }} to step in{% elif notice %}Ask {{ above_name }} to look at it{% else %}Ask {{ above_name }}{% endif %}</h1>
+    <p class="p12-lede">{% if me %}Somebody at {{ above_name }} reads it.{% if runner %} {{ runner }} doesn't see your message, or that you sent it.{% endif %}{% else %}For something you can't or shouldn't decide alone: a threat, somebody who might be in danger, or a case about you.{% endif %}</p>
+    {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+    {% if notice %}<blockquote class="p12-com-quote"><p>{% include "project12/app/community/_decision.html" with n=notice %}</p>{% if notice.text %}<p>Reason: “{{ notice.text }}”</p>{% endif %}</blockquote>{% endif %}
+    <label class="p12-field">{% if me %}What should we know?{% else %}What happened?{% endif %}<textarea name="text" rows="6" maxlength="{{ most }}" required>{{ text }}</textarea></label>
+    <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>{% if notice %}{{ above_name }} sees your community name, this decision{% if notice.post %}, the topic it's about{% endif %} and what you write here.{% elif me %}{{ above_name }} sees your community name and what you write here.{% else %}{{ above_name }} sees what you write here and which community it is. To hand on one report, use its own button under Reports.{% endif %}{% if me %} Not your account or your training.{% endif %}</span></p>
+    <p class="p12-com-fine">Somebody in danger right now? Call your local emergency number. Nobody may see this for a while.</p>
+  </main>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">Send to {{ above_name }}</button></div>
+</form>
+{% endblock %}

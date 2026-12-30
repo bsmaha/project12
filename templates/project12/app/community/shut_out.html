@@ -6,14 +6,12 @@
   <header class="p12-topbar">{% url 'today' as u %}{% include "project12/includes/_back.html" with href=u label="Today" %}</header>
   <main class="p12-screen__body"><div class="p12-com-state">
     <span class="p12-com-state__icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-    <h1 class="p12-h1">The community is closed to you {% if limit.until %}until {{ limit.until|timezone:user.profile.tz|date:"j F" }}{% else %}for now{% endif %}</h1>
-    <p>A moderator decided this. Their reason: {{ limit.reason }}</p>
-    <p>Your training and everything else in Project12 stay as they are.</p>
+    <h1 class="p12-h1">{% if runner %}{% if limit.above %}{{ above_name }}{% else %}{{ runner }}{% endif %} removed you from this community{% else %}The community is closed to you{% endif %} {% if limit.until %}until {{ limit.until|timezone:user.profile.tz|date:"j F" }}{% else %}{% if not runner %}for now{% endif %}{% endif %}</h1>
+    <p>{% if not runner %}A moderator decided this. {% endif %}The reason: {{ limit.reason }}</p>
+    <p>{{ stays }}</p>
   </div>
-  <div class="p12-settings"><ul>
-    <li><a href="{% url 'contact' %}"><span style="flex:1"><strong>Ask for another look</strong><small>Somebody who didn't decide this reads it.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>
-    <li><a href="{% url 'data:home' %}"><span style="flex:1"><strong>Delete what you wrote</strong><small>Under Your data. Works while you're limited.</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></li>
-  </ul></div></main>
+  {% include "project12/app/community/_answers.html" %}
+  {% include "project12/app/community/_ways.html" %}</main>
   {% include "project12/includes/_tabbar.html" with active="" %}
 </div>
 {% endblock %}
