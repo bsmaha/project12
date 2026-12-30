@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from conftest import make_user
-from training import adjust, engine, planner, programs, year
+from training import adjust, engine, planner, programs, workouts, year
 from training import program_file as F
 from training.models import PlanVersion, Program, ScheduledSession, SetResult
 
@@ -281,12 +281,29 @@ def test_refusals(member, clock):
             programs.approve(member, seen, day)
     with pytest.raises(programs.Refused, match="changed since"):
         programs.approve(member, "old", clock.day)
-    type(member.profile).objects.filter(user=member).update(paused_at=timezone.now())
-    with pytest.raises(programs.Refused, match="paused"):
-        programs.approve(member, seen, clock.day)
-    type(member.profile).objects.filter(user=member).update(paused_at=None)
     member.profile.refresh_from_db()
     assert state(member) == before
+
+
+@pytest.mark.django_db
+def test_a_program_can_be_approved_while_paused_and_nothing_starts(member, clock, client_for):
+    planner.pause(member, "unwell")
+    d = load(member)
+    c = client_for(member)
+    assert c.get(reverse("own_program_preview")).context["paused"]
+    c.post(reverse("own_program_start"), {"seen": programs.token(d), "start_date": clock.day.isoformat()})
+    member.profile.refresh_from_db()
+    assert programs.current(member).pk == d.pk and member.profile.paused_at
+    ahead = list(planner.future_unstarted(member, clock.day).filter(kind="strength").order_by("date").values_list("pk", "title"))
+    assert ahead and ahead[0][1].startswith("Base")
+    s = ScheduledSession.objects.get(pk=ahead[0][0])
+    clock.day = s.date
+    with pytest.raises(workouts.Refused, match="paused"):
+        workouts.start(member, s.pk)
+    planner.resume(member)
+    workouts.start(member, s.pk)
+    s.refresh_from_db()
+    assert s.started_at
 
 
 @pytest.mark.django_db

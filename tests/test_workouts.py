@@ -217,7 +217,6 @@ def test_pain_pauses_plan_and_resume_never_makes_up(planned_user, client_for):
     c.post(reverse("workouts:stop", args=[s.pk]), {"reason": "pain"})
     planned_user.profile.refresh_from_db()
     assert planned_user.profile.paused_at
-    assert planner.extend(planned_user) == 0
     assert c.get(reverse("today")).context["day"]["state"] == "paused"
     c.post(reverse("schedule:resume"), {"reduced": "1"})
     planned_user.profile.refresh_from_db()

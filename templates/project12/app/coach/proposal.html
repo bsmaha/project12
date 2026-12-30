@@ -10,7 +10,7 @@ Context:
              checks: [str],                       fixed copy from the validator
              refused: [{what, why}],              parts the validator removed, with Project12's reason
              status: "open"|"approved"|"rejected"|"stale",
-             current_version (stale only)}
+             current_version (stale only), paused (the plan is, and approving doesn't change that)}
 For a draft of an optional feature (#27) there is no plan version, week or rows, but:
   proposal: {feature: {label, url, home_label}, changes: [{what, before, after, directions}]}
   form: only for an open draft of what was eaten (#59): the member's own version, an EatenForm. Its fields belong to the form
@@ -74,7 +74,7 @@ Forms: POST coach:decide with decision=approve|reject (+ idempotency key = propo
   {% elif proposal.status == "rejected" %}<p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag">Kept</span>Nothing changed</p>{% endif %}
   <a class="p12-btn p12-btn--primary p12-btn--block" href="{{ proposal.feature.url }}">{{ proposal.feature.home_label }}</a>
   {% elif proposal.status == "approved" %}
-  <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag p12-tag--ok">Approved</span>Now plan version {{ proposal.current_version }}</p>
+  <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag p12-tag--ok">Approved</span>{% if proposal.paused %}Your plan is still paused{% else %}Now plan version {{ proposal.current_version }}{% endif %}</p>
   <a class="p12-btn p12-btn--block" href="{% url 'plan' %}">See plan</a>
   {% elif proposal.status == "rejected" %}
   <p role="status" style="margin:0;min-height:56px;display:flex;align-items:center;gap:8px;font-weight:700"><span class="p12-tag">Kept</span>Your plan didn't change</p>

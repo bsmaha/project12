@@ -603,7 +603,7 @@ def cant_train(request, pk):
         ctx["preview_days"] = planner.preview(session, action)
     if not editable and reason not in ("pain", "unwell"):
         ctx["locked"] = True
-    ctx["can_switch"] = editable and session.kind == "strength" and not request.user.profile.paused_at
+    ctx["can_switch"] = editable and session.kind == "strength"
     return render(request, "project12/app/cant_train.html", ctx)
 
 
@@ -657,17 +657,21 @@ def calendar_days(user, start, end):
     today_d = profile.today()
     by_date = {s.date: s for s in ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end)}
     moved = {s.original_date: s for s in ScheduledSession.objects.filter(user=user, original_date__gte=start, original_date__lt=end)}
+    paused_on = profile.paused_at.astimezone(profile.tz).date() if profile.paused_at else None
     days = []
     for i in range((end - start).days):
         d = start + dt.timedelta(days=i)
         s = by_date.get(d)
         if s is not None:
             status = calendar_status(s, today_d)
+            label = calendar_label(status, s, today_d)
+            if label == "Missed" and paused_on and s.date >= paused_on:
+                label = "Paused"
             url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
                 reverse("today") if d == today_d else
-                reverse("schedule:indoor", args=[s.pk]) if s.kind == "strength" and not profile.paused_at else f"#d{s.pk}")
+                reverse("schedule:indoor", args=[s.pk]) if s.kind == "strength" else f"#d{s.pk}")
             days.append({"date": d, "kind_label": s.get_kind_display() + (f" · {s.get_place_display()}" if s.place else ""), "status": status,
-                         "status_label": calendar_label(status, s, today_d), "is_today": d == today_d, "url": url, "session": s})
+                         "status_label": label, "is_today": d == today_d, "url": url, "session": s})
         elif d in moved:
             days.append({"date": d, "kind_label": moved[d].get_kind_display(), "status": "postponed", "status_label": "Postponed",
                          "is_today": d == today_d, "url": "#"})

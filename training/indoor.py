@@ -90,12 +90,10 @@ def refusal(session, profile):
         return "Mobility days need no equipment, so there is nothing to switch."
     if session.started_at is not None or session.status != "planned":
         return "This session has already started or is closed. During a workout you can swap single exercises."
-    if profile.paused_at:
-        return "Your plan is paused. Resume it on Today before training again."
     today = profile.today()
     if session.date < today:
         offered, _ = todays_session(session.user, today)
-        if offered is None or offered.pk != session.pk:
+        if profile.paused_at or offered is None or offered.pk != session.pk:
             return "That session is in the past."
     return None
 
