@@ -69,8 +69,8 @@ class Kind:
     def reported(self, space):
         """The first open report of a space came in. Tell whoever moderates it, without what anybody wrote."""
 
-    def address(self, space, page):
-        """A link for an email."""
+    def address(self, space, page, user=None):
+        """A link for an email to `user`, or to whoever moderates."""
         return settings.PUBLIC_BASE_URL + reverse(f"community:{page}", args=[space.uid])
 
     def email(self, user, space, **facts):

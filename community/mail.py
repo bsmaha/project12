@@ -25,7 +25,7 @@ def send(claim, deliver, quiet):
         kind = kinds.of(m.space)
         d = claim(m.user, "community", f"community:{m.pk}:{local.date().isoformat()}")
         if d and deliver(d, "community", "New replies in the community", own=partial(kind.email, space=m.space), count=count, title=kind.title(m.space),
-                         link=kind.address(m.space, "notices"), settings_link=kind.address(m.space, "settings")):
+                         link=kind.address(m.space, "notices", m.user), settings_link=kind.address(m.space, "settings", m.user)):
             Member.objects.filter(pk=m.pk).update(emailed_at=now)
             sent += 1
     return sent
