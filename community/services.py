@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -109,6 +109,13 @@ def _may(user, space):
 def _joins(user, space):
     kind = kinds.of(space)
     return kind.may_enter(user, space) or kind.announces(user, space)
+
+
+def closed_to(user, space):
+    """What to tell somebody who joined this space and can't come in now (Kind.closed), or None. Nobody else learns that it exists."""
+    if _may(user, space)[0] or not Member.objects.filter(space=space, user=user, left_at__isnull=True).exists():
+        return None
+    return kinds.of(space).closed(user, space)
 
 
 def under_age(user):
@@ -392,7 +399,10 @@ def see(member, **which):
 
 
 def _inside(member, space):
-    return _may(member.user, space)[0] and not ((limit := limit_of(member)) and limit.kind == "out")
+    kind = kinds.of(space)  # who moderates is asked last: it takes longer, and nearly nobody does
+    if not (space.is_open and kind.may_enter(member.user, space) or kind.moderates(member.user, space)):
+        return False
+    return not (member.shut_out if hasattr(member, "shut_out") else (limit := limit_of(member)) and limit.kind == "out")
 
 
 def silence(members):
@@ -403,10 +413,11 @@ def silence(members):
 
 
 def silence_away(members):
-    """The same for those of a queryset who can't come in just now. Everybody is asked again every 15 minutes (tidy). A kind whose members can be
-    out and in again sooner than that calls this too, before and after the change."""
+    """The same for those of a queryset who can't come in just now. A kind whose members can be out and in again within minutes calls this too,
+    before and after the change."""
     waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
-    rows = members.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space")
+    limits = Restriction.objects.filter(Q(until__isnull=True) | Q(until__gt=timezone.now()), member=OuterRef("pk"), kind="out", lifted_at__isnull=True)
+    rows = members.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space").annotate(shut_out=Exists(limits))
     if away := [m for m in rows if not _inside(m, m.space)]:
         silence(away)
 
@@ -725,6 +736,19 @@ def dismiss(user, space, pks):
     rows.update(closed_at=timezone.now(), outcome="dismissed")
 
 
+@transaction.atomic
+def pass_up(user, space, pks):
+    """Whoever runs the space hands exactly these reports to those above them (Kind.above_name). From then on they see no more of them."""
+    here = _moderator(user, space)
+    if here.above or not here.kind.above_name(space):
+        raise NoEntry
+    rows = _reports(here).filter(pk__in=pks).select_for_update(of=("self",))
+    for r in {r.post_id: r for r in rows.select_related("post__topic", "author")}.values():
+        _log(here, "passed on report", r.post.topic if r.post else None, r.author)
+    if rows.update(upward=True, alerted_at=None):
+        transaction.on_commit(lambda: alert(space, True), robust=True)
+
+
 def times_reported(here, m):
     """None on somebody's own page: nobody learns that they were reported. Who looks into a case sees the number in that case only."""
     if m.user_id == here.user.pk:
@@ -746,7 +770,7 @@ def limits_of(here, m):
 
 def log_of(here):
     """What moderators did, without reports about the one who reads it."""
-    rows = Action.objects.filter(space=here.space).exclude(action="dismissed report", member__user=here.user)
+    rows = Action.objects.filter(space=here.space).exclude(action__in=("dismissed report", "passed on report"), member__user=here.user)
     if here.case:
         rows = rows.filter(topic__in=here.case[0])
     rows = (rows if here.above else rows.filter(above=False)).select_related("by", "topic", "member")[:30]
@@ -848,7 +872,12 @@ def tidy(now=None):
     Notice.objects.filter(created_at__lt=now - KEEP_NOTICES).delete()
     Report.objects.filter(closed_at__lt=now - KEEP_REPORTS).delete()
     Action.objects.filter(at__lt=now - KEEP_ACTIONS).delete()
-    silence_away(Member.objects)
+    slot = int(now.timestamp()) // 900 % 96  # of the day's quarter hours
+    for space in Space.objects.filter(members__left_at__isnull=True).distinct():
+        rows, kind = Member.objects.filter(space=space), kinds.of(space)
+        if kind.watched and space.is_open and kind.works(space):  # each of them once a day
+            rows = rows.annotate(slot=F("pk") % 96).filter(slot=slot)
+        silence_away(rows)
     for m in Member.objects.filter(left_at__isnull=False):
         with transaction.atomic():
             m = Member.objects.select_for_update().filter(pk=m.pk, left_at__isnull=False).first()

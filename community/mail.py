@@ -1,17 +1,21 @@
 """At most one email a day to a member who asked for them, and it only says how many new replies and announcements there are (docs/COMMUNITY.md)."""
 from functools import partial
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import kinds, services
-from .models import Member
+from .models import Member, Notice, Topic
 
 
 def send(claim, deliver, quiet):
     """Called by send_reminders with its own way to send each thing once. `quiet(local time)`: not now."""
     sent = 0
-    for m in Member.objects.filter(Q(emails=True) | Q(news=True), left_at__isnull=True, user__is_active=True, user__email_verified_at__isnull=False).select_related("user__profile", "space"):
+    since = Coalesce(OuterRef("emailed_at"), OuterRef("joined_at"))  # only who may have something new is asked for the rest
+    replies = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True, created_at__gt=since))
+    topics = Exists(Topic.objects.filter(space=OuterRef("space"), category=kinds.ANNOUNCEMENTS, removed_at__isnull=True, created_at__gt=since))
+    for m in Member.objects.filter(Q(emails=True) & replies | Q(news=True) & topics, left_at__isnull=True, user__is_active=True, user__email_verified_at__isnull=False).select_related("user__profile", "space"):
         local, now = m.user.profile.local_now(), timezone.now()
         if quiet(local.time()):
             continue

@@ -94,6 +94,8 @@
 .p12-com-was summary { font-weight: 700; cursor: pointer; min-height: 40px; display: flex; align-items: center; }
 .p12-com-was .p12-com-text { padding: 10px 12px; background: var(--p12-ground); border-radius: 10px; }
 
+.p12-com-extra { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--p12-line); overflow-wrap: anywhere; } .p12-com-extra h3 { margin: 0 0 8px; font-size: 1rem; }
+
 /* Post menu */
 .p12-com-menu { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); }
 .p12-com-menu[open] { z-index: 5; } /* the transform keeps its list below what comes later in the post */

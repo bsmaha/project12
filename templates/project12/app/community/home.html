@@ -3,7 +3,7 @@
 {% block title %}{{ title }} · Project12{% endblock %}
 {% block body %}
 <div class="p12-screen p12-screen--wide p12-com">
-  {% url 'today' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Today" %}
+  {% if many %}{% url 'community:index' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Communities" %}{% else %}{% url 'today' as u %}{% include "project12/app/community/_head.html" with back=u back_label="Today" %}{% endif %}
   <div class="p12-com-shell">
     {% include "project12/app/community/_side.html" with nav="home" %}
     <main class="p12-screen__body p12-com-main">

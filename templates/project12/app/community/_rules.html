@@ -5,3 +5,4 @@
   <li><strong>No advertising.</strong> No spam, selling or recruiting. Links show as plain text.</li>
   <li><strong>Report what breaks these rules.</strong> Moderators can remove posts and limit who writes. If you think they got it wrong, <a href="{% url 'contact' %}">write to us</a>. Somebody else looks at it again.</li>
 </ol>
+{% if rules.1 %}<div class="p12-com-text p12-com-extra"><h3>Also from {{ rules.0 }}</h3>{{ rules.1|linebreaks }}</div>{% endif %}

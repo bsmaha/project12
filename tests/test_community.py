@@ -68,7 +68,7 @@ def every_address(space, p, member):
     for name in get_resolver().namespace_dict["community"][1].reverse_dict:
         if isinstance(name, str) and name != "index":
             uid = {"topic": p.topic.uid, "reply": p.topic.uid, "follow": p.topic.uid, "mark": p.topic.uid, "member": member.uid, "unhide": member.uid}.get(name, p.uid)
-            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss") else [space.uid, uid]
+            args = [space.uid] if name in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up") else [space.uid, uid]
             yield name, reverse(f"community:{name}", args=args)
 
 
@@ -138,7 +138,7 @@ def test_two_spaces_never_reach_each_other(program, person, space, client_for):
         c = client_for(who)
         for place in (one, two, space):  # its own address, and its posts under an address they can open
             for name, address in every_address(place, p, a):
-                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss"):
+                if place is one or name not in ("home", "join", "guidelines", "new", "notices", "settings", "leave", "reports", "dismiss", "pass_up"):
                     assert (c.get(address).status_code in (404, 405)) and c.post(address, {"reason": "x", "text": "x"}).status_code == 404, (who.email, name)
     assert "Only here" not in client_for(bob).get(url("home", two), {"q": "Only"}).content.decode()
     assert Post.objects.get().removed_at is None
@@ -809,6 +809,88 @@ def test_shut_out_and_let_in_again_within_minutes_brings_nothing_back(person, sp
     assert (m.emails, m.news) == (False, False) and not s.unseen(m).filter(kind="reply").exists()
 
 
+def test_only_somebody_who_joined_hears_why_it_is_closed_to_them(program, person, client_for, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob = person("Ann", joined=False), person("Bob", joined=False)
+    program.allowed = {(ann.pk, "1")}
+    s.join(ann, one, "Ann", adult=True, agreed=True)
+    p = start(ann, one, "Only here", "Private to them")
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    program.allowed = set()
+    for name, address in every_address(one, p, me(ann, one)):
+        if name != "leave":  # that always works
+            assert client_for(bob).get(address).status_code in (404, 405), name
+            page = client_for(ann).get(address)
+            assert page.status_code in (403, 405) and "Private to them" not in page.content.decode() and "Only here" not in page.content.decode(), name
+            assert client_for(ann).post(address).status_code in (404, 405), name
+    s.leave(ann, one)
+    assert client_for(ann).get(url("home", one)).status_code == 404
+
+
+def test_whoever_runs_a_space_can_hand_a_report_to_those_above(program, person, client_for, monkeypatch, django_capture_on_commit_callbacks):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, bob, runs, top = (person(n, joined=False) for n in ("Ann", "Bob", "Runs", "Top"))
+    program.allowed, program.staff = {(u.pk, "1") for u in (ann, bob)}, {(runs.pk, "1"), (top.pk, "1")}
+    told = []
+    monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
+    monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The team", raising=False)
+    monkeypatch.setattr(type(program), "reported", lambda self, sp, upward, again: told.append(upward) or True, raising=False)
+    for u, n in ((ann, "Ann"), (bob, "Bob")):
+        s.join(u, one, n, adult=True, agreed=True)
+    p, other = start(bob, one), start(bob, one, "Another")
+    with django_capture_on_commit_callbacks(execute=True):
+        s.report(ann, one, p.uid, "abuse"); s.report(ann, one, other.uid, "spam")
+    r = Report.objects.get(post=p)
+    assert client_for(ann).post(url("pass_up", one), {"report": r.pk}).status_code == client_for(top).post(url("pass_up", one), {"report": r.pk}).status_code == 404
+    with django_capture_on_commit_callbacks(execute=True):
+        client_for(runs).post(url("pass_up", one), {"report": r.pk})
+    assert told == [False, True] and list(Report.objects.filter(upward=True)) == [r]
+    assert s.reported_posts(s.enter(runs, one)) == 1 and s.reported_posts(s.enter(top, one)) == 2
+    s.dismiss(runs, one, [r.pk])
+    assert Report.objects.get(pk=r.pk).closed_at is None  # no longer theirs to close
+
+
+def test_added_rules_come_after_the_apps_own_as_plain_text(program, person, client_for, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann = person("Ann", joined=False)
+    program.allowed = {(ann.pk, "1")}
+    monkeypatch.setattr(type(program), "rules", lambda self, sp: ("Runs", "<script>x</script> No spoilers."), raising=False)
+    for page in ("join", "guidelines"):
+        text = client_for(ann).get(url(page, one)).content.decode()
+        assert "&lt;script&gt;x" in text and "<script>x" not in text and text.index("medical advice") < text.index("No spoilers")
+
+
+def test_the_reminders_dont_ask_about_everybody_when_nothing_is_new(person, space, django_assert_max_num_queries):
+    """They run every 15 minutes. 20 members with emails on cost no more questions than one."""
+    from community import mail as community_mail
+    for n in range(20):
+        s.settings(person(f"M{n}"), space, f"M{n}", "blue", True, True)
+    quiet = lambda t: False  # noqa: E731
+    with django_assert_max_num_queries(16):
+        assert community_mail.send(None, None, quiet) == 0
+        s.tidy()
+    assert Member.objects.filter(emails=True, news=True).count() == 20
+
+
+def test_a_kind_that_watches_itself_is_still_asked_about_each_member_once_a_day(program, person, monkeypatch):
+    one = Space.objects.create(kind="test-program", ref="1")
+    people = [person(n, joined=False) for n in ("Ann", "Bob", "Cid")]
+    program.allowed = {(u.pk, "1") for u in people}
+    for u in people:
+        s.join(u, one, u.display_name + u.email[0], adult=True, agreed=True)
+        s.settings(u, one, me(u, one).name, "blue", True)
+    monkeypatch.setattr(type(program), "watched", True)
+    program.allowed, now = set(), timezone.now()
+    on = lambda: Member.objects.filter(space=one, emails=True).count()  # noqa: E731
+    for n in range(96):
+        s.tidy(now + dt.timedelta(minutes=15 * n))
+    assert on() == 0
+    Member.objects.update(emails=True)
+    Space.objects.filter(pk=one.pk).update(is_open=False)
+    s.tidy(now)  # closed: all of them at once
+    assert on() == 0
+
+
 def test_dates_are_the_readers_own(person, space, client_for):
     ann, boss = person("Ann"), person("Boss", moderator=True)
     type(ann.profile).objects.filter(user=ann).update(timezone="Pacific/Auckland")
@@ -818,3 +900,66 @@ def test_dates_are_the_readers_own(person, space, client_for):
     assert "until 11 March" in client_for(ann).get(url("home", space)).content.decode()
     page = client_for(User.objects.get(pk=boss.pk)).get(url("member", space, me(ann, space).uid)).content.decode()
     assert "until 10 Mar 2099, 16:30" in page and "UTC" not in page
+
+
+def test_a_closed_space_looks_like_none_at_all_to_everybody_who_didnt_join(program, person, client_for, monkeypatch):
+    """Same status and same page as an address that never existed, whatever they are otherwise."""
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, invited, left, elsewhere, boss = (person(n, joined=False) for n in ("Ann", "Invited", "Left", "Elsewhere", "Boss"))
+    two = Space.objects.create(kind="test-program", ref="2")
+    call_command("community", "add", boss.email)
+    program.allowed = {(u.pk, "1") for u in (ann, invited, left)} | {(elsewhere.pk, "2")}
+    for u, sp, n in ((ann, one, "Ann"), (left, one, "Lefty"), (elsewhere, two, "Else")):
+        s.join(u, sp, n, adult=True, agreed=True)
+    p = start(ann, one, "Only here", "Private to them")
+    s.leave(left, one)
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    program.allowed = {(elsewhere.pk, "2")}
+    Space.objects.filter(pk=one.pk).update(is_open=False)
+    body = lambda r: re.sub(r"csrfmiddlewaretoken.*?>|nonce=.*?>", "", r.content.decode()).replace(one.uid, "x").replace("nowhere", "x")  # noqa: E731
+    for who in (invited, left, elsewhere, User.objects.get(pk=boss.pk)):
+        c = client_for(who)
+        for name, address in every_address(one, p, me(ann, one)):
+            if name != "leave":
+                real, none = c.get(address), c.get(address.replace(one.uid, "nowhere"))
+                assert real.status_code in (404, 405) and (real.status_code, body(real)) == (none.status_code, body(none)), (who.email, name)
+    r = Client().get(url("home", one))
+    assert r.status_code == 302 and reverse("login") in r["Location"] and Client().get("/app/community/nowhere/").status_code == 302
+    assert client_for(ann).get(url("home", one)).status_code == 403
+
+
+def test_only_reports_of_the_own_queue_can_be_handed_on(program, person, client_for, monkeypatch, django_capture_on_commit_callbacks):
+    """Mixed with those of another space, outside of one's case, closed, about oneself and handed on before: only the right one goes."""
+    one, two = (Space.objects.create(kind="test-program", ref=x) for x in "12")
+    ann, bob, runs, helper, top = (person(n, joined=False) for n in ("Ann", "Bob", "Runs", "Helper", "Top"))
+    program.allowed = {(u.pk, x) for u in (ann, bob, runs) for x in "12"}
+    program.staff = {(runs.pk, "1"), (helper.pk, "1"), (top.pk, "1"), (top.pk, "2")}
+    case = {}
+    monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
+    monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The team", raising=False)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp: case.get(u.pk), raising=False)
+    for u, n in ((ann, "Ann"), (bob, "Bob"), (runs, "Runs")):
+        for sp in (one, two):
+            s.join(u, sp, n, adult=True, agreed=True)
+
+    def reported(sp, by, title):
+        p = start(by, sp, title)
+        s.report(ann, sp, p.uid, "abuse")
+        return Report.objects.get(post=p)
+    mine, outside, closed, again = (reported(one, bob, t) for t in ("Mine", "Outside", "Closed", "Again"))
+    foreign, own = reported(two, bob, "Foreign"), reported(one, runs, "About me")
+    s.dismiss(runs, one, [closed.pk]); s.pass_up(runs, one, [again.pk])
+    every = [r.pk for r in (mine, outside, closed, again, foreign, own)]
+    kept = lambda: {r.pk: (r.upward, r.closed_at, r.outcome) for r in Report.objects.exclude(pk=mine.pk)}  # noqa: E731
+    before, logged = kept(), Action.objects.count()
+    assert client_for(runs).post(url("pass_up", two), {"report": every}).status_code == 404  # not theirs
+    case[helper.pk] = ({mine.post.topic_id}, {mine.pk})
+    assert client_for(helper).post(url("pass_up", one), {"report": every}).status_code == 302
+    assert Report.objects.get(pk=mine.pk).upward and kept() == before and Action.objects.count() == logged + 1
+    here = s.enter(helper, one)
+    assert s.reported_posts(here) == 0 and not s.open_reports(here) and [a.topic_id for a in s.log_of(here)] == [mine.post.topic_id]
+    whole = s.enter(runs, one)
+    assert s.reported_posts(whole) == 1 and {a.topic.title for a in s.log_of(whole) if a.action == "passed on report"} == {"Mine", "Again"}
+    assert {r.pk for x in s.open_reports(s.enter(top, one)) for r in x["reports"]} == {mine.pk, outside.pk, again.pk, own.pk}
+    page = client_for(helper).get(url("reports", one)).content.decode()
+    assert not [t for t in ("Outside", "Closed", "Again", "Foreign", "About me") if t in page.split("<main")[1].split("</main")[0]]
