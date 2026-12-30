@@ -74,7 +74,7 @@ class PrefsStore(context: Context) : Store {
         val token = p.getString("token", null)
         val e = p.edit()
         if (token != null && !p.contains("binding")) {
-            val b = Binding((p.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER).trimEnd('/'), token, p.getString("account", null))
+            val b = Binding((p.getString("server", FIRST_SERVER) ?: FIRST_SERVER).trimEnd('/'), token, p.getString("account", null))
             e.putString("binding", JSONObject().put("origin", b.origin).put("token", b.token)
                 .put("account", b.accountId ?: JSONObject.NULL).toString())
             b.accountId?.let { a -> p.getString("written_$a", null)?.let { e.putString("written|${b.scope}", it) } }
@@ -85,7 +85,9 @@ class PrefsStore(context: Context) : Store {
     }
 
     companion object {
-        const val DEFAULT_SERVER = "https://project12.hashcp.com"
+        const val DEFAULT_SERVER = "https://p12.fit"
+        /** The default of the versions [migrate] reads: a phone that never typed an address got its token from here. */
+        const val FIRST_SERVER = "https://project12.hashcp.com"
         private val LOCK = Any()
     }
 }

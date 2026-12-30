@@ -254,7 +254,7 @@ difficulty rating gives no credit toward a step up; a skipped next-day check-in 
 Inactive stages are never entered: onboarding caps the entry stage (and says so), and stage checks report `reviewed`
 as blocked.
 
-The owner decides which stages to offer. On 2026-12-28 the owner of project12.hashcp.com chose all five, with sign-ups open, and dropped the earlier condition of a professional review first. The deployment example lists all five; the application fallback remains `1`. Activation is not a claim of review, and does not bypass member-specific progression, equipment, recovery or pain gates.
+The owner decides which stages to offer. On 2026-12-28 the owner of p12.fit chose all five, with sign-ups open, and dropped the earlier condition of a professional review first. The deployment example lists all five; the application fallback remains `1`. Activation is not a claim of review, and does not bypass member-specific progression, equipment, recovery or pain gates.
 
 To change it, set `P12_ACTIVE_STAGES` on the server and restart; no migration is needed. If a professional ever reviews a
 stage, record it in `docs/reviews/stage-N.md` (who, date, changes, rules version), then change `review` in `training/stages.py`
@@ -358,7 +358,7 @@ workout close as skipped. Logged sets, finished sessions, the saved choice and t
 later changes no plan by itself: the member reviews and applies it again.
 
 **Turning it on** is the owner's decision: set `P12_FULL_BODY=1` and restart. `deploy/update.sh` loads the exercises; on a local
-server, run `load_catalog`. The public Exercises, Program and Equipment pages then show it too (`catalog.public`). The owner of project12.hashcp.com turned it on there on 2026-12-28, without a professional review.
+server, run `load_catalog`. The public Exercises, Program and Equipment pages then show it too (`catalog.public`). The owner of p12.fit turned it on there on 2026-12-28, without a professional review.
 If there ever is one, record it in `docs/reviews/full-body.md` (who, date, changes, rules version).
 
 **Same engine.** `stages.day_specs` keeps each stage's key lift and required shoulder care first, then adds the items in
