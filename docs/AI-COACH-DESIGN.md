@@ -111,7 +111,7 @@ Recovery is available whenever a phone is connected, with or without AI. Sharing
 ## Owner decisions (16 Dec)
 
 - **No Project12 daily cap on BYOK.** It's the member's key and bill. The key page has an optional "Daily limit" (default none, editable, removable). It counts requests, not tokens or money. "Remaining" shows only when a limit is set. The member's own limit (`daily_limit` state) is kept distinct from the provider's quota (`provider_quota`). Keep server-side short-window rate, concurrency and payload limits against loops and abuse; they aren't shown as a quota. MCP rate limits are separate.
-- **Connector address: Claudia C.** The domain is `project12.hashcp.com`. Claudia C picks the MCP path and passes `connector_url` from settings; the designs show `https://project12.hashcp.com/mcp`.
+- **Connector address: Claudia C.** The domain is `p12.fit`. Claudia C picks the MCP path and passes `connector_url` from settings; the designs show `https://p12.fit/mcp`.
 - **New members can ask questions before their first workout.** Only the weekly review waits for data.
 - **Recovery works without AI.** It needs a connected phone, not a coach key; only its "Ask the coach to compare" row depends on the coach.
 - **Claudia C integrates these templates rather than rebuilding them.** This PR stays separate until #4 is merged. No deployment.
