@@ -1,6 +1,7 @@
 """The server accepts training only for the session Today offers (owner's RC review, item 2): no stacking through
 stale or direct links, sessions closed across the local day boundary, and train/stop writes serialised."""
 import datetime as dt
+from zoneinfo import ZoneInfo
 import threading
 
 import pytest
@@ -154,3 +155,17 @@ def test_set_logged_during_a_pain_stop_waits_and_is_refused(planned_user):
     target.refresh_from_db()
     assert target.status == "stopped" and target.actual is None
     assert not ClientReceipt.objects.filter(client_id="racing-tab").exists()  # never acknowledged
+
+
+@pytest.mark.django_db
+def test_today_says_when_the_workout_started_in_the_members_own_time(planned_user, client_for):
+    zone = ZoneInfo("Pacific/Kiritimati")  # 14 hours ahead of the server, so the date differs too for most of the day
+    planned_user.profile.timezone = str(zone)
+    planned_user.profile.save(update_fields=["timezone"])
+    s = strength(planned_user).first()
+    web = client_for(planned_user)
+    move(s, planned_user.profile.today(), status="planned", started_at=None)
+    ScheduledSession.objects.filter(user=planned_user, date=s.date).exclude(pk=s.pk).update(date=dt.date(2099, 1, 1))
+    web.post(reverse("workouts:start", args=[s.pk]))
+    s.refresh_from_db()
+    assert f"Started {s.started_at.astimezone(zone):%-H:%M}." in web.get(reverse("today")).content.decode()
