@@ -1,0 +1,12 @@
+{# Side menu from 900px. nav: which entry is this page. #}
+<aside class="p12-com-side" aria-label="Community menu">
+  {% if here.writes %}<a class="p12-btn p12-btn--primary" href="{% url 'community:new' space.uid %}">New topic</a>{% endif %}
+  <ul>
+    <li><a href="{% url 'community:home' space.uid %}"{% if nav == "home" %} aria-current="page"{% endif %}>Topics</a></li>
+    {% if me %}<li><a href="{% url 'community:notices' space.uid %}"{% if nav == "notices" %} aria-current="page"{% endif %}>Replies to you{% if unseen %}<b class="p12-com-count">{{ unseen }}</b>{% endif %}</a></li>
+    <li><a href="{% url 'community:settings' space.uid %}"{% if nav == "settings" %} aria-current="page"{% endif %}>Settings</a></li>{% endif %}
+    <li><a href="{% url 'community:guidelines' space.uid %}"{% if nav == "guidelines" %} aria-current="page"{% endif %}>Guidelines</a></li>
+    {% if here.moderator %}<li class="p12-com-side__mod"><a href="{% url 'community:reports' space.uid %}"{% if nav == "reports" %} aria-current="page"{% endif %}>Reports{% if open_reports %}<b class="p12-com-count p12-com-count--stop">{{ open_reports }}</b>{% endif %}</a></li>{% endif %}
+  </ul>
+  <p class="p12-com-fine">Others see your community name and what you type. Nothing else from Project12.</p>
+</aside>

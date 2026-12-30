@@ -1,18 +1,21 @@
 {% extends "project12/app/community/_layout.html" %}
 {% comment %}A new topic (choices, category, form_key), or changing a post (post). with_title, topic_title, text, error{% endcomment %}
-{% block title %}{% if post %}Change{% else %}New topic{% endif %} · {{ title }}{% endblock %}
+{% block title %}{% if post %}Edit{% else %}New topic{% endif %} · {{ title }}{% endblock %}
 {% block body %}
-<form class="p12-screen" method="post">{% csrf_token %}
-  <header class="p12-topbar">{% if post %}{% url 'community:post' space.uid post.uid as u %}{% include "project12/includes/_back.html" with href=u label="Back" %}{% else %}{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}{% endif %}</header>
+<form class="p12-screen p12-com p12-com-form" method="post">{% csrf_token %}
+  <header class="p12-topbar">{% if post %}{% url 'community:post' space.uid post.uid as u %}{% include "project12/includes/_back.html" with href=u label="Cancel" %}{% else %}{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label="Cancel" %}{% endif %}</header>
   <main class="p12-screen__body">
-    <h1 class="p12-h1">{% if not post %}New topic{% elif post.first %}Change your topic{% else %}Change your reply{% endif %}</h1>
+    <h1 class="p12-h1">{% if not post %}New topic{% elif post.first %}Edit your topic{% else %}Edit your reply{% endif %}</h1>
+    {% if post %}<p class="p12-com-fine">Your post will show “Edited”. If somebody reported it, moderators still see what it said before.</p>{% endif %}
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
     {% if post %}<input type="hidden" name="seen" value="{{ seen }}">{% endif %}
     {% if not post %}<input type="hidden" name="form_key" value="{{ form_key }}">
-    <label class="p12-field">Where it belongs<select name="category" required><option value="">Choose</option>{% for v, l in choices %}<option value="{{ v }}"{% if v == category %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endif %}
+    <fieldset class="p12-com-pick"><legend class="p12-legend">Category</legend>
+      {% for v, l in choices %}<label><input type="radio" name="category" value="{{ v }}" required{% if v == category %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>{% endif %}
     {% if with_title %}<label class="p12-field">Title<input type="text" name="title" maxlength="120" required value="{{ topic_title }}"></label>{% endif %}
-    <label class="p12-field">Your message<textarea name="text" rows="9" maxlength="5000" required>{{ text }}</textarea><span class="p12-help">Everybody who joined can read this. Nothing from your training or health records is added.</span></label>
+    <label class="p12-field">{% if with_title %}Message{% else %}Your reply{% endif %}<textarea name="text" rows="9" maxlength="5000" required>{{ text }}</textarea></label>
+    <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Every member can read this. Only what you type is posted: nothing from your training, journals or measurements.</span></p>
   </main>
-  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if post %}Save{% else %}Post{% endif %}</button></div>
+  <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if post %}Save changes{% else %}Post topic{% endif %}</button></div>
 </form>
 {% endblock %}

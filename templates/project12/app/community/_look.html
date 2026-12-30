@@ -1,2 +1,3 @@
-<fieldset class="p12-chips" style="grid-template-columns:repeat(auto-fit,minmax(88px,1fr))"><legend>Color beside your name</legend>
-  {% for v, l in looks %}<label class="p12-chip"><input type="radio" name="look" value="{{ v }}"{% if v == look %} checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</fieldset>
+{# looks, look, initial (optional) #}
+<fieldset class="p12-com-looks"><legend class="p12-legend">Colour behind your initial</legend>
+  {% for v, l in looks %}<label><input type="radio" name="look" value="{{ v }}"{% if v == look or not look and forloop.first %} checked{% endif %}><span class="p12-com-mark is-{{ v }}" aria-hidden="true">{{ initial|default:"A" }}</span><span>{{ l }}</span></label>{% endfor %}</fieldset>

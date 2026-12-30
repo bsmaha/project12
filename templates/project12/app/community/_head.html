@@ -1,0 +1,8 @@
+{# Top bar for community pages. back, back_label. On phones the bell, gear and flag stand in for the side menu, which shows from 900px. #}
+<header class="p12-topbar p12-com-bar">{% include "project12/includes/_back.html" with href=back label=back_label %}
+  {% if me or here.moderator %}<nav class="p12-com-top" aria-label="Community">
+    {% if me %}<a href="{% url 'community:notices' space.uid %}" aria-label="Replies to you{% if unseen %}, {{ unseen }} new{% endif %}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>{% if unseen %}<b class="p12-com-count">{{ unseen }}</b>{% endif %}</a>
+    <a href="{% url 'community:settings' space.uid %}" aria-label="Community settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a>{% endif %}
+    {% if here.moderator %}<a href="{% url 'community:reports' space.uid %}" aria-label="Reports{% if open_reports %}, {{ open_reports }} open{% endif %}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>{% if open_reports %}<b class="p12-com-count p12-com-count--stop">{{ open_reports }}</b>{% endif %}</a>{% endif %}
+  </nav>{% endif %}
+</header>
