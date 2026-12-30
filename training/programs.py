@@ -279,7 +279,8 @@ def rationale(t):
 # ---- starting and leaving --------------------------------------------------------------------------------------------
 
 def approve(user, seen, start):
-    """Start the draft the member previewed (`seen` is its token) on `start`. All of it or nothing. Pressing twice starts it once."""
+    """Start the draft the member previewed (`seen` is its token) on `start`. All of it or nothing. Pressing twice starts it once.
+    A paused plan stays paused: the program is in the calendar, and training waits until the member resumes."""
     with library.starting(), transaction.atomic():
         return _approve(user, seen, start)
 
@@ -294,8 +295,6 @@ def _approve(user, seen, start):
         if now and now.previous.get("seen") == seen:
             return now  # a second tap
         raise Refused("There is no program waiting. Load your file again.")
-    if profile.paused_at:
-        raise Refused("Your plan is paused, so a program can't start. It stays here until you resume your plan yourself.")
     if token(new, profile) != seen:
         raise Refused("Your draft, your plan or your settings changed since this preview. Nothing was started. This is how it looks now.")
     today = profile.today()

@@ -4,7 +4,9 @@ Rules (docs/WORKOUTS.md):
 - Rest days never move. Postponing moves a session to the next slot of the SAME kind, and every later unstarted
   session of that kind moves one slot along, so recovery spacing between strength days is kept and nothing doubles up.
 - Started, finished or skipped sessions are history and are never changed by plan revisions.
-- Pain or illness pauses the plan: no make-up sessions, no increases, review before restarting.
+- Pain or illness pauses the plan: no make-up sessions, no increases, review before restarting. A pause stops training
+  (training.workouts refuses it), not planning: the calendar goes on, and what is changed in it meanwhile is still there
+  after resuming. Only `resume` ends a pause.
 """
 import datetime as dt
 
@@ -119,7 +121,8 @@ def add_attempt(session, order, ex, sets, target, rest_seconds, **kw):
     return a
 
 
-def build_session(user, version, profile, day, kind, seq, week, day_number, exercises):
+def prescription(version, profile, day, kind, seq, week, exercises):
+    """(title, minutes, [(exercise, item)]) of one day as the plan prescribes it for this member now, or None."""
     days = version.template.get(kind) or []
     if not days:
         return None
@@ -154,12 +157,23 @@ def build_session(user, version, profile, day, kind, seq, week, day_number, exer
     if not resolved:
         return None
     minutes = spec.get("minutes") or (profile.session_minutes if kind == "strength" else 10)  # engine estimate when known
-    s = ScheduledSession.objects.create(
-        user=user, plan_version=version, date=day, kind=kind, title=spec.get("title", kind.title()), week=week,
-        day_number=day_number, seq=seq, minutes=minutes)
+    return spec.get("title", kind.title()), minutes, resolved
+
+
+def _add_attempts(session, resolved, profile):
     for order, (ex, it) in enumerate(resolved, start=1):
-        add_attempt(s, order, ex, int(it["sets"]), int(it["target"]), int(it.get("rest_seconds") or ex.default_rest_seconds),
+        add_attempt(session, order, ex, int(it["sets"]), int(it["target"]), int(it.get("rest_seconds") or ex.default_rest_seconds),
                     load=loads.carry(ex.slug, it.get("load"), profile.strength_gear))
+
+
+def build_session(user, version, profile, day, kind, seq, week, day_number, exercises):
+    found = prescription(version, profile, day, kind, seq, week, exercises)
+    if found is None:
+        return None
+    title, minutes, resolved = found
+    s = ScheduledSession.objects.create(user=user, plan_version=version, date=day, kind=kind, title=title, week=week,
+                                        day_number=day_number, seq=seq, minutes=minutes)
+    _add_attempts(s, resolved, profile)
     return s
 
 
@@ -168,7 +182,7 @@ def extend(user, until=None, start=None):
     """Create sessions after the last existing one, up to `until`. Never fills gaps (postponed origins stay empty)."""
     profile = user.profile
     version = latest_version(user)
-    if version is None or profile.paused_at:
+    if version is None:
         return 0
     today = profile.today()
     until = until or today + dt.timedelta(days=HORIZON_DAYS)
@@ -178,6 +192,9 @@ def extend(user, until=None, start=None):
     from . import programs
     day = programs.not_before(user, day)
     seqs = {k: existing.filter(kind=k).count() for k in ("strength", "mobility")}
+    newest = existing.filter(kind="strength").order_by("-seq").values_list("seq", flat=True).first()
+    if newest is not None:
+        seqs["strength"] = max(seqs["strength"], newest + 1)  # a day turned into recovery doesn't repeat the workout after it
     anchor = plan_anchor(user)
     exercises = exercises_for(user)
     made = 0
@@ -198,11 +215,11 @@ def ensure_horizon(user):
     withdraw_full_body(user)
     withdraw_overhead(user)
     profile = user.profile
-    if profile.paused_at or not profile.onboarded_at:
+    if not profile.onboarded_at:
         return
     last = ScheduledSession.objects.filter(user=user).order_by("-date").values_list("date", flat=True).first()
     if last is None or last < profile.today() + dt.timedelta(days=MIN_AHEAD_DAYS):
-        extend(user)
+        extend(user, start=profile.today() if profile.paused_at else None)  # no missed workouts are made up for a pause
 
 
 def future_unstarted(user, from_date):
@@ -486,7 +503,7 @@ def skip(session, reason=""):
 @transaction.atomic
 def shorten(session):
     """Approved shorter variant: one set of each exercise. Only before the session starts."""
-    if session.started_at:
+    if session.started_at or session.short:
         return
     for a in session.attempts.all():
         a.sets.filter(number__gt=1, status="pending").delete()
@@ -495,6 +512,26 @@ def shorten(session):
     session.short = True
     session.minutes = max(5, session.minutes // 2)
     session.save(update_fields=["short", "minutes"])
+
+
+def recovery(session):
+    """What this strength session would be as a recovery day: the plan's own mobility day, or None if there is none."""
+    if session.kind != "strength":
+        return None
+    return prescription(session.plan_version, session.user.profile, session.date, "mobility", 0, session.week, exercises_for(session.user))
+
+
+@transaction.atomic
+def recover(session):
+    """This day becomes a recovery day: mobility instead of strength. Only before the session starts."""
+    found = None if session.started_at else recovery(session)
+    if found is None:
+        raise ValueError("no recovery day for this session")
+    session.attempts.all().delete()
+    session.title, session.minutes, resolved = found
+    session.kind, session.short, session.place, session.planned = "mobility", False, "", {}
+    session.save(update_fields=["title", "minutes", "kind", "short", "place", "planned"])
+    _add_attempts(session, resolved, session.user.profile)
 
 
 @transaction.atomic
@@ -510,12 +547,13 @@ def pause(user, reason, session=None):
 @transaction.atomic
 def restart(user, reduced=False, reason="paused"):
     """Missed days stay as skipped records; the plan continues from today at the same level, optionally reduced.
-    Never makes up missed sessions and never increases anything."""
+    Never makes up missed sessions and never increases anything. The sessions ahead stay as they are, with every change
+    the member made or approved in them."""
     profile = user.profile
     today = profile.today()
     ScheduledSession.objects.filter(user=user, date__lt=today, status="planned", started_at__isnull=True).update(
         status="skipped", status_reason=reason)
-    regenerate(user, None, today)
+    extend(user, start=today)
     if reduced:
         for s in future_unstarted(user, today).filter(kind="strength").order_by("date")[:3]:
             shorten(s)

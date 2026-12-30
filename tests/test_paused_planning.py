@@ -1,0 +1,162 @@
+"""A paused plan prevents training, not planning: coming workouts can be changed and approved, nothing but the member's own
+resume ends the pause, and what was changed is still there afterwards."""
+import datetime as dt
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from coach import proposals
+from coach.models import CoachProposal
+from training import adjust, engine, indoor, planner, safety, workouts
+from training.models import ScheduledSession, SetResult
+
+pytestmark = pytest.mark.django_db
+DAY = dt.timedelta(days=1)
+
+
+@pytest.fixture
+def paused(planned_user):
+    planner.pause(planned_user, "pain")
+    return planned_user
+
+
+def ahead(user, kind="strength"):
+    return list(planner.future_unstarted(user, user.profile.today() + DAY).filter(kind=kind).order_by("date"))
+
+
+def draft(user, *ops, key="paused-draft-1", source="byok"):
+    return proposals.create(user, source, key, {"plan_version": planner.latest_version(user).number, "rationale": "Easier while it hurts.", "operations": list(ops)})
+
+
+def is_paused(user):
+    return type(user.profile).objects.get(user=user).paused_at is not None
+
+
+def doses(session):
+    return [(a.exercise.slug, a.sets_planned, a.target, a.sets.count()) for a in session.attempts.select_related("exercise")]
+
+
+def test_ai_changes_are_approved_without_resuming_and_survive_it(paused, client_for, settings):
+    settings.PROJECT12_COACH_ENABLED = True
+    easy, rest, swap, moved = ahead(paused)[:4]
+    a = next(x for s in (swap, moved) for x in s.attempts.all() if x.exercise.slug == "incline-push-up")
+    swap, moved = a.session, next(s for s in (swap, moved) if s.pk != a.session_id)
+    was = moved.date
+    p = draft(paused, {"op": "shorten", "session_id": easy.pk}, {"op": "recovery", "session_id": rest.pk},
+              {"op": "swap", "session_id": swap.pk, "exercise": "incline-push-up", "alternative": "wall-push-up"})
+    assert len(p.operations) == 3 and not p.refused
+    c = client_for(paused)
+    assert c.get(reverse("coach:proposal", args=[p.pk])).context["proposal"]["paused"]
+    c.post(reverse("coach:decide", args=[p.pk]), {"decision": "approve"})
+    p.refresh_from_db()
+    assert p.status == "applied" and is_paused(paused)
+    proposals.apply(paused, draft(paused, {"op": "postpone", "session_id": moved.pk}, key="paused-draft-2").pk)
+    assert is_paused(paused)
+
+    c.post(reverse("schedule:resume"))
+    assert not is_paused(paused)
+    for s in (easy, rest, swap, moved):
+        s.refresh_from_db()
+    assert easy.short and all(d[1] == d[3] == 1 for d in doses(easy))
+    assert rest.kind == "mobility" and all(safety.is_mobility(d[0]) for d in doses(rest)) and doses(rest)
+    assert "wall-push-up" in [d[0] for d in doses(swap)] and moved.date > was
+
+
+def test_nothing_can_be_trained_until_the_member_resumes(paused):
+    today = paused.profile.today()
+    s = ahead(paused)[0]
+    ScheduledSession.objects.filter(user=paused, date=today).delete()
+    ScheduledSession.objects.filter(pk=s.pk).update(date=today)
+    proposals.apply(paused, draft(paused, {"op": "shorten", "session_id": s.pk}).pk)
+    with pytest.raises(workouts.Refused, match="paused"):
+        workouts.start(paused, s.pk)
+    with pytest.raises(workouts.Refused, match="paused"):
+        workouts.log_set(paused, SetResult.objects.filter(attempt__session=s).first().pk, actual=3)
+    planner.resume(paused)
+    workouts.start(paused, s.pk)
+    s.refresh_from_db()
+    assert s.started_at and s.short
+
+
+def test_a_draft_from_before_the_pause_can_still_be_approved(planned_user):
+    s = ahead(planned_user)[0]
+    p = draft(planned_user, {"op": "shorten", "session_id": s.pk})
+    planner.pause(planned_user, "unwell")
+    proposals.apply(planned_user, p.pk)
+    s.refresh_from_db()
+    assert s.short and is_paused(planned_user)
+
+
+def test_no_step_up_while_paused_not_for_an_ai_and_not_by_hand(planned_user, client_for):
+    from tests.test_adjust import two_rows
+    two_rows(planned_user)
+    up = next(s for s in adjust.suggestions(planned_user) if s["kind"] == "progress")
+    planner.pause(planned_user, "pain")
+    assert all(adjust.ai_may_accept(s) for s in adjust.suggestions(planned_user))
+    with pytest.raises(adjust.Stale):
+        adjust.decide(planned_user, up["key"], accept=True)
+    version = planner.latest_version(planned_user).number
+    client_for(planned_user).post(reverse("plan_adjust"), {"key": up["key"], "decision": "accept"})
+    with pytest.raises(proposals.Invalid):
+        draft(planned_user, {"op": "accept_suggestion", "suggestion_key": up["key"]})
+    with pytest.raises(proposals.Invalid):
+        draft(planned_user, {"op": "resume"})
+    assert planner.latest_version(planned_user).number == version and is_paused(planned_user)
+    assert engine.stage_status(planned_user)["decision"] == "paused"
+
+
+def test_recovery_only_replaces_a_strength_day_that_has_not_started(planned_user):
+    mobility, s = ahead(planned_user, "mobility")[0], ahead(planned_user)[0]
+    with pytest.raises(proposals.Invalid, match="already a recovery day"):
+        draft(planned_user, {"op": "recovery", "session_id": mobility.pk})
+    p = draft(planned_user, {"op": "recovery", "session_id": s.pk})
+    ScheduledSession.objects.filter(pk=s.pk).update(started_at=timezone.now(), status="in_progress")
+    with pytest.raises(proposals.Stale):
+        proposals.apply(planned_user, p.pk)
+    s.refresh_from_db()
+    assert s.kind == "strength" and CoachProposal.objects.get(pk=p.pk).status == "stale"
+
+
+def test_a_long_pause_keeps_a_plan_ahead_and_makes_nothing_up(paused, client_for):
+    today = paused.profile.today()
+    ScheduledSession.objects.filter(user=paused).delete()  # as after a pause longer than the calendar reached
+    planner.ensure_horizon(paused)
+    found = ScheduledSession.objects.filter(user=paused)
+    assert found.filter(date__gte=today + 14 * DAY).exists() and not found.filter(date__lt=today).exists()
+    assert is_paused(paused)
+    assert client_for(paused).get(reverse("plan")).status_code == 200
+
+
+def test_days_in_the_pause_are_not_missed(paused, client_for):
+    type(paused.profile).objects.filter(user=paused).update(paused_at=timezone.now() - 20 * DAY)
+    paused.profile.refresh_from_db()
+    s = ahead(paused)[0]
+    ScheduledSession.objects.filter(user=paused, date=paused.profile.today() - DAY).delete()
+    ScheduledSession.objects.filter(pk=s.pk).update(date=paused.profile.today() - DAY)
+    days = [d for w in client_for(paused).get(reverse("plan")).context["weeks"] for d in w["days"]]
+    assert next(d for d in days if d["date"] == paused.profile.today() - DAY)["status_label"] == "Paused"
+    assert not [x for x in adjust.suggestions(paused) if x["kind"] in ("frequency", "restart")]
+
+
+def test_settings_changed_in_a_pause_keep_the_plan_ahead(paused):
+    planner.revise_from_settings(paused)
+    assert ahead(paused) and is_paused(paused)
+
+
+def test_an_indoor_alternative_can_be_planned_while_paused(paused):
+    s = ahead(paused)[0]
+    seen = indoor.build(s, paused.profile, "bodyweight")["digest"]
+    indoor.switch(paused, s.pk, "bodyweight", seen)
+    planner.resume(paused, reduced=True)
+    s.refresh_from_db()
+    assert s.place == "bodyweight" and s.short
+
+
+def test_a_gentle_restart_does_not_halve_a_short_session_twice(paused):
+    s = ahead(paused)[0]
+    planner.shorten(s)
+    minutes = s.minutes
+    planner.resume(paused, reduced=True)
+    s.refresh_from_db()
+    assert s.minutes == minutes

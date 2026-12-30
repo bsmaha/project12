@@ -11,8 +11,8 @@ from accounts.models import Profile
 from training import adjust, engine, planner, safety
 from training.models import PullupTest, ScheduledSession
 
-CONTEXT_VERSION = "project12.coach_context.v4"
-CONTEXT_VERSION_SHORT = "4"
+CONTEXT_VERSION = "project12.coach_context.v5"
+CONTEXT_VERSION_SHORT = "5"
 HISTORY_DAYS = 14  # the consent page promises "last 14 days of sessions"
 UPCOMING_DAYS = 14
 NOTE_CHARS = 240
@@ -54,6 +54,8 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
             "stage": version.stage if version else None,
             "paused": paused,
             "pause_reason": profile.pause_reason if paused else None,
+            "training_allowed": not paused,
+            "planning_allowed": True,
         },
         "profile": {
             "current_pullups": profile.current_pullups,
@@ -66,12 +68,15 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
         "rules": [
             "You may only PROPOSE changes. The member reviews and applies them on the website.",
             "Allowed changes: shorten a planned session, postpone a planned session, swap an exercise in a planned "
-            "session for one of its listed alternatives, accept an open suggestion whose 'ai_may_accept' is true (each "
+            "session for one of its listed alternatives, turn a planned strength session into a recovery day of easy "
+            "mobility, accept an open suggestion whose 'ai_may_accept' is true (each "
             "of those makes the plan easier or gentler).",
             "Stage moves up, harder variants and step-ups are the app's deterministic decisions from the member's "
             "logged evidence ('stage'). Explain them; never propose them.",
             "Never increase sets, reps or seconds. Progression only happens through the app's own criteria.",
-            "After a pain or illness stop the plan is paused: propose nothing that resumes or adds training.",
+            "After a pain or illness stop the plan is paused. A pause stops training, not planning: you may still propose the allowed "
+            "changes to coming sessions, and the member may approve them. That never resumes the plan. Only the member resumes it, on "
+            "Today, so never tell them to train while it is paused, and propose nothing that adds training.",
             "A session whose 'place' is 'indoor' or 'bodyweight' was an alternative the member chose for that day. It is "
             "training done, but never evidence of pull-up ability or of readiness for the next stage.",
             "This is not medical advice. Recommend a qualified professional for pain, injury or illness.",
@@ -93,7 +98,8 @@ def build(user, include_notes=False, include_health=False, today=None, days=HIST
     history = []
     for s in past:
         missed = s.status == "planned" and s.started_at is None
-        row = {"session_id": s.pk, "date": s.date.isoformat(), "kind": s.kind, "status": "missed" if missed else s.status, "reason": s.status_reason or None,
+        reason = "paused" if missed and paused and s.date >= profile.paused_at.astimezone(profile.tz).date() else s.status_reason
+        row = {"session_id": s.pk, "date": s.date.isoformat(), "kind": s.kind, "status": "missed" if missed else s.status, "reason": reason or None,
                "short": s.short, "place": s.place or "as planned", "difficulty": s.difficulty or None, "discomfort": s.discomfort or None,
                "exercises": _attempt_rows(s)}
         if include_notes and s.note:

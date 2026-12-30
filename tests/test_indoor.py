@@ -241,7 +241,7 @@ def test_a_changed_preview_is_refused():
     assert not s.place and items(s) == before
 
 
-def test_not_started_paused_mobility_past_or_someone_elses(client_for):
+def test_not_started_mobility_past_or_someone_elses(client_for):
     u, other = member(0), member(0, "b@example.com")
     s = first(u)
     url = reverse("schedule:indoor", args=[s.pk])
@@ -252,11 +252,6 @@ def test_not_started_paused_mobility_past_or_someone_elses(client_for):
     mobility = ScheduledSession.objects.filter(user=u, kind="mobility", date__gt=u.profile.today()).first()
     with pytest.raises(workouts.Refused, match="Mobility"):
         indoor.switch(u, mobility.pk, "bodyweight", "")
-    planner.pause(u, "pain")
-    with pytest.raises(workouts.Refused, match="paused"):
-        indoor.switch(u, s.pk, "bodyweight", seen)
-    assert client_for(u).get(url).status_code == 302
-    type(u.profile).objects.filter(user=u).update(paused_at=None, pause_reason="")
     workouts.start(u, s.pk)
     with pytest.raises(workouts.Refused, match="started"):
         indoor.switch(u, s.pk, "bodyweight", seen)

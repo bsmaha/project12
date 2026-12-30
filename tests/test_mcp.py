@@ -301,7 +301,7 @@ def test_a_draft_changes_nothing_until_the_member_applies_it(on, planned_user, c
 
 
 @pytest.mark.django_db
-def test_drafts_cannot_step_up_touch_a_paused_plan_or_use_a_stale_version(on, planned_user):
+def test_drafts_cannot_step_up_or_use_a_stale_version(on, planned_user):
     tok, _ = connect(planned_user)
     t = tok["access_token"]
     _s, args = _shorten(planned_user, key="stale-0001")
@@ -310,10 +310,22 @@ def test_drafts_cannot_step_up_touch_a_paused_plan_or_use_a_stale_version(on, pl
     bad = {**_shorten(planned_user, key="bad-00001")[1], "operations": [{"op": "add_sets", "session_id": 1, "exercise": None,
                                                                           "alternative": None, "suggestion_key": None}]}
     assert result(call(t, "draft_plan_adjustment", bad))["isError"]
+
+
+@pytest.mark.django_db
+def test_a_paused_plan_can_be_changed_by_draft_and_stays_paused(on, planned_user, client_for):
     planner.pause(planned_user, "pain")
-    _s, args = _shorten(planned_user, key="pause-0001")
-    msg = result(call(t, "draft_plan_adjustment", args))["structuredContent"]["message"]
-    assert "paused" in msg
+    t = connect(planned_user)[0]["access_token"]
+    rules = result(call(t, "get_plan_constraints", {}))["structuredContent"]
+    assert (rules["plan"]["paused"], rules["plan"]["training_allowed"], rules["plan"]["planning_allowed"]) == (True, False, True) and rules["upcoming"]
+    s, args = _shorten(planned_user, key="pause-0001")
+    args["operations"][0]["op"] = "recovery"
+    out = result(call(t, "draft_plan_adjustment", args))["structuredContent"]
+    assert out["status"] == "pending" and "paused" in out["note"]
+    client_for(planned_user).post(reverse("coach:decide", args=[out["draft_id"]]), {"decision": "approve"})
+    s.refresh_from_db()
+    planned_user.profile.refresh_from_db()
+    assert s.kind == "mobility" and planned_user.profile.paused_at
 
 
 # ---- revocation, AI off, account deletion ------------------------------------------------------------------------------

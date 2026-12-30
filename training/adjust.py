@@ -11,7 +11,8 @@ Suggestion kinds:
 - maintain: the goal is reached; switch to a maintenance plan (or set a new goal in Profile).
 - frequency: many missed strength days lately; offer two days a week instead of three.
 - restart: two weeks or more without training; reduced restart.
-Paused for pain or illness: no suggestions at all. Resuming is the member's own choice (planner.resume).
+Paused for pain or illness: only suggestions that make the plan easier, and accepting one never resumes it. Resuming is
+the member's own choice (planner.resume), and that page offers the gentle restart itself.
 """
 import datetime as dt
 
@@ -135,7 +136,7 @@ def ai_may_accept(s):
 
 def suggestions(user):
     profile = Profile.objects.get(user=user)
-    if profile.paused_at or not profile.onboarded_at:
+    if not profile.onboarded_at:
         return []
     versions = list(PlanVersion.objects.filter(user=user).order_by("-number"))
     if not versions:
@@ -154,7 +155,7 @@ def suggestions(user):
     last_trained = last_trained or versions[-1].effective_date  # never trained yet: count from the plan's start
     if own:
         last_trained = max(last_trained, dt.date.fromisoformat(own["starts"]))
-    if (today - last_trained).days >= ABSENCE_DAYS:
+    if not profile.paused_at and (today - last_trained).days >= ABSENCE_DAYS:
         out.append({"key": f"restart:{last_trained.isoformat()}", "kind": "restart", "title": "Restart gently",
                     "text": f"It's been {(today - last_trained).days} days since your last session or the start of your plan. Missed days stay "
                             "in your history as skipped; your next three strength sessions are one set of each exercise.",
@@ -194,7 +195,7 @@ def suggestions(user):
     freq = None if own else _frequency_suggestion(user, profile, today, version)
     if freq:
         out.append(freq)
-    return [s for s in out if s["key"] not in answered]
+    return [s for s in out if s["key"] not in answered and (not profile.paused_at or ai_may_accept(s))]
 
 
 def _spread_pair(days):
@@ -210,6 +211,8 @@ def _frequency_suggestion(user, profile, today, version):
         return None
     since = today - dt.timedelta(days=MISSED_LOOKBACK_DAYS)
     past = ScheduledSession.objects.filter(user=user, kind="strength", date__gte=since, date__lt=today)
+    if profile.paused_at:  # days during the pause weren't missed
+        past = past.filter(date__lt=profile.paused_at.astimezone(profile.tz).date())
     total = past.count()
     missed = past.filter(started_at__isnull=True).exclude(status_reason__in=["pain", "unwell", "paused"]).count()
     if missed < MISSED_MIN or missed * 2 < total:

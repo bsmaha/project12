@@ -158,7 +158,7 @@ Before anything is applied, each suggestion has a **Now / After** preview. `adju
 - records the decision under a unique key, so a double tap or replay does nothing.
 
 All of this happens in one transaction. Past sessions and logged sets never change. A pain pause cannot be approved
-away.
+away: while paused only suggestions that make the plan easier are offered, and accepting one leaves the plan paused.
 
 Settings changes (goal, equipment, days, minutes) follow the same path:
 - A change that removes what the current stage needs (the high bar, or a new overhead restriction) rebuilds the plan at
@@ -174,7 +174,7 @@ Settings changes (goal, equipment, days, minutes) follow the same path:
 |---|---|
 | Missed days | stay in history as skipped; nothing is made up, and they are not counted as weakness |
 | Away ≥ 14 days | "Review after time away", then a gentle restart (one set of each exercise for three sessions) |
-| Vacation | Pause; Resume regenerates future sessions from today |
+| Vacation, pain, illness | Pause: nothing can be trained, and the calendar goes on. The member and an AI's approved drafts can still change coming sessions, only to easier ones. Resume keeps those changes and skips the days in between |
 | Repeated missed days | frequency review (3 → 2 days), never more days |
 | Ambitious goal or near date | no extra load, frequency or volume |
 | Short on time | 10-minute sessions keep the key lift and required shoulder care, and list what was left out |
