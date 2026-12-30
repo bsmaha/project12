@@ -1,6 +1,7 @@
 """The community (#87, docs/COMMUNITY.md). A Space is one community with its own members, names, posts and moderators. Nothing in one can
 be reached from another. Nothing here reads or holds workouts, health, meals, photos or any other private entry."""
 import secrets
+import string
 import uuid
 
 from django.conf import settings
@@ -12,7 +13,7 @@ from django.utils import timezone
 
 def make_uid():
     """What addresses in the app show. Row numbers would tell how many there are."""
-    return secrets.token_urlsafe(9)
+    return "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))  # never a leading "-", which a command would read as an option
 
 
 class Space(models.Model):
