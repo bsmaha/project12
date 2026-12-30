@@ -69,7 +69,7 @@ def accept_terms(request):
         terms.record(request.user)
         return redirect(nxt or "today")
     return render(request, "project12/account/accept_terms.html", {"form": form, "next": nxt,
-                                                                    "changed": request.user.terms_acceptances.exists()})
+                                                                    "changed": request.user.terms_acceptances.exists(), "parts": terms.parts()})
 
 
 @login_required

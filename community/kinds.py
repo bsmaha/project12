@@ -36,10 +36,18 @@ def all_kinds():
     return list(_kinds.values())
 
 
+def any_on():
+    return any(k.is_on() for k in all_kinds())
+
+
 class Kind:
     """The answers when nobody gave any: closed. A kind overrides what it needs."""
 
     categories = CATEGORIES
+
+    def is_on(self):
+        """Whether this installation has its switch on. With any of them on, the Terms of Use have the part about a community (community/apps.py)."""
+        return False
 
     def title(self, space):
         return "Community"
@@ -179,6 +187,9 @@ def everyone():
 
 class Members(Kind):
     """The one community of everybody with an account here."""
+
+    def is_on(self):
+        return bool(settings.P12_COMMUNITY)
 
     def may_enter(self, user, space):
         return bool(settings.P12_COMMUNITY and user.is_active and (user.email_verified_at or user.is_staff))

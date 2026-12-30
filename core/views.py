@@ -122,7 +122,7 @@ def safety(request):
 
 def terms(request):
     from accounts import terms as t
-    return render(request, "project12/public/terms.html", {"terms_version": t.VERSION})
+    return render(request, "project12/public/terms.html", {"terms_version": t.VERSION, "parts": t.parts()})
 
 
 @require_GET

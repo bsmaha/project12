@@ -80,7 +80,7 @@ Written for Project12. The owner's Dogear, ChapterWiz and SalvageFlow have commu
 
 ## Before it opens
 1. The design is approved and built.
-2. The owner agrees to the guidelines, the 18+ rule and the times above, and the Terms of Use mention the community. A new Terms version asks every member to accept it.
+2. The owner agrees to the guidelines, the 18+ rule, the times above and the part about the community in the Terms of Use. That part is in the text only while a community is switched on. **Switching it on changes the Terms:** every member is asked to accept it before they next use the app, also those who never join. Switching it off and on again asks nobody who accepted it. The wording is `templates/project12/public/terms_community.html`; a change that matters needs a new version in `community/apps.py`.
 3. A moderator is named, and `P12_ADMIN_EMAIL` and the contact form work.
 
 Tests: `tests/test_community.py`, `tests/e2e/test_community_browser.py`.
