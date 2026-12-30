@@ -657,7 +657,6 @@ def calendar_days(user, start, end):
     today_d = profile.today()
     by_date = {s.date: s for s in ScheduledSession.objects.filter(user=user, date__gte=start, date__lt=end)}
     moved = {s.original_date: s for s in ScheduledSession.objects.filter(user=user, original_date__gte=start, original_date__lt=end)}
-    paused_on = profile.paused_at.astimezone(profile.tz).date() if profile.paused_at else None
     days = []
     for i in range((end - start).days):
         d = start + dt.timedelta(days=i)
@@ -665,7 +664,7 @@ def calendar_days(user, start, end):
         if s is not None:
             status = calendar_status(s, today_d)
             label = calendar_label(status, s, today_d)
-            if label == "Missed" and paused_on and s.date >= paused_on:
+            if label == "Missed" and planner.in_pause(s, profile):
                 label = "Paused"
             url = reverse("workouts:recap", args=[s.pk]) if (s.started_at or s.status == "skipped" or d < today_d) else (
                 reverse("today") if d == today_d else

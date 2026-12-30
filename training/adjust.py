@@ -212,7 +212,7 @@ def _frequency_suggestion(user, profile, today, version):
     since = today - dt.timedelta(days=MISSED_LOOKBACK_DAYS)
     past = ScheduledSession.objects.filter(user=user, kind="strength", date__gte=since, date__lt=today)
     if profile.paused_at:  # days during the pause weren't missed
-        past = past.filter(date__lt=profile.paused_at.astimezone(profile.tz).date())
+        past = past.filter(date__lt=planner.paused_on(profile))
     total = past.count()
     missed = past.filter(started_at__isnull=True).exclude(status_reason__in=["pain", "unwell", "paused"]).count()
     if missed < MISSED_MIN or missed * 2 < total:

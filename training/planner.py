@@ -534,6 +534,21 @@ def recover(session):
     _add_attempts(session, resolved, session.user.profile)
 
 
+def paused_on(profile):
+    """The member's local day on which the current pause began, or None."""
+    return profile.paused_at.astimezone(profile.tz).date() if profile.paused_at else None
+
+
+def in_pause(session, profile):
+    """Whether this past day went by untrained because the plan was paused. It wasn't missed, now or after resuming."""
+    if session.started_at:
+        return False
+    if session.status == "skipped":
+        return session.status_reason == "paused"
+    since = paused_on(profile)
+    return session.status == "planned" and since is not None and since <= session.date < profile.today()
+
+
 @transaction.atomic
 def pause(user, reason, session=None):
     profile = user.profile
@@ -563,6 +578,10 @@ def restart(user, reduced=False, reason="paused"):
 def resume(user, reduced=False):
     """Restart after a pain or illness pause, explicitly chosen by the user."""
     profile = user.profile
+    since = paused_on(profile)
+    if since:  # what was missed before the pause stays missed; `restart` marks only the days in it as paused
+        ScheduledSession.objects.filter(user=user, date__lt=since, status="planned", started_at__isnull=True).update(
+            status="skipped", status_reason="missed")
     profile.paused_at = None
     profile.pause_reason = ""
     profile.save(update_fields=["paused_at", "pause_reason"])
