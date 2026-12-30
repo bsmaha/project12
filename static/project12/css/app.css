@@ -457,3 +457,8 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 /* Shared programs on the Program page */
 .p12-shared { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .p12-shared > article { align-content: start; overflow-wrap: anywhere; }
+
+/* Community row on Today (#87): only when the community is open to this member */
+.p12-com-todayrow a { min-height: 68px; }
+.p12-com-todayrow__icon { width: 40px; height: 40px; border-radius: 12px; background: var(--p12-blue-tint); color: var(--p12-blue-deep); display: grid; place-items: center; flex: none; }
+.p12-com-todayrow .p12-com-count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--p12-blue); color: #fff; font-size: .8125rem; font-weight: 800; display: inline-grid; place-items: center; }

@@ -758,7 +758,7 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
         s.join(u, one, n, adult=True, agreed=True)
     case, other = start(bob, one, "The case"), start(cid, one, "Private to them")
     elsewhere = reply(bob, other, "Bob elsewhere")
-    s.report(ann, one, case.uid, "abuse"); s.report(ann, one, other.uid, "spam")
+    s.report(ann, one, case.uid, "abuse"); s.report(ann, one, other.uid, "spam"); s.report(ann, one, elsewhere.uid, "spam")
     r = Report.objects.get(post=case)
     monkeypatch.setattr(type(program), "case", lambda self, u, sp: ({case.topic_id}, {r.pk}), raising=False)
     monkeypatch.setattr(type(program), "announces", lambda self, u, sp: False, raising=False)
@@ -766,9 +766,55 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
     pages = [c.get(url("home", one)), c.get(url("home", one), {"q": "Private"}), c.get(url("reports", one)), c.get(url("topic", one, case.topic.uid)), c.get(url("member", one, me(bob, one).uid))]
     assert {x.status_code for x in pages} == {200} and not [x for x in pages if "Private to them" in x.content.decode() or "Bob elsewhere" in x.content.decode()]
     assert "The case" in pages[2].content.decode()
+    for above in (False, True):  # set by whoever runs it, or by somebody above them for another report: no limit says which case it belongs to
+        Restriction.objects.create(member=me(bob, one), kind="out", reason="An earlier one", above=above, lifted_at=timezone.now())
+        now = Restriction.objects.create(member=me(bob, one), kind="read", reason="About something else", above=above)
+        page = c.get(url("member", one, me(bob, one).uid)).content.decode()
+        assert "1 reported post" in page and "End it now" in page
+        assert "About something else" not in page and "An earlier one" not in page and "Earlier limits" not in page
+        with monkeypatch.context() as whole:
+            whole.setattr(type(program), "case", lambda self, u, sp: None, raising=False)
+            page = c.get(url("member", one, me(bob, one).uid)).content.decode()
+            assert "About something else" in page and "An earlier one" in page
+        now.delete()
+    here = s.enter(top, one)
+    assert (s.reported_posts(here), s.times_reported(here, me(bob, one))) == (1, 1)  # not even the number says that there is more
     for name, uid in (("topic", other.topic.uid), ("post", elsewhere.uid), ("member", me(cid, one).uid)):
         assert c.get(url(name, one, uid)).status_code == 404
     assert c.post(url("remove", one, elsewhere.uid), {"reason": "x"}).status_code == c.post(url("mark", one, other.topic.uid), {"what": "pinned", "on": "1"}).status_code == 404
     s.dismiss(top, one, list(Report.objects.values_list("pk", flat=True)))
-    assert Report.objects.get(closed_at__isnull=True).post_id == other.pk
+    assert set(Report.objects.filter(closed_at__isnull=True).values_list("post", flat=True)) == {other.pk, elsewhere.pk}
     assert c.post(url("join", one), {"name": "Top", "adult": "1", "agree": "1"}).status_code == 404  # looking isn't joining
+
+
+def test_a_warning_tells_the_member_and_limits_nothing(person, space, client_for):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    c = client_for(boss)
+    c.post(url("member", space, me(ann, space).uid), {"what": "limit", "kind": "warn", "days": "7", "reason": ""})
+    assert not Notice.objects.exists()  # no reason
+    c.post(url("member", space, me(ann, space).uid), {"what": "limit", "kind": "warn", "days": "7", "reason": "Please be kind"})
+    page = client_for(ann).get(url("notices", space)).content.decode()
+    assert "Please be kind" in page and "Boss" not in page and not Restriction.objects.exists() and s.enter(ann, space).writes
+    assert Action.objects.get().action == "warned member"
+
+
+def test_shut_out_and_let_in_again_within_minutes_brings_nothing_back(person, space):
+    ann, bob, boss = person("Ann"), person("Bob"), person("Boss", moderator=True)
+    s.settings(ann, space, "Ann", "blue", True, True)
+    reply(bob, start(ann, space))
+    assert s.unseen(me(ann, space)).count() == 1
+    s.restrict(boss, space, me(ann, space).uid, "out", "1", "Insults")
+    s.lift(boss, space, me(ann, space).uid)  # before the next tidy
+    m = me(ann, space)
+    assert (m.emails, m.news) == (False, False) and not s.unseen(m).filter(kind="reply").exists()
+
+
+def test_dates_are_the_readers_own(person, space, client_for):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    type(ann.profile).objects.filter(user=ann).update(timezone="Pacific/Auckland")
+    type(ann.profile).objects.filter(user=boss).update(timezone="America/New_York")
+    until = dt.datetime(2099, 3, 10, 20, 30, tzinfo=dt.UTC)
+    Restriction.objects.create(member=me(ann, space), kind="read", reason="Insults", until=until)
+    assert "until 11 March" in client_for(ann).get(url("home", space)).content.decode()
+    page = client_for(User.objects.get(pk=boss.pk)).get(url("member", space, me(ann, space).uid)).content.decode()
+    assert "until 10 Mar 2099, 16:30" in page and "UTC" not in page

@@ -29,6 +29,7 @@ NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
 KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
 REMIND = dt.timedelta(days=7)  # while reports stay open
+WARN = ("warn", "Only a warning")  # what a moderator can do to a member besides Restriction.KINDS
 LENGTHS = {"1": "1 day", "7": "7 days", "30": "30 days", "": "Until I end it"}
 LINK = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|app|dev|info|shop|store|co|biz|me|ly|ru|xyz|online|site)\b", re.I)
 RESERVED = re.compile(r"project\s*-?_?12|p12|moderat|admin|support|\bstaff\b|official", re.I)
@@ -80,6 +81,11 @@ class Here:
         return self.member is not None and self.kind.announces(self.user, self.space)
 
     @property
+    def joins(self):
+        """Not a member yet, but could be. Somebody who only looks into a case can't."""
+        return self.member is None and _joins(self.user, self.space)
+
+    @property
     def writes(self):
         return self.member is not None and self.limit is None
 
@@ -98,6 +104,11 @@ def _may(user, space):
     kind = kinds.of(space)
     moderator = kind.moderates(user, space)
     return moderator or (space.is_open and kind.may_enter(user, space)), moderator
+
+
+def _joins(user, space):
+    kind = kinds.of(space)
+    return kind.may_enter(user, space) or kind.announces(user, space)
 
 
 def under_age(user):
@@ -179,8 +190,7 @@ def _look(value):
 @transaction.atomic
 def join(user, space, name, look="blue", adult=False, agreed=False):
     space = _current(space)
-    kind = kinds.of(space)
-    if not _may(user, space)[0] or not (kind.may_enter(user, space) or kind.announces(user, space)):  # looking into a case isn't being a member
+    if not _may(user, space)[0] or not _joins(user, space):
         raise NoEntry
     member = Member.objects.select_for_update().filter(space=space, user=user).first()
     limit = limit_of(member) if member else None
@@ -390,6 +400,15 @@ def silence(members):
     now = timezone.now()
     Notice.objects.filter(member__in=members, kind="reply", seen_at__isnull=True).update(seen_at=now)
     Member.objects.filter(pk__in=[m.pk for m in members]).update(emails=False, news=False, emailed_at=now)
+
+
+def silence_away(members):
+    """The same for those of a queryset who can't come in just now. Everybody is asked again every 15 minutes (tidy). A kind whose members can be
+    out and in again sooner than that calls this too, before and after the change."""
+    waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
+    rows = members.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space")
+    if away := [m for m in rows if not _inside(m, m.space)]:
+        silence(away)
 
 
 def link(request):
@@ -707,10 +726,22 @@ def dismiss(user, space, pks):
 
 
 def times_reported(here, m):
-    """None on somebody's own page: nobody learns that they were reported."""
+    """None on somebody's own page: nobody learns that they were reported. Who looks into a case sees the number in that case only."""
     if m.user_id == here.user.pk:
         return None
-    return (m.reported if here.above else m.reported.filter(upward=False)).values("post").distinct().count()
+    rows = m.reported.filter(pk__in=here.case[1]) if here.case else m.reported
+    return (rows if here.above else rows.filter(upward=False)).values("post").distinct().count()
+
+
+def limits_of(here, m):
+    """(the one in force, the latest ones). A limit belongs to no report, so somebody with a case can't be shown whether it's about that. They only
+    find out that one is in force and until when, because they can end or replace it: never why, by whom, or that there were others."""
+    now = limit_of(m)
+    if here.case is None:
+        return now, list(m.restrictions.all()[:20])
+    if now:
+        now.reason = ""
+    return now, []
 
 
 def log_of(here):
@@ -753,14 +784,21 @@ def _limited(here, member_uid):
 
 @transaction.atomic
 def restrict(user, space, member_uid, kind, days, reason):
-    """Replaces a limit that is in force."""
+    """Replaces a limit that is in force. A warning only tells the member and leaves everything as it is."""
     here = _moderator(user, space)
     m = _limited(here, member_uid)
+    if kind == WARN[0]:
+        reason = _reason(reason)
+        _tell(m, "warned", text=reason)
+        _log(here, "warned member", None, m, reason)
+        return
     if kind not in dict(Restriction.KINDS) or days not in LENGTHS:
         raise Refused("Choose what to limit and for how long.")
     reason, now = _reason(reason), timezone.now()
     m.restrictions.filter(lifted_at__isnull=True).update(lifted_at=now)
     Restriction.objects.create(member=m, kind=kind, reason=reason, above=here.above, starts_at=now, until=now + dt.timedelta(days=int(days)) if days else None)
+    if kind == "out":
+        silence([m])
     _tell(m, "limited", text=reason)
     _log(here, "limited member", None, m, f"{dict(Restriction.KINDS)[kind]}, {LENGTHS[days].lower()}: {reason}")
 
@@ -810,10 +848,7 @@ def tidy(now=None):
     Notice.objects.filter(created_at__lt=now - KEEP_NOTICES).delete()
     Report.objects.filter(closed_at__lt=now - KEEP_REPORTS).delete()
     Action.objects.filter(at__lt=now - KEEP_ACTIONS).delete()
-    waiting = Exists(Notice.objects.filter(member=OuterRef("pk"), kind="reply", seen_at__isnull=True))
-    away = [m for m in Member.objects.filter(Q(emails=True) | Q(news=True) | waiting, left_at__isnull=True).select_related("user", "space") if not _inside(m, m.space)]
-    if away:
-        silence(away)
+    silence_away(Member.objects)
     for m in Member.objects.filter(left_at__isnull=False):
         with transaction.atomic():
             m = Member.objects.select_for_update().filter(pk=m.pk, left_at__isnull=False).first()

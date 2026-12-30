@@ -118,7 +118,7 @@ class Follow(models.Model):
 class Notice(models.Model):
     """Something for one member to see in the app. An email only ever says how many there are."""
 
-    KINDS = [("reply", "Reply"), ("removed", "Removed"), ("restored", "Restored"), ("limited", "Limited"), ("lifted", "Limit ended"), ("renamed", "Name reset")]
+    KINDS = [("reply", "Reply"), ("removed", "Removed"), ("restored", "Restored"), ("limited", "Limited"), ("lifted", "Limit ended"), ("warned", "Warning"), ("renamed", "Name reset")]
     member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="notices")
     kind = models.CharField(max_length=8, choices=KINDS)
     post = models.ForeignKey(Post, null=True, blank=True, on_delete=models.CASCADE, related_name="+")

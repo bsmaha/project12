@@ -1,14 +1,23 @@
 {% extends "project12/app/community/_layout.html" %}
-{# rows: Notices. Opening this page marks them as seen. #}
-{% block title %}Notices · {{ title }}{% endblock %}
+{# rows: Notices. Opening this page marks them as seen. Never from people the member hides. #}
+{% block title %}Replies to you · {{ title }}{% endblock %}
 {% block body %}
-<div class="p12-screen">
-  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
-  <main class="p12-screen__body"><h1 class="p12-h1">Notices</h1>
-    {% if rows %}<ul class="p12-list p12-com-topics">{% for n in rows %}<li>{% if n.kind == "reply" or n.kind == "restored" and n.post %}<a href="{% url 'community:post' space.uid n.post.uid %}">{% else %}<div>{% endif %}<span>
-      <strong>{% if n.kind == "reply" %}{{ n.post.author.name|default:"Former member" }} replied in “{{ n.post.topic.title }}”{% elif n.kind == "removed" %}A moderator removed your {% if n.post.first %}topic{% else %}reply{% endif %} {% if n.post.first %}“{{ n.post.topic.title }}”{% endif %}{% elif n.kind == "restored" %}A moderator put your post back{% elif n.kind == "limited" %}A moderator limited what you can do here{% elif n.kind == "lifted" %}You can take part again{% else %}A moderator reset your name. Choose another one under Settings{% endif %}</strong>
-      {% if n.text %}<small>The reason: {{ n.text }}</small>{% endif %}<small>{% if not n.seen_at %}<b>New</b> · {% endif %}{{ n.created_at|timesince }} ago</small></span>{% if n.kind == "reply" or n.kind == "restored" and n.post %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
-    {% else %}<p class="p12-lede">Nothing yet. New replies in topics you wrote in show here.</p>{% endif %}
-  </main>
+<div class="p12-screen p12-screen--wide p12-com">
+  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=title %}
+  <div class="p12-com-shell">
+    {% include "project12/app/community/_side.html" with nav="notices" %}
+    <main class="p12-screen__body p12-com-main"><h1 class="p12-h1">Replies to you</h1>
+      {% if rows %}<ul class="p12-com-notices">{% for n in rows %}<li class="is-{{ n.kind }}{% if not n.seen_at %} is-new{% endif %}">{% if n.kind == "reply" or n.kind == "restored" and n.post %}<a href="{% url 'community:post' space.uid n.post.uid %}">{% else %}<div>{% endif %}
+        {% if n.kind == "reply" %}{% if n.post.author.name %}<span class="p12-com-mark is-{{ n.post.author.look }}" aria-hidden="true">{{ n.post.author.name|slice:":1"|upper }}</span>{% else %}<span class="p12-com-mark" aria-hidden="true"></span>{% endif %}{% else %}<span class="p12-com-mark is-team" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg></span>{% endif %}
+        <span class="p12-com-notice">
+          <strong>{% if n.kind == "reply" %}<b>{{ n.post.author.name|default:"Former member" }}</b> replied in <b>{{ n.post.topic.title }}</b>{% elif n.kind == "removed" %}A moderator removed your {% if n.post.first %}topic{% else %}reply{% endif %}{% elif n.kind == "restored" %}A moderator put your post back{% elif n.kind == "limited" %}A moderator limited what you can do here{% elif n.kind == "warned" %}A moderator warned you{% elif n.kind == "lifted" %}You can take part again{% else %}A moderator reset your name. Choose another one in Settings{% endif %}</strong>
+          {% if n.text %}<span>Reason: {{ n.text }}</span>{% endif %}
+          {% if n.kind == "removed" or n.kind == "limited" or n.kind == "warned" %}<span>Think it's wrong? <a href="{% url 'contact' %}">Write to us</a>. Somebody else looks at it.</span>{% endif %}
+          <small>{% if not n.seen_at %}<b>New</b> · {% endif %}{{ n.created_at|timesince }} ago</small>
+        </span>{% if n.kind == "reply" or n.kind == "restored" and n.post %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<div class="p12-com-empty"><p><strong>Nothing yet.</strong> Replies in topics you follow show here. You follow a topic when you write in it.</p></div>{% endif %}
+    </main>
+  </div>
+  {% include "project12/includes/_tabbar.html" with active="" %}
 </div>
 {% endblock %}

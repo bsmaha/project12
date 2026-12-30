@@ -1,23 +1,36 @@
-{% extends "project12/app/community/_layout.html" %}
+{% extends "project12/app/community/_layout.html" %}{% load tz %}
 {% comment %}topic, label, first, replies (Posts), page, can_reply, following, form_key, error, text (a reply that wasn't saved){% endcomment %}
 {% block title %}{{ topic.title }} · {{ title }}{% endblock %}
 {% block body %}
-<div class="p12-screen">
-  <header class="p12-topbar">{% url 'community:home' space.uid as u %}{% include "project12/includes/_back.html" with href=u label=title %}</header>
-  <main class="p12-screen__body">
-    <p class="p12-com-fine">{{ label }}{% if topic.pinned %} · Pinned{% endif %}{% if topic.locked %} · Closed to new replies{% endif %}{% if topic.removed_at %} · Removed: only moderators see this topic{% endif %}</p>
-    <h1 class="p12-h1 p12-com-title">{{ topic.title }}</h1>
-    {% include "project12/app/community/_post.html" with p=first %}
-    {% if page.paginator.count %}<h2 class="p12-com-h2">{{ page.paginator.count }} repl{{ page.paginator.count|pluralize:"y,ies" }}</h2>{% endif %}
-    {% for p in replies %}{% include "project12/app/community/_post.html" %}{% endfor %}
-    {% include "project12/app/community/_pages.html" %}
-    {% if can_reply %}<form class="p12-panel" id="reply" method="post" action="{% url 'community:reply' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
-      {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
-      <label class="p12-field">Your reply<textarea name="text" rows="4" maxlength="5000" required>{{ text }}</textarea></label>
-      <button class="p12-btn p12-btn--primary">Reply</button></form>{% endif %}
-    {% if me %}<form method="post" action="{% url 'community:follow' space.uid topic.uid %}">{% csrf_token %}<button class="p12-btn p12-btn--block" name="on" value="{{ following|yesno:'0,1' }}">{% if following %}Stop notices for this topic{% else %}Tell me about new replies{% endif %}</button></form>{% endif %}
-    {% if here.moderator and not topic.removed_at %}<form class="p12-com-pair" method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="pinned"><button class="p12-btn" name="on" value="{{ topic.pinned|yesno:'0,1' }}">{% if topic.pinned %}Unpin{% else %}Pin to the top{% endif %}</button></form>
-    <form class="p12-com-pair" method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="locked"><button class="p12-btn" name="on" value="{{ topic.locked|yesno:'0,1' }}">{% if topic.locked %}Open to replies again{% else %}Close to new replies{% endif %}</button></form>{% endif %}
-  </main>
+<div class="p12-screen p12-screen--wide p12-com">
+  {% url 'community:home' space.uid as u %}{% include "project12/app/community/_head.html" with back=u back_label=title %}
+  <div class="p12-com-shell">
+    {% include "project12/app/community/_side.html" with nav="" %}
+    <main class="p12-screen__body p12-com-main">
+      <div class="p12-com-topichead">
+        <p class="p12-com-topic__tags">{% if topic.pinned %}<span class="p12-tag p12-tag--current">Pinned</span>{% endif %}{% if topic.locked %}<span class="p12-tag">Closed</span>{% endif %}<span>{{ label }}</span></p>
+        <h1 class="p12-h1 p12-com-title">{{ topic.title }}</h1>
+      </div>
+      {% if topic.removed_at %}<div class="p12-note" role="status">Removed. Only moderators see this topic.</div>{% endif %}
+      {% include "project12/app/community/_post.html" with p=first %}
+      <div class="p12-com-thread">
+        <h2>{% if page.paginator.count %}{{ page.paginator.count }} repl{{ page.paginator.count|pluralize:"y,ies" }}{% else %}No replies yet{% endif %}</h2>
+        {% if me %}<form method="post" action="{% url 'community:follow' space.uid topic.uid %}">{% csrf_token %}<button class="p12-com-follow" name="on" value="{{ following|yesno:'0,1' }}" aria-pressed="{{ following|yesno:'true,false' }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="{% if following %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/></svg>{% if following %}Following{% else %}Follow{% endif %}</button></form>{% endif %}
+      </div>
+      {% for p in replies %}{% include "project12/app/community/_post.html" %}{% endfor %}
+      {% include "project12/app/community/_pages.html" %}
+      {% if can_reply %}<form class="p12-com-compose" id="reply" method="post" action="{% url 'community:reply' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
+        {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
+        <label class="p12-field">Your reply<textarea name="text" rows="4" maxlength="5000" required>{{ text }}</textarea><span class="p12-help">Plain text. Links show as text and can't be clicked.</span></label>
+        <button class="p12-btn p12-btn--primary">Reply</button></form>
+      {% elif topic.locked %}<p class="p12-com-closed">This topic is closed to new replies.</p>
+      {% elif here.limit %}<p class="p12-com-closed">You can read, but not reply{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</p>
+      {% elif here.joins %}<div class="p12-com-invite"><p>Join to reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
+      {% if here.moderator and not topic.removed_at %}<section class="p12-com-modbar" aria-label="Moderator"><h2>Moderator</h2><div>
+        <form method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="pinned"><button class="p12-btn" name="on" value="{{ topic.pinned|yesno:'0,1' }}">{% if topic.pinned %}Unpin{% else %}Pin to the top{% endif %}</button></form>
+        <form method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="locked"><button class="p12-btn" name="on" value="{{ topic.locked|yesno:'0,1' }}">{% if topic.locked %}Open to replies{% else %}Close to replies{% endif %}</button></form>
+      </div></section>{% endif %}
+    </main>
+  </div>
 </div>
 {% endblock %}
