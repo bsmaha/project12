@@ -289,14 +289,20 @@ def nightly(user, days=14):
     nothing: missing data is never treated as zero."""
     today = user.profile.today()
     since = today - dt.timedelta(days=days - 1)
-    rows = list(HealthSample.objects.filter(user=user, local_date__gte=since).order_by("start"))
+    # One day more than is shown: a workout's other copy may have started just before midnight.
+    found = list(HealthSample.objects.filter(user=user, local_date__gte=since - dt.timedelta(days=1)).order_by("start"))
+    rows = [s for s in found if s.local_date >= since]
     own = _own_workout_spans(user, since)
     preferred = {}
     for kind in SINGLE_SOURCE + ("exercise",):
         c = Counter(s.source for s in rows if s.kind == kind)
         preferred[kind] = c.most_common(1)[0][0] if c else None
+    # Copies are compared across dates, before the days are split: two apps can start one workout either side of midnight.
+    kept = {w.pk for w in _kept_workouts([s for s in found if s.kind == "exercise"], preferred["exercise"], own)}
     by_date = defaultdict(lambda: defaultdict(list))
     for s in rows:
+        if s.kind == "exercise" and s.pk not in kept:
+            continue
         if s.kind in SINGLE_SOURCE and s.source != preferred[s.kind]:
             by_date[s.local_date]["other_sources"].append(s.source)
             continue
@@ -309,7 +315,7 @@ def nightly(user, days=14):
         m = sum(x.value for x in sleep) if sleep else None
         rhr, hrv, weight = r.get("resting_hr"), r.get("hrv"), r.get("weight")
         steps, hr = r.get("steps"), r.get("heart_rate")
-        workouts = _kept_workouts(r.get("exercise", []), preferred["exercise"], own)
+        workouts = r.get("exercise", [])
         out.append({
             "date": d, "sleep_minutes": m, "sleep_text": f"{m // 60} h {m % 60:02d} min" if m is not None else "",
             "resting_hr": rhr[-1].value if rhr else None,  # the latest reading of the day

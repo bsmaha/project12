@@ -3,6 +3,7 @@ workouts the phone writes to Health Connect (stable ids, versions, deletions), A
 Synthetic data only; no device or Health Connect here."""
 import datetime as dt
 import json
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.test import Client
@@ -148,6 +149,33 @@ def test_own_workouts_are_never_imported_back_and_duplicates_are_shown_once(plan
     w = services.nightly(planned_user)[0][1]["workouts"]
     # The run recorded by the tracker and by Samsung Health is one run; the walk three hours earlier is another.
     assert sorted((x["type"], x["minutes"]) for x in w) == [("Running", 32), ("Walking", 20)]
+
+
+def span(rid, start, minutes=32, source="com.example.tracker", kind=56):
+    return {"type": "exercise_session", "id": rid, "source": source, "exercise_type": kind,
+            "start": start.isoformat(), "end": (start + dt.timedelta(minutes=minutes)).isoformat()}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("tz", ["UTC", "Pacific/Auckland", "America/Los_Angeles"])
+@pytest.mark.parametrize("night", [2, 13, 14])  # 13 days ago is the oldest day shown: midnight inside and at its edges
+def test_one_workout_recorded_either_side_of_midnight_is_shown_once(planned_user, tz, night):
+    planned_user.profile.timezone = tz
+    planned_user.profile.save(update_fields=["timezone"])
+    token = paired(planned_user)
+    set_prefs(token, read=["exercise"])
+    day = planned_user.profile.today() - dt.timedelta(days=night)
+    before = dt.datetime.combine(day, dt.time(23, 59), tzinfo=ZoneInfo(tz))
+    after = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 1), tzinfo=ZoneInfo(tz))
+    walks = [span(f"walk-{h}", after + dt.timedelta(hours=h), minutes=20, kind=79) for h in (2, 4)]
+    r = send(token, [span("a", before), span("b", after, source="com.sec.android.app.shealth"), *walks]).json()
+    assert r["created"] == 4
+    # The tracker recorded more workouts, so its copy of the run is the one kept, on the date it started.
+    shown = [(n["date"], w["type"]) for n in services.nightly(planned_user)[0] for w in n["workouts"]]
+    run = [(day, "Running")] if night < 14 else []
+    assert sorted(shown) == sorted(run + [(day + dt.timedelta(days=1), "Walking")] * 2)
+    ai = services.summary_for_ai(planned_user, ["exercise"])["days"]
+    assert sum(len(d["workouts"]) for d in ai) == len(shown)
 
 
 @pytest.mark.django_db
