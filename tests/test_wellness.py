@@ -499,3 +499,24 @@ def test_deleting_the_account_deletes_settings_and_entries(planned_user):
     entry(planned_user)
     delete_user(planned_user)
     assert not ModuleSetting.objects.exists() and not DayEntry.objects.exists()
+
+
+def test_the_reminder_job_asks_no_more_for_more_members_once_they_were_told(catalog):
+    """It runs every 15 minutes, so its cost must not grow with the members who have nothing coming."""
+    from django.test.utils import CaptureQueriesContext
+
+    def asked(n):
+        u = make_user(f"m{n}@example.com", reminder_enabled=True, reminder_time=dt.time(5, 0), onboarded_at=timezone.now(),
+                      strength_days="mon,tue,wed,thu,fri,sat,sun")
+        day = dt.date(2026, 12, 28)  # a Monday, so the weekly email is looked at too
+        with at(u, day, 12):
+            planner.start_plan(u, day - dt.timedelta(days=1))
+            call_command("send_reminders")
+            assert set(EmailDelivery.objects.filter(user=u, sent_at__isnull=False).values_list("kind", flat=True)) == {"reminder", "weekly"}
+            with CaptureQueriesContext(connection) as seen:
+                call_command("send_reminders")
+        return len(seen)
+
+    first = asked(1)
+    asked(2)
+    assert asked(3) == first

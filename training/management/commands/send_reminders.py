@@ -20,6 +20,7 @@ from community import mail as community_mail, services as community
 from measurements.services import extend_due
 from training.models import ScheduledSession
 from training.planner import withdraw_full_body
+from training.stages import full_body_released
 from wellness import exchange
 from wellness.models import ModuleSetting
 from wellness.services import planned_for_reminder
@@ -65,6 +66,13 @@ class Command(BaseCommand):
         settings_link = emails.absolute(reverse("settings_reminders"))
         workouts_on = Q(reminder_enabled=True, paused_at__isnull=True)
         entries_on = Exists(ModuleSetting.objects.filter(user=OuterRef("user"), enabled=True, reminders=True))
+        # Asked once for everybody, because this runs 96 times a day and mostly has nothing to say. Three days, because
+        # it isn't the same day everywhere.
+        days = [timezone.now().date() + dt.timedelta(days=n) for n in (-1, 0, 1)]
+        told = set(EmailDelivery.objects.filter(kind__in=("reminder", "weekly"), sent_at__isnull=False,
+                                                created_at__gt=timezone.now() - dt.timedelta(days=2)).values_list("key", flat=True))
+        planned = set(ScheduledSession.objects.filter(date__in=days, status="planned", started_at__isnull=True).values_list("user", "date"))
+        counted = set(ModuleSetting.objects.filter(enabled=True, reminders=True).values_list("user", flat=True))
         for p in Profile.objects.filter(workouts_on | Q(entries_on), onboarded_at__isnull=False,
                                         user__is_active=True, user__email_verified_at__isnull=False).select_related("user"):
             now = p.local_now()
@@ -72,21 +80,24 @@ class Command(BaseCommand):
                 continue
             day = now.date()
             workouts = p.reminder_enabled and p.paused_at is None
-            if workouts and not dry_run:
-                withdraw_full_body(p.user)  # never announce a session this server doesn't prescribe
-            s = (ScheduledSession.objects.filter(user=p.user, date=day, status="planned", started_at__isnull=True).first()
-                 if workouts else None)
-            entries = planned_for_reminder(p.user, day)
+            key = f"reminder:{p.user_id}:{day.isoformat()}"
+            s, entries = None, 0
+            if key not in told:
+                if workouts and not dry_run:
+                    withdraw_full_body(p.user)  # never announce a session this server doesn't prescribe
+                if workouts and ((p.user_id, day) in planned or not full_body_released()):  # what was just withdrawn may have another one now
+                    s = ScheduledSession.objects.filter(user=p.user, date=day, status="planned", started_at__isnull=True).first()
+                entries = planned_for_reminder(p.user, day) if p.user_id in counted else 0
             if s is not None or entries:
                 if dry_run:
                     self.stdout.write(f"would remind user {p.user_id}")
                 else:
-                    d = claim(p.user, "reminder", f"reminder:{p.user_id}:{day.isoformat()}")
+                    d = claim(p.user, "reminder", key)
                     if d and deliver(d, "reminder", "Today's Project12 session" if s else "Your day in Project12",
                                      title=s.title if s else "", minutes=s.minutes if s else 0, entries=entries,
                                      link=emails.absolute(reverse("today")), settings_link=settings_link):
                         sent += 1
-            if workouts and day.weekday() == 0:
+            if workouts and day.weekday() == 0 and f"weekly:{p.user_id}:{day.isoformat()}" not in told:
                 last = day - dt.timedelta(days=7)
                 wk = ScheduledSession.objects.filter(user=p.user, date__gte=last, date__lt=day)
                 if wk.exists() and not dry_run:

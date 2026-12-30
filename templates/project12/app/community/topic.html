@@ -1,4 +1,4 @@
-{% extends "project12/app/community/_layout.html" %}
+{% extends "project12/app/community/_layout.html" %}{% load tz %}
 {% comment %}topic, label, first, replies (Posts), page, can_reply, following, form_key, error, text (a reply that wasn't saved){% endcomment %}
 {% block title %}{{ topic.title }} · {{ title }}{% endblock %}
 {% block body %}
@@ -24,7 +24,7 @@
         <label class="p12-field">Your reply<textarea name="text" rows="4" maxlength="5000" required>{{ text }}</textarea><span class="p12-help">Plain text. Links show as text and can't be clicked.</span></label>
         <button class="p12-btn p12-btn--primary">Reply</button></form>
       {% elif topic.locked %}<p class="p12-com-closed">This topic is closed to new replies.</p>
-      {% elif here.limit %}<p class="p12-com-closed">You can read, but not reply{% if here.limit.until %}, until {{ here.limit.until|date:"j F" }}{% endif %}.</p>
+      {% elif here.limit %}<p class="p12-com-closed">You can read, but not reply{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</p>
       {% elif here.joins %}<div class="p12-com-invite"><p>Join to reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
       {% if here.moderator and not topic.removed_at %}<section class="p12-com-modbar" aria-label="Moderator"><h2>Moderator</h2><div>
         <form method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="pinned"><button class="p12-btn" name="on" value="{{ topic.pinned|yesno:'0,1' }}">{% if topic.pinned %}Unpin{% else %}Pin to the top{% endif %}</button></form>

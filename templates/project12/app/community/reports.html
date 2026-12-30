@@ -1,4 +1,4 @@
-{% extends "project12/app/community/_layout.html" %}
+{% extends "project12/app/community/_layout.html" %}{% load tz %}
 {# moderators: rows [{post, author, text, reports, changed}], removed (Topics), actions. A report's subject never sees who reported or the notes. #}
 {% block title %}Reports · {{ title }}{% endblock %}
 {% block body %}
@@ -23,7 +23,7 @@
       </section>
       {% empty %}<div class="p12-com-empty"><p><strong>No open reports.</strong> New ones also come by email to the team address.</p></div>{% endfor %}
       {% if removed %}<section class="p12-panel"><h2>Removed topics</h2><ul class="p12-com-rules p12-com-plain">{% for t in removed %}<li><a href="{% url 'community:topic' space.uid t.uid %}">{{ t.title }}</a></li>{% endfor %}</ul></section>{% endif %}
-      {% if actions %}<details class="p12-com-log"><summary>Moderation log <small>kept for a year</small></summary><ul>{% for a in actions %}<li><time>{{ a.at|date:"j M, H:i" }}</time><span><strong>{{ a.action }}</strong>{% if a.member %} · {{ a.member.name|default:"Former member" }}{% endif %}{% if a.topic %} · <a href="{% url 'community:topic' space.uid a.topic.uid %}">{{ a.topic.title|truncatechars:60 }}</a>{% endif %}{% if a.detail %}<small>{{ a.detail }}</small>{% endif %}{% if a.who %}<small>by {{ a.who }}</small>{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
+      {% if actions %}<details class="p12-com-log"><summary>Moderation log <small>kept for a year</small></summary><ul>{% for a in actions %}<li><time>{{ a.at|timezone:user.profile.tz|date:"j M, H:i" }}</time><span><strong>{{ a.action }}</strong>{% if a.member %} · {{ a.member.name|default:"Former member" }}{% endif %}{% if a.topic %} · <a href="{% url 'community:topic' space.uid a.topic.uid %}">{{ a.topic.title|truncatechars:60 }}</a>{% endif %}{% if a.detail %}<small>{{ a.detail }}</small>{% endif %}{% if a.who %}<small>by {{ a.who }}</small>{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
     </main>
   </div>
 </div>

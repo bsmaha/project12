@@ -1,4 +1,4 @@
-{% extends "project12/app/coach/_layout.html" %}
+{% extends "project12/app/coach/_layout.html" %}{% load tz %}
 {% comment %}
 One coach answer (weekly review or question). Provider output is untrusted: the view parses it into the typed
 fields below and renders them as plain text (autoescaped). No HTML, links or numbers from the model are shown raw;
@@ -22,7 +22,7 @@ Forms: POST coach:save / coach:discard.
   <p class="p12-eyebrow" style="font-size:.875rem">{% if answer.kind == "weekly" %}Weekly review · {{ used.date_from|date:"j M" }} – {{ used.date_to|date:"j M" }}{% else %}Your question{% endif %}</p>
   <h1 class="p12-h1">{{ answer.title }}</h1>
   {% if answer.question %}<p class="p12-lede">“{{ answer.question }}”</p>{% endif %}
-  <p class="p12-ai-meta">{{ answer.created_at|date:"D j M, H:i" }} · {{ answer.provider_label }} · from what you chose to share</p>
+  <p class="p12-ai-meta">{{ answer.created_at|timezone:user.profile.tz|date:"D j M, H:i" }} · {{ answer.provider_label }} · from what you chose to share</p>
 </div>
 {% if answer.limited_data %}<p class="p12-note"><strong>Based on your plan and settings only.</strong> You haven't logged enough training yet, so this answers your question but isn't an assessment of how you're doing.</p>{% endif %}
 

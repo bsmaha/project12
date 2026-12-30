@@ -1,4 +1,4 @@
-{% extends "project12/app/coach/_layout.html" %}
+{% extends "project12/app/coach/_layout.html" %}{% load tz %}
 {% comment %}
 ChatGPT and other AI apps over MCP (#6). No API key on this path.
 Context:
@@ -23,11 +23,11 @@ Forms: POST ai:revoke <pk> (revokes tokens immediately; drafts from that app bec
       <li>{% if a.can_health %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Health Connect data you chose to share</span>{% else %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-muted)" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Health Connect data: not allowed</span>{% endif %}</li>
       {% for f in a.features %}<li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--p12-done)" stroke-width="2.8" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>{{ f.label }}, while it's on under <a href="{% url 'ai:consent' %}">What AI can see</a></span></li>
       {% endfor %}    </ul>
-    <p class="p12-ai-meta">Connected {{ a.connected_at|date:"D j M" }} · last used {{ a.last_used_at|date:"D j M, H:i"|default:"never" }}</p>
+    <p class="p12-ai-meta">Connected {{ a.connected_at|timezone:user.profile.tz|date:"D j M" }} · last used {{ a.last_used_at|timezone:user.profile.tz|date:"D j M, H:i"|default:"never" }}</p>
     <form method="post" action="{% url 'ai:revoke' a.pk %}">{% csrf_token %}<button class="p12-btn p12-btn--stop p12-btn--block">Disconnect {{ a.name }}</button></form>
   </div>{% endfor %}
 </section>
-{% for d in drafts %}<a class="p12-pending" href="{% url 'coach:proposal' d.pk %}"><span><strong>{{ d.title }}</strong><small style="font-size:1rem">From {{ d.source_label }} · {{ d.created_at|date:"D j M" }}</small></span><b>Review</b></a>{% endfor %}
+{% for d in drafts %}<a class="p12-pending" href="{% url 'coach:proposal' d.pk %}"><span><strong>{{ d.title }}</strong><small style="font-size:1rem">From {{ d.source_label }} · {{ d.created_at|timezone:user.profile.tz|date:"D j M" }}</small></span><b>Review</b></a>{% endfor %}
 {% else %}<section class="p12-panel"><h2>No apps connected</h2><p>Nothing outside Project12 can read your data.</p></section>{% endif %}
 
 <section class="p12-panel" aria-labelledby="p12-how"><h2 id="p12-how">{% if apps %}Connect another app{% else %}How to connect{% endif %}</h2>

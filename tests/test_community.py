@@ -766,9 +766,17 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
     pages = [c.get(url("home", one)), c.get(url("home", one), {"q": "Private"}), c.get(url("reports", one)), c.get(url("topic", one, case.topic.uid)), c.get(url("member", one, me(bob, one).uid))]
     assert {x.status_code for x in pages} == {200} and not [x for x in pages if "Private to them" in x.content.decode() or "Bob elsewhere" in x.content.decode()]
     assert "The case" in pages[2].content.decode()
-    Restriction.objects.create(member=me(bob, one), kind="read", reason="About something else")
-    page = c.get(url("member", one, me(bob, one).uid)).content.decode()
-    assert "1 reported post" in page and "End it now" in page and "About something else" not in page
+    for above in (False, True):  # set by whoever runs it, or by somebody above them for another report: no limit says which case it belongs to
+        Restriction.objects.create(member=me(bob, one), kind="out", reason="An earlier one", above=above, lifted_at=timezone.now())
+        now = Restriction.objects.create(member=me(bob, one), kind="read", reason="About something else", above=above)
+        page = c.get(url("member", one, me(bob, one).uid)).content.decode()
+        assert "1 reported post" in page and "End it now" in page
+        assert "About something else" not in page and "An earlier one" not in page and "Earlier limits" not in page
+        with monkeypatch.context() as whole:
+            whole.setattr(type(program), "case", lambda self, u, sp: None, raising=False)
+            page = c.get(url("member", one, me(bob, one).uid)).content.decode()
+            assert "About something else" in page and "An earlier one" in page
+        now.delete()
     here = s.enter(top, one)
     assert (s.reported_posts(here), s.times_reported(here, me(bob, one))) == (1, 1)  # not even the number says that there is more
     for name, uid in (("topic", other.topic.uid), ("post", elsewhere.uid), ("member", me(cid, one).uid)):
@@ -881,3 +889,77 @@ def test_a_kind_that_watches_itself_is_still_asked_about_each_member_once_a_day(
     Space.objects.filter(pk=one.pk).update(is_open=False)
     s.tidy(now)  # closed: all of them at once
     assert on() == 0
+
+
+def test_dates_are_the_readers_own(person, space, client_for):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    type(ann.profile).objects.filter(user=ann).update(timezone="Pacific/Auckland")
+    type(ann.profile).objects.filter(user=boss).update(timezone="America/New_York")
+    until = dt.datetime(2099, 3, 10, 20, 30, tzinfo=dt.UTC)
+    Restriction.objects.create(member=me(ann, space), kind="read", reason="Insults", until=until)
+    assert "until 11 March" in client_for(ann).get(url("home", space)).content.decode()
+    page = client_for(User.objects.get(pk=boss.pk)).get(url("member", space, me(ann, space).uid)).content.decode()
+    assert "until 10 Mar 2099, 16:30" in page and "UTC" not in page
+
+
+def test_a_closed_space_looks_like_none_at_all_to_everybody_who_didnt_join(program, person, client_for, monkeypatch):
+    """Same status and same page as an address that never existed, whatever they are otherwise."""
+    one = Space.objects.create(kind="test-program", ref="1")
+    ann, invited, left, elsewhere, boss = (person(n, joined=False) for n in ("Ann", "Invited", "Left", "Elsewhere", "Boss"))
+    two = Space.objects.create(kind="test-program", ref="2")
+    call_command("community", "add", boss.email)
+    program.allowed = {(u.pk, "1") for u in (ann, invited, left)} | {(elsewhere.pk, "2")}
+    for u, sp, n in ((ann, one, "Ann"), (left, one, "Lefty"), (elsewhere, two, "Else")):
+        s.join(u, sp, n, adult=True, agreed=True)
+    p = start(ann, one, "Only here", "Private to them")
+    s.leave(left, one)
+    monkeypatch.setattr(type(program), "closed", lambda self, u, sp: ("It ended", "Ask whoever runs it."), raising=False)
+    program.allowed = {(elsewhere.pk, "2")}
+    Space.objects.filter(pk=one.pk).update(is_open=False)
+    body = lambda r: re.sub(r"csrfmiddlewaretoken.*?>|nonce=.*?>", "", r.content.decode()).replace(one.uid, "x").replace("nowhere", "x")  # noqa: E731
+    for who in (invited, left, elsewhere, User.objects.get(pk=boss.pk)):
+        c = client_for(who)
+        for name, address in every_address(one, p, me(ann, one)):
+            if name != "leave":
+                real, none = c.get(address), c.get(address.replace(one.uid, "nowhere"))
+                assert real.status_code in (404, 405) and (real.status_code, body(real)) == (none.status_code, body(none)), (who.email, name)
+    r = Client().get(url("home", one))
+    assert r.status_code == 302 and reverse("login") in r["Location"] and Client().get("/app/community/nowhere/").status_code == 302
+    assert client_for(ann).get(url("home", one)).status_code == 403
+
+
+def test_only_reports_of_the_own_queue_can_be_handed_on(program, person, client_for, monkeypatch, django_capture_on_commit_callbacks):
+    """Mixed with those of another space, outside of one's case, closed, about oneself and handed on before: only the right one goes."""
+    one, two = (Space.objects.create(kind="test-program", ref=x) for x in "12")
+    ann, bob, runs, helper, top = (person(n, joined=False) for n in ("Ann", "Bob", "Runs", "Helper", "Top"))
+    program.allowed = {(u.pk, x) for u in (ann, bob, runs) for x in "12"}
+    program.staff = {(runs.pk, "1"), (helper.pk, "1"), (top.pk, "1"), (top.pk, "2")}
+    case = {}
+    monkeypatch.setattr(type(program), "above", lambda self, u, sp: u.pk == top.pk, raising=False)
+    monkeypatch.setattr(type(program), "above_name", lambda self, sp: "The team", raising=False)
+    monkeypatch.setattr(type(program), "case", lambda self, u, sp: case.get(u.pk), raising=False)
+    for u, n in ((ann, "Ann"), (bob, "Bob"), (runs, "Runs")):
+        for sp in (one, two):
+            s.join(u, sp, n, adult=True, agreed=True)
+
+    def reported(sp, by, title):
+        p = start(by, sp, title)
+        s.report(ann, sp, p.uid, "abuse")
+        return Report.objects.get(post=p)
+    mine, outside, closed, again = (reported(one, bob, t) for t in ("Mine", "Outside", "Closed", "Again"))
+    foreign, own = reported(two, bob, "Foreign"), reported(one, runs, "About me")
+    s.dismiss(runs, one, [closed.pk]); s.pass_up(runs, one, [again.pk])
+    every = [r.pk for r in (mine, outside, closed, again, foreign, own)]
+    kept = lambda: {r.pk: (r.upward, r.closed_at, r.outcome) for r in Report.objects.exclude(pk=mine.pk)}  # noqa: E731
+    before, logged = kept(), Action.objects.count()
+    assert client_for(runs).post(url("pass_up", two), {"report": every}).status_code == 404  # not theirs
+    case[helper.pk] = ({mine.post.topic_id}, {mine.pk})
+    assert client_for(helper).post(url("pass_up", one), {"report": every}).status_code == 302
+    assert Report.objects.get(pk=mine.pk).upward and kept() == before and Action.objects.count() == logged + 1
+    here = s.enter(helper, one)
+    assert s.reported_posts(here) == 0 and not s.open_reports(here) and [a.topic_id for a in s.log_of(here)] == [mine.post.topic_id]
+    whole = s.enter(runs, one)
+    assert s.reported_posts(whole) == 1 and {a.topic.title for a in s.log_of(whole) if a.action == "passed on report"} == {"Mine", "Again"}
+    assert {r.pk for x in s.open_reports(s.enter(top, one)) for r in x["reports"]} == {mine.pk, outside.pk, again.pk, own.pk}
+    page = client_for(helper).get(url("reports", one)).content.decode()
+    assert not [t for t in ("Outside", "Closed", "Again", "Foreign", "About me") if t in page.split("<main")[1].split("</main")[0]]

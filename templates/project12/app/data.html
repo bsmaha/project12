@@ -1,4 +1,4 @@
-{% extends "project12/base.html" %}
+{% extends "project12/base.html" %}{% load tz %}
 {% comment %} Export: GET to data:export with format + include[] (server builds the file; never includes email/password/tokens).
    Import: POST multipart to data:import_upload → redirects to the preview. recent_imports: [{version, date, filename, status, rollback_url}] {% endcomment %}
 {% block title %}Your data · Project12{% endblock %}
@@ -29,7 +29,7 @@
       {% if can_import_optional %}<a href="{% url 'data:optional_schema' %}" style="font-weight:700">Schema and example for optional features</a>{% endif %}
       <button class="p12-btn">Upload and preview</button>
       {% if recent_imports %}<div><h3 class="p12-legend" style="margin:8px 0 6px">Recent imports</h3>
-        {% for r in recent_imports %}<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span style="flex:1"><strong>{% if r.kind == "wellness" %}{{ r.what }}{% else %}Plan v{{ r.version }}{% endif %}</strong> · {{ r.date|date:"j M" }} · from {{ r.filename }}</span><span class="p12-tag p12-tag--{% if r.status == 'applied' %}completed{% else %}skipped{% endif %}">{{ r.get_status_display }}</span>{% if r.rollback_url %}<a href="{{ r.rollback_url }}" style="font-weight:700">Roll back</a>{% endif %}</div>{% endfor %}</div>{% endif %}
+        {% for r in recent_imports %}<div style="display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid var(--p12-line-soft)"><span style="flex:1"><strong>{% if r.kind == "wellness" %}{{ r.what }}{% else %}Plan v{{ r.version }}{% endif %}</strong> · {{ r.date|timezone:user.profile.tz|date:"j M" }} · from {{ r.filename }}</span><span class="p12-tag p12-tag--{% if r.status == 'applied' %}completed{% else %}skipped{% endif %}">{{ r.get_status_display }}</span>{% if r.rollback_url %}<a href="{{ r.rollback_url }}" style="font-weight:700">Roll back</a>{% endif %}</div>{% endfor %}</div>{% endif %}
     </form>
     <section class="p12-panel" style="padding:24px;gap:12px">
       <h2 style="margin:0;font-size:1.5rem">Health Connect</h2>
