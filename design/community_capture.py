@@ -5,6 +5,7 @@
 
 Everything here is invented.
 """
+# ruff: noqa
 import datetime as dt
 import os
 import re

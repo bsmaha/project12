@@ -374,5 +374,5 @@ def member(request, space, uid):
         elif what == "name":
             _said(request, services.reset_name, space, uid)
         return redirect("community:member", space.uid, uid)
-    return _page(request, here, "member.html", member=m, limit=services.limit_of(m), past=m.restrictions.all()[:20], kinds=Restriction.KINDS, lengths=services.LENGTHS.items(),
+    return _page(request, here, "member.html", member=m, limit=services.limit_of(m), past=m.restrictions.all()[:20], kinds=[services.WARN, *Restriction.KINDS], lengths=services.LENGTHS.items(),
                  reported=services.times_reported(here, m), posts=services.posts_by(here, m), is_moderator=here.kind.moderates(m.user, space))

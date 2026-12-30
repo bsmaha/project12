@@ -772,3 +772,14 @@ def test_somebody_with_a_case_sees_only_that(person, program, client_for, monkey
     s.dismiss(top, one, list(Report.objects.values_list("pk", flat=True)))
     assert Report.objects.get(closed_at__isnull=True).post_id == other.pk
     assert c.post(url("join", one), {"name": "Top", "adult": "1", "agree": "1"}).status_code == 404  # looking isn't joining
+
+
+def test_a_warning_tells_the_member_and_limits_nothing(person, space, client_for):
+    ann, boss = person("Ann"), person("Boss", moderator=True)
+    c = client_for(boss)
+    c.post(url("member", space, me(ann, space).uid), {"what": "limit", "kind": "warn", "days": "7", "reason": ""})
+    assert not Notice.objects.exists()  # no reason
+    c.post(url("member", space, me(ann, space).uid), {"what": "limit", "kind": "warn", "days": "7", "reason": "Please be kind"})
+    page = client_for(ann).get(url("notices", space)).content.decode()
+    assert "Please be kind" in page and "Boss" not in page and not Restriction.objects.exists() and s.enter(ann, space).writes
+    assert Action.objects.get().action == "warned member"

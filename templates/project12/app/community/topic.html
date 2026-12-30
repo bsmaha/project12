@@ -25,7 +25,7 @@
         <button class="p12-btn p12-btn--primary">Reply</button></form>
       {% elif topic.locked %}<p class="p12-com-closed">This topic is closed to new replies.</p>
       {% elif here.limit %}<p class="p12-com-closed">You can read, but not reply{% if here.limit.until %}, until {{ here.limit.until|date:"j F" }}{% endif %}.</p>
-      {% elif not me %}<div class="p12-com-invite"><p>Join to reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
+      {% elif here.joins %}<div class="p12-com-invite"><p>Join to reply.</p><a class="p12-btn" href="{% url 'community:join' space.uid %}">Join</a></div>{% endif %}
       {% if here.moderator and not topic.removed_at %}<section class="p12-com-modbar" aria-label="Moderator"><h2>Moderator</h2><div>
         <form method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="pinned"><button class="p12-btn" name="on" value="{{ topic.pinned|yesno:'0,1' }}">{% if topic.pinned %}Unpin{% else %}Pin to the top{% endif %}</button></form>
         <form method="post" action="{% url 'community:mark' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="what" value="locked"><button class="p12-btn" name="on" value="{{ topic.locked|yesno:'0,1' }}">{% if topic.locked %}Open to replies{% else %}Close to replies{% endif %}</button></form>

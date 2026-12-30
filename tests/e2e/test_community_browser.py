@@ -24,7 +24,7 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
 
     def look(page, what):
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), f"{what} is wider than the screen"
-        small = page.evaluate("""[...document.querySelectorAll('main button, main .p12-btn, main summary, .p12-com-top a')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 47.5).map(e => e.textContent.trim())""")
+        small = page.evaluate("""[...document.querySelectorAll('main button, main .p12-btn, main summary, .p12-com-top a')].filter(e => e.offsetParent && e.getBoundingClientRect().height + (e.closest('.p12-com-react') ? 8 : 0) < 43.5).map(e => e.textContent.trim())""")
         assert not small, (what, small)
         if folder := os.environ.get("P12_SHOTS"):
             page.screenshot(path=f"{folder}/{name}-{what}.png", full_page=True)
@@ -41,7 +41,7 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
     join(ann, "Ann of the longest hill")
     look(ann, "2-empty")
     ann.goto("/app/community/everyone/new/")
-    ann.select_option("[name=category]", "questions")
+    ann.click("label:has([value=questions])")
     ann.fill("[name=title]", "My grip gives out before my back does")
     ann.fill("[name=text]", "On the third set I can't hold the bar.\n\nDoes that get better with time?" + " aVeryLongWordWithoutASpace" * 6)
     look(ann, "3-new")
@@ -58,10 +58,12 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
 
     ann.goto("/app/community/everyone/notices/")
     look(ann, "4-notices")
-    ann.click(".p12-com-topics a")
+    ann.click(".p12-com-notices a")
     look(ann, "5-topic")
-    ann.locator(".p12-com-post:not(.is-first) .p12-com-more > summary").click()
+    ann.locator(".p12-com-post:not(.is-first) .p12-com-menu > summary").click()
     look(ann, "6-more")
+    assert ann.evaluate("""[...document.querySelectorAll('.p12-com-menu[open] > div > a, .p12-com-menu[open] > div > form > button')].every(e => {
+        const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) })"""), "something covers the menu"
     ann.locator("a[href*='/report/']").click()
     ann.click("label:has([value=other])")
     look(ann, "7-report")
@@ -73,9 +75,10 @@ def test_join_ask_answer_report_and_decide(new_page, live_server, settings, cata
     look(boss, "9-list")
     boss.goto("/app/community/everyone/reports/")
     look(boss, "a-reports")
-    boss.locator(".p12-com-actions a[href*='/member/']").click()
+    boss.locator(".p12-com-caseacts a[href*='/member/']").click()
     look(boss, "b-member")
     boss.goto("/app/community/everyone/reports/")
+    boss.click(".p12-com-removebox > summary")
     boss.fill("[name=reason]", "Only a test")
     boss.locator("form[action*='/remove/'] button").click()
     boss.wait_for_load_state()

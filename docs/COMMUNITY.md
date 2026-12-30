@@ -1,7 +1,7 @@
 # Community ([#87](https://github.com/bsmaha/project12/issues/87))
 Code: `community/`. One shared community for everybody with an account: topics, replies, reactions, search, notices and moderation. Server switch `P12_COMMUNITY`, **off by default**. With it off no page, email or home page mentions it.
 
-The pages are plain ones, made from the app's own parts. Their design is `design/COMMUNITY-DESIGN.md` (PR 89), which goes in once it is approved.
+The pages are made from the app's own parts. Their design is `design/COMMUNITY-DESIGN.md`.
 
 ## Rules
 - **Joining is a choice.** Nobody reads or writes before they pick a name, say that they are 18 or older and agree to the guidelines. A new version of the guidelines (`services.GUIDELINES`) asks everybody again.
@@ -30,7 +30,7 @@ deploy/manage.sh community remove name@example.com
 ```
 
 - **Reports** keep the text as it was. The first open one sends an email to `P12_ADMIN_EMAIL`, without what was written, and while any stays open a reminder comes every week. An email that couldn't be sent is tried again every 15 minutes with `send_reminders`, and the server's log says so.
-- Moderators can remove a reply or topic and put it back, pin, close a topic, write announcements, reset a name, and limit a member: reading only, or no access, for 1, 7 or 30 days or until ended. The member is told the reason and can use the contact form. The rest of the app stays open to them.
+- Moderators can remove a reply or topic and put it back, pin, close a topic, write announcements, reset a name, warn a member, and limit one: reading only, or no access, for 1, 7 or 30 days or until ended. The member is told the reason and can use the contact form. The rest of the app stays open to them.
 - **Nobody decides about themselves.** A moderator never sees, closes or finds a trace of a report about their own posts, also not by removing or deleting the post: the report stays open with its copy of the text. They can't put their own removed post back. Nobody can limit, end a limit of, or rename another moderator or themselves here. So there have to be at least two, or a superuser.
 - **Appeals** come through the contact form, which works without the community and without signing in. Somebody else than the moderator who decided looks at one, where there is somebody else: the log says who it was.
 - **Somebody under 18**: whoever reports a post can say so. End their access with "Can't open the community", until ended.

@@ -29,6 +29,7 @@ NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
 KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
 REMIND = dt.timedelta(days=7)  # while reports stay open
+WARN = ("warn", "Only a warning")  # what a moderator can do to a member besides Restriction.KINDS
 LENGTHS = {"1": "1 day", "7": "7 days", "30": "30 days", "": "Until I end it"}
 LINK = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|app|dev|info|shop|store|co|biz|me|ly|ru|xyz|online|site)\b", re.I)
 RESERVED = re.compile(r"project\s*-?_?12|p12|moderat|admin|support|\bstaff\b|official", re.I)
@@ -80,6 +81,11 @@ class Here:
         return self.member is not None and self.kind.announces(self.user, self.space)
 
     @property
+    def joins(self):
+        """Not a member yet, but could be. Somebody who only looks into a case can't."""
+        return self.member is None and _joins(self.user, self.space)
+
+    @property
     def writes(self):
         return self.member is not None and self.limit is None
 
@@ -98,6 +104,11 @@ def _may(user, space):
     kind = kinds.of(space)
     moderator = kind.moderates(user, space)
     return moderator or (space.is_open and kind.may_enter(user, space)), moderator
+
+
+def _joins(user, space):
+    kind = kinds.of(space)
+    return kind.may_enter(user, space) or kind.announces(user, space)
 
 
 def under_age(user):
@@ -179,8 +190,7 @@ def _look(value):
 @transaction.atomic
 def join(user, space, name, look="blue", adult=False, agreed=False):
     space = _current(space)
-    kind = kinds.of(space)
-    if not _may(user, space)[0] or not (kind.may_enter(user, space) or kind.announces(user, space)):  # looking into a case isn't being a member
+    if not _may(user, space)[0] or not _joins(user, space):
         raise NoEntry
     member = Member.objects.select_for_update().filter(space=space, user=user).first()
     limit = limit_of(member) if member else None
@@ -753,9 +763,14 @@ def _limited(here, member_uid):
 
 @transaction.atomic
 def restrict(user, space, member_uid, kind, days, reason):
-    """Replaces a limit that is in force."""
+    """Replaces a limit that is in force. A warning only tells the member and leaves everything as it is."""
     here = _moderator(user, space)
     m = _limited(here, member_uid)
+    if kind == WARN[0]:
+        reason = _reason(reason)
+        _tell(m, "warned", text=reason)
+        _log(here, "warned member", None, m, reason)
+        return
     if kind not in dict(Restriction.KINDS) or days not in LENGTHS:
         raise Refused("Choose what to limit and for how long.")
     reason, now = _reason(reason), timezone.now()
