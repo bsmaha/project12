@@ -75,7 +75,8 @@ class MainActivity : ComponentActivity() {
             "Disconnected. Data already sent stays on the website until you delete it there. Workouts already in " +
                 "Health Connect stay until you remove them with the button above."
         } })
-        setContentView(ScrollView(this).apply { addView(col) })
+        // Android 15 and later draw an app under the status and navigation bars: keep every line and button clear of them.
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(col) })
         refresh(null)
         if (store.binding != null) work("Loading…") { loadChoices(); null }
     }

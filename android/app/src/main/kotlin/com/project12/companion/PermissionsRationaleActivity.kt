@@ -11,6 +11,7 @@ class PermissionsRationaleActivity : Activity() {
         super.onCreate(savedInstanceState)
         val pad = (24 * resources.displayMetrics.density).toInt()
         setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
             addView(TextView(this@PermissionsRationaleActivity).apply {
                 setText(R.string.rationale); textSize = 17f; setPadding(pad, pad, pad, pad)
             })
