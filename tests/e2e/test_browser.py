@@ -249,3 +249,19 @@ def test_workout_video_sends_youtube_a_referrer_and_keeps_the_written_steps(new_
     page.click("summary:has-text('How to do it')")
     assert page.locator(".p12-video__fallback p").first.is_visible()
     assert no_overflow(page) and not page.errors
+
+
+def test_go_back_to_a_skipped_set(new_page):
+    u, s = trainee()
+    page = new_page(u)
+    page.goto("/app/")
+    page.click("button:has-text('Start workout')")
+    page.click("button[value=skipped]")
+    page.click("[formaction$='/reopen/']")
+    page.wait_for_selector("[data-p12-row='1'].is-current")
+    page.click("button[value=skipped]")
+    page.click("[formaction$='/done/']")
+    page.wait_for_selector("[data-p12-row='1'].is-completed")
+    page.press("#p12-actual", "Enter")  # Enter in the counter logs the current set
+    page.wait_for_selector("[data-p12-row='2'].is-completed")
+    assert not page.errors

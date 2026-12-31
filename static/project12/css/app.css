@@ -45,6 +45,11 @@ body.p12 { margin: 0; font-family: var(--p12-font); font-size: var(--p12-text); 
 .p12-set__no { font-weight: 700; width: 52px; }
 .p12-set__target { color: var(--p12-muted); }
 .p12-set__status { margin-left: auto; font-weight: 800; }
+.p12-set:has(.p12-set__actions) { flex-wrap: wrap; row-gap: 4px; padding-bottom: 8px; }
+.p12-set__actions { flex-basis: 100%; display: flex; gap: 8px; }
+.p12-set__actions .p12-btn { flex: 1; min-height: var(--p12-tap); font-size: 1rem; padding: 0 10px; }
+.p12-skipped { display: grid; gap: 12px; }
+.p12-skipped:not(:has(:checked)) .p12-counter { display: none; }
 .p12-set.is-current { background: var(--p12-yellow-tint); }
 .p12-set.is-completed .p12-set__status { color: var(--p12-done); }
 .p12-set.is-partial .p12-set__status { color: var(--p12-partial); }
