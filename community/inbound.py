@@ -2,7 +2,7 @@
 
 Two things have to be right, and neither is enough alone. The address says which member and which topic: it's secret, was sent to that member only, and
 stops with their choice, their access, or after a time. And the email must really come from that member's own account address: the sender is
-compared, and the receiving server must have found that the sender's domain vouches for it (DMARC). Everything else is thrown away, unread and
+compared, and the receiving server must have found that the sender's domain vouches for it (`vouched`). Everything else is thrown away, unread and
 without an answer to whoever sent it. What passes goes through services.reply, with the same rules as the page."""
 import base64
 import binascii
@@ -131,10 +131,18 @@ def headers_of(message):
     return out
 
 
+def vouched(checked):
+    """What Resend's own server found, never what the email says of itself. DMARC "pass" is enough. "gray" is what a domain without a policy gets, or
+    with p=none, as gmail.com and outlook.com have: then the domain's own signature must be right. Resend says DKIM "pass" only when the domain that signed
+    is the sender's. SPF alone never counts, because it can be right for another domain."""
+    if not isinstance(checked, dict):
+        return False
+    return checked.get("dmarc") == "pass" or checked.get("dmarc") == "gray" and checked.get("dkim") == "pass"
+
+
 def comes_from(message, headers, user):
     """Whether it's from this account's address, and its domain vouches for that. Anything unclear is a no."""
-    checked = message.get("authentication")
-    if not isinstance(checked, dict) or checked.get("dmarc") != "pass":
+    if not vouched(message.get("authentication")):
         return False
     for given in (_listed(message.get("from")), headers.get("from", [])):
         people = getaddresses(given)

@@ -120,6 +120,23 @@ def test_forged_and_foreign_senders_post_nothing(asked, resend, person):
     assert not answers(p) and len(mail.outbox) == 1 and not Received.objects.exists()  # and nobody is told
 
 
+@pytest.mark.parametrize("found,posted", [
+    ({"dmarc": "gray", "dkim": "pass", "spf": "pass"}, True),  # Gmail and Outlook, whose policy is p=none
+    ({"dmarc": "gray", "dkim": "pass", "spf": "gray"}, True),
+    ({"dmarc": "gray", "dkim": "gray", "spf": "pass"}, False),  # another domain sent or signed it
+    ({"dmarc": "gray", "dkim": "fail", "spf": "pass"}, False),
+    ({"dmarc": "gray", "spf": "pass"}, False),
+    ({"dmarc": "fail", "dkim": "pass", "spf": "pass"}, False),
+    ({"dmarc": "unknown", "dkim": "pass", "spf": "pass"}, False),
+    ({"dmarc": "processing_failed", "dkim": "pass", "spf": "pass"}, False),
+    ({"dkim": "pass", "spf": "pass"}, False),
+])
+def test_the_senders_own_domain_must_vouch_for_it(asked, resend, found, posted):
+    ann, bob, p, to = asked
+    answer(resend, to, ann.email, authentication=found)
+    assert bool(answers(p)) == posted and len(mail.outbox) == 1
+
+
 def test_only_resend_can_call_it(asked, resend, settings):
     ann, bob, p, to = asked
     data = {"email_id": "12345678", "to": [to]}
