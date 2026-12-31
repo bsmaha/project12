@@ -1,4 +1,4 @@
-{% extends "project12/base.html" %}
+{% extends "project12/base.html" %}{% load static %}
 {% comment %}Add, change a planned entry, or correct a recorded one. form: EntryForm or RecordedForm; entry and row when it exists.{% endcomment %}
 {% block title %}{% if entry %}{{ entry.title }}{% else %}Add entry{% endif %} · Project12{% endblock %}
 {% block body %}
@@ -9,11 +9,15 @@
     {% if entry %}<p class="p12-lede">{{ row.kind_label }} · planned {{ entry.date|date:"D j M" }}{% if entry.time %}, {{ row.time }}{% endif %} · {{ row.status_label }}</p>{% endif %}
     {% if form.non_field_errors %}<div class="p12-alert" role="alert">{% for e in form.non_field_errors %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
     <form method="post" id="p12-entry" style="display:grid;gap:16px">{% csrf_token %}
+      {% if can_photo %}<button class="p12-sr" tabindex="-1" aria-hidden="true">Save</button>{# Enter in a field saves, and never goes to the photo #}<input type="hidden" name="form_key" value="{{ form_key }}">{% endif %}
       {% if entry %}<input type="hidden" name="status" value="{{ entry.status }}">{% endif %}
-      {% if form.module %}<label class="p12-field">What<select name="module">{% for v, l in form.module.field.choices %}<option value="{{ v }}"{% if v == form.module.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% for e in form.module.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>{% endif %}
+      {% if form.module %}<label class="p12-field">What<select name="module">{% for v, l in form.module.field.choices %}<option value="{{ v }}"{% if v == form.module.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% for e in form.module.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
+      {% if can_photo %}<div data-p12-if="module" data-is="nutrition" style="display:grid;gap:6px"{% if form.module.value != "nutrition" %} hidden{% endif %}><button class="p12-btn" name="photo" value="1" formnovalidate>{% include "project12/includes/_icon.html" with name="camera" only %}Add photo</button>
+        <small style="font-size:var(--p12-small);color:var(--p12-muted)">Optional. Saves the meal with what you've filled in, then you take or choose the photo.</small></div>{% endif %}{% endif %}
       {% if form.title %}<label class="p12-field">Name<input type="text" name="title" maxlength="80" required value="{{ form.title.value|default_if_none:'' }}">{% for e in form.title.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
       <label class="p12-field">Day<input type="date" name="date" required value="{{ form.date.value|date:'Y-m-d'|default:form.date.value }}">{% for e in form.date.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
       <label class="p12-field">Time (optional)<input type="time" name="time" value="{{ form.time.value|time:'H:i'|default:form.time.value|default_if_none:'' }}">{% for e in form.time.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>{% endif %}
+      {% if form.happened %}<label class="p12-option" data-p12-if="date" data-before="{{ today|date:'Y-m-d' }}"{% if not past %} hidden{% endif %}><input type="checkbox" name="happened" value="1"{% if form.happened.value %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">This happened</span><span class="p12-option__note">Marks it as done on that day.</span></span></label>{% endif %}
       {% if form.done_date %}<label class="p12-field">Done on<input type="date" name="done_date" required value="{{ form.done_date.value|date:'Y-m-d'|default:form.done_date.value }}">{% for e in form.done_date.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
       <label class="p12-field">At<input type="time" name="done_time" required value="{{ form.done_time.value|time:'H:i'|default:form.done_time.value }}">{% for e in form.done_time.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>{% endif %}
       <label class="p12-field">Note (optional)<input type="text" name="note" maxlength="300" value="{{ form.note.value|default_if_none:'' }}">{% for e in form.note.errors %}<span class="p12-error">{{ e }}</span>{% endfor %}</label>
@@ -23,3 +27,4 @@
   </main>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'project12/js/forms.js' %}" defer></script>{% endblock %}

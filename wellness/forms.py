@@ -32,18 +32,27 @@ class EntryForm(forms.Form):
     date = forms.DateField(error_messages={"required": "Choose a day.", "invalid": "Choose a day."})
     time = forms.TimeField(required=False)
     note = forms.CharField(max_length=300, required=False)
+    happened = forms.BooleanField(required=False)  # only counts on a day that has passed
 
-    def __init__(self, profile, modules, *args, editing=False, **kwargs):
+    def __init__(self, profile, modules, *args, editing=False, photo=False, **kwargs):
+        """`photo`: a meal that a photo is added to next. It needs no name, and can't be on a later day."""
         super().__init__(*args, **kwargs)
-        self.today = profile.today()
+        self.today, self.photo = profile.today(), photo
         self.fields["module"].choices = [(c, BY_CODE[c].entry) for c in modules]
         if editing:
-            del self.fields["module"]
+            del self.fields["module"], self.fields["happened"]
+        if photo:
+            self.fields["title"].required = False
+
+    def clean_title(self):
+        return self.cleaned_data["title"] or "Meal"  # empty only with a photo
 
     def clean_date(self):
         day = self.cleaned_data["date"]
         if abs((day - self.today).days) > RANGE_DAYS:
             raise forms.ValidationError("Choose a day within a year of today.")
+        if self.photo and day > self.today:
+            raise forms.ValidationError("A photo can be added today or on an earlier day. Save the meal without one for now.")
         return day
 
 

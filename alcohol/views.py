@@ -133,7 +133,8 @@ def day(request, date=None):
         raise Http404
     ctx = _day_context(user, at)
     return render(request, "project12/app/alcohol/day.html", {
-        **ctx, "prev_url": _url(max(at - dt.timedelta(days=1), services.EARLIEST), user), "next_url": _url(at + dt.timedelta(days=1), user) if at < today else None,
+        **ctx, "days": {"date": at, "label": ctx["day"]["label"], "max": today, "pick": reverse("alcohol:day_pick"),
+                        "previous": _url(at - dt.timedelta(days=1), user) if at > services.EARLIEST else "", "next": _url(at + dt.timedelta(days=1), user) if at < today else ""},
         "favorites": _favorites(user, at), "full": len(ctx["episodes"]) >= services.MAX_PER_DAY, "privacy": _privacy(user)})
 
 

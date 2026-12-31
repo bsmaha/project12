@@ -78,6 +78,14 @@ Not tried with a real phone, Google account or AI app yet. Use a plate of anythi
 - [ ] Delete one photo: gone from the meal and from Drive. Delete a meal with a photo: both are gone.
 - [ ] Turn Meal photos off and on: the photos are hidden, then back. Progress photos work all the time.
 
+- [ ] Add entry → Meal → Add photo: the meal is saved and its camera page opens.
+
+### Home-screen icon and other days (#104)
+Checked in a browser, not on a real phone.
+- [ ] Android, Chrome: remove the old shortcut, open p12.fit, menu → Add to Home screen. The blue icon with the yellow bar is shown, and it opens Today. A shortcut made before the update keeps its old picture.
+- [ ] iPhone, Safari: Share → Add to Home Screen. The same icon and the name Project12.
+- [ ] Today → tap the date. The phone's own calendar opens, and choosing a day opens it. The same in the alcohol journal.
+
 *Connected AI*
 - [ ] After the update, AI asks you to agree again, and both meal photo switches are off. Until you save, connected apps get nothing.
 - [ ] With only Progress photos shared, ask the app for your meal photos: it can't get them.

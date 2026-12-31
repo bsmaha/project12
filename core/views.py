@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import connection
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
+from django.templatetags.static import static
+from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from community import by_mail
@@ -40,6 +42,18 @@ RULES = [("Two or more similar sessions felt comfortable, with no symptoms the n
          ("A session was hard but you finished", "Repeat it"),
          ("You couldn't finish the sets", "Repeat or reduce"),
          ("Something hurt", "Stop that exercise and pause the plan until you've reviewed it")]
+
+
+@require_GET
+def web_manifest(request, name="Project12"):
+    """The name and icon a phone uses for a shortcut on its home screen. It opens in the browser, as the site does: signing in and
+    Google Drive work the same there, and nothing is kept offline."""
+    icons = [("icon-192", 192, "any"), ("icon-512", 512, "any"), ("icon-maskable-512", 512, "maskable")]
+    return JsonResponse({
+        "id": reverse("today"), "name": name, "short_name": name, "start_url": reverse("today"), "scope": "/", "display": "browser",
+        "theme_color": "#0057B7", "background_color": "#FFFFFF",
+        "icons": [{"src": static(f"project12/img/{file}.png"), "sizes": f"{n}x{n}", "type": "image/png", "purpose": purpose} for file, n, purpose in icons],
+    }, content_type="application/manifest+json")
 
 
 def home(request):

@@ -22,7 +22,7 @@ Nothing here is a limit, goal, streak or score. A day without a record is shown 
       <strong>{{ period.label }}</strong>
       {% if period.next_url %}<a href="{{ period.next_url }}" aria-label="Next {{ by }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span aria-hidden="true"></span>{% endif %}
     </nav>
-    <form method="get" class="p12-alc-filter"><input type="hidden" name="by" value="{{ by }}"><input type="hidden" name="date" value="{{ period.date|date:'Y-m-d' }}"><label class="p12-field">Type<select name="kind" onchange="this.form.submit()"><option value="">All drinks</option>{% for v, l in kinds %}<option value="{{ v }}"{% if v == kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><noscript><button class="p12-btn">Show</button></noscript></form>
+    <form method="get" class="p12-alc-filter" data-p12-auto><input type="hidden" name="by" value="{{ by }}"><input type="hidden" name="date" value="{{ period.date|date:'Y-m-d' }}"><label class="p12-field">Type<select name="kind"><option value="">All drinks</option>{% for v, l in kinds %}<option value="{{ v }}"{% if v == kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><noscript><button class="p12-btn">Show</button></noscript></form>
 
     <div class="p12-alc-split">
     <section class="p12-panel" aria-labelledby="p12-alc-cal"><h2 id="p12-alc-cal" class="p12-sr">Days</h2>
@@ -54,3 +54,4 @@ Nothing here is a limit, goal, streak or score. A day without a record is shown 
   {% include "project12/includes/_tabbar.html" with active="today" %}
 </div>
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'project12/js/forms.js' %}" defer></script>{% endblock %}

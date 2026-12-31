@@ -361,6 +361,16 @@ body:has(.p12-photocmp) .p12-messages { max-width: 900px; padding-inline: 16px; 
 .p12-agenda form .p12-btn--text { padding: 0; }
 .p12-camera { min-height: var(--p12-tap); min-width: var(--p12-tap); padding: 0 12px; gap: 6px; }
 .p12-agenda li > .p12-camera { grid-column: 3; justify-self: end; }
+.p12-days { display: grid; grid-template-columns: var(--p12-tap) minmax(0, 1fr) var(--p12-tap); align-items: center; gap: 8px; background: var(--p12-ground); border-radius: 16px; padding: 4px; }
+.p12-days > a { min-height: var(--p12-tap); display: grid; place-items: center; border-radius: 12px; }
+.p12 .p12-days > a { color: var(--p12-ink); }
+.p12-days form { text-align: center; }
+.p12-days label { position: relative; display: flex; justify-content: center; align-items: center; gap: 8px; min-height: var(--p12-tap); cursor: pointer; }
+.p12-days label svg { flex: none; width: 20px; height: 20px; }
+.p12-days strong { font-weight: 800; }
+.p12-days input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.p12-days input.is-typed { opacity: 1; text-align: center; font: inherit; background: var(--p12-surface, #fff); border: 0; border-radius: 12px; }
+.p12-days label:focus-within { box-shadow: var(--p12-focus); border-radius: 12px; }
 .p12-agenda__add { font-weight: 700; min-height: var(--p12-tap); display: inline-flex; align-items: center; }
 .p12-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; margin-top: 8px; }
 .p12-tiles a { min-height: 84px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: var(--p12-radius); background: var(--p12-blue-tint); color: var(--p12-blue); font-size: 1rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; overflow-wrap: anywhere; }

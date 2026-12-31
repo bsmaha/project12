@@ -5,11 +5,12 @@ Context:
   day: {date, label ("Today, Mon 28 Dec" | "Sun 27 Dec"), is_today, state (services.day: not_recorded | alcohol_free | recorded),
         declared_at (alcohol_free only), mark (the `seen` value: the mark of exactly the episodes shown), totals (Totals.shown)}
   episodes: [_episode_row items], oldest start first
-  prev_url, next_url (None on today), favorites: [{pk, label, url}] (add form filled from one), energy (nutrition on), full (24 a day),
+  days: includes/_days.html, without a next day on today, favorites: [{pk, label, url}] (add form filled from one), energy (nutrition on), full (24 a day),
   privacy: who can see the journal now (views._privacy)
 Forms: POST alcohol:free (date, seen) marks the day; with episodes it goes to the confirmation first. POST alcohol:undo_free (date).
 An empty day is "not recorded" and is never shown or counted as alcohol-free. Deleting the last drink makes it "not recorded" again.
 {% endcomment %}
+{% block scripts %}{% load static %}<script src="{% static 'project12/js/forms.js' %}" defer></script>{% endblock %}
 {% block title %}Alcohol · {{ day.label }} · Project12{% endblock %}
 {% block body %}
 <div class="p12-screen">
@@ -17,11 +18,7 @@ An empty day is "not recorded" and is never shown or counted as alcohol-free. De
     <a class="p12-alc-toplink" href="{% url 'alcohol:settings' %}">Settings</a></header>
   <main class="p12-screen__body">
     <h1 class="p12-h1">Alcohol</h1>
-    <nav class="p12-alc-days" aria-label="Day">
-      <a href="{{ prev_url }}" aria-label="Previous day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-      <form method="get" action="{% url 'alcohol:day_pick' %}"><label><span class="p12-sr">Choose a day</span><strong>{{ day.label }}</strong><input type="date" name="date" value="{{ day.date|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>
-      {% if next_url %}<a href="{{ next_url }}" aria-label="Next day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span aria-hidden="true"></span>{% endif %}
-    </nav>
+    {% include "project12/includes/_days.html" with days=days only %}
 
     {% if day.state == "recorded" %}
     <section class="p12-panel" aria-labelledby="p12-alc-list">

@@ -163,7 +163,7 @@ def meal(request, pk):
         "photos_on": with_photos, "shots": shots, "drive": photos.connection(user) if with_photos or shots else None, "figures": hooks.figures(m),
         "can_add_photo": entry.date <= user.profile.today() and entry.status != "skipped" and len(shots) < photos.MAX_MEAL_PHOTOS,
         "entry": entry, "meal": m, "row": _rows(user, [entry])[0], "recipe": recipe, "portion": hooks.portion(m),
-        "lines": recipe["ingredients"].splitlines() if recipe else [], "back": _week_url(request, entry.date),
+        "lines": recipe["ingredients"].splitlines() if recipe else [], "day_url": wellness.day_url(user, entry.date), "back": _week_url(request, entry.date),
         "can_delete_later": m.repeat and entry.date >= user.profile.today()})
 
 
