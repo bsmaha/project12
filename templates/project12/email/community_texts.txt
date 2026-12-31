@@ -1,0 +1,18 @@
+{% autoescape off %}{{ mark }}
+
+{% if topic %}New in "{{ topic }}"{% else %}New in a topic you follow{% endif %}
+{% for r in replies %}
+{{ r.name }}:
+{{ r.text }}{% if r.cut %} …{% endif %}
+{% endfor %}{% if more %}
+And {{ more }} more.
+{% endif %}
+Open the topic: {{ link }}
+
+To answer, just reply to this email from {{ user.email }}. Your answer appears in the topic under your community name, for everybody there. It takes answers until {{ until|date:"j F" }}. We cut off signatures where we can, so look at it there after. If it isn't there after a few minutes, answer in the app.
+
+Please don't forward this email: its answer address is only yours.
+
+Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}
+{% endautoescape %}

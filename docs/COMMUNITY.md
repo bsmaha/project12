@@ -44,7 +44,7 @@ deploy/manage.sh community remove name@example.com
 - Each action is logged with who, what and when, without what a member wrote.
 
 ## Notices and emails
-Writing in a topic follows it; the member can stop that. New replies show as a number on Today, in Profile and in the community. Emails about replies and about announcements are two switches, both off until the member turns them on. They come as one email, once a day at most, through `send_reminders`. It says only how many there are, and its one-click link stops both.
+Writing in a topic follows it; the member can stop that. New replies show as a number on Today, in Profile and in the community. Emails about replies and about announcements are two switches, both off until the member turns them on. They come as one email, once a day at most, through `send_reminders`. It says only how many there are, and its one-click link stops both. Who asks for the text of replies gets that instead, see below.
 
 An announcement has a form of its own. It goes to the top until it's unpinned, and its author chooses whether it counts in the email. They see how many members asked for that email, never who.
 
@@ -55,6 +55,26 @@ A space that is closed to everybody is no change of anybody's own: old notices c
 Somebody who joined a space and can't come in now can get a page that says so, with the way to delete what they wrote (`Kind.closed`). For everybody else it's a 404. Whoever runs a space can add rules of their own as plain text (`Kind.rules`). They show after the app's own and never replace them.
 
 A kind whose spaces somebody runs gives their name and its own words to the pages (`heading`, `runner`, `reads`, `points`, `advice`, `limit_words`, `strip`). Without them the pages are those of the members' community.
+
+## Answering by email
+Off until the server has `P12_REPLY_DOMAIN`, `P12_REPLY_API_KEY` and `P12_REPLY_WEBHOOK_SECRET`. Then a member can turn on **Answer by email** under Settings, beside New replies and only together with it. Nobody is moved to that by the switch. Code: `by_mail.py` sends, `inbound.py` receives.
+
+- **The author's yes comes first.** With this on, each member is asked once, with their next post, whether others may get it and their later posts by email (`_share.html`; `Member.sharing` keeps the version of the question and `shared_at` when). Both answers post it. **My posts in emails** under Settings changes it. Each post keeps whether its author had agreed when they wrote it (`Post.mailable`), and nothing sets that later: not agreeing afterwards, not an edit. Taking the yes back, or leaving, clears it on everything they wrote, for good. A post without it is only counted, as before. A topic's title goes along only when its author had agreed too, and an answer by email from somebody who wasn't asked yet isn't sent on.
+- **One email for each topic with new replies**, at most 5 a day for each member and `P12_REPLY_EMAILS_A_DAY` (40) for everybody together, because a free plan sends 100 emails a day and sign-up needs them too. What is above that is in the daily number. Right before each one the member's row, account and the topic are locked and everything is asked again: access, membership, the choice, the confirmed address, and that each reply is still there and visible (`by_mail._allow`). Nothing of the text is kept for a later try. An email that is already on its way can't be called back. The subject and the preview name no topic.
+- **Two things must be right, and neither is enough alone.** The address the email can be answered to is secret, was sent to one member and counts for one topic and 30 days; the server keeps only a hash. It's bound to the account's address as it was confirmed when the email went out: a changed one ends it, also when it's changed back. All of this is asked again after the email was fetched, under the same locks as the posting (`by_mail.answered`). And the answer must come from that member's own account address, and the receiving server must have found that its domain vouches for it, not the email itself: a DMARC pass, or a DMARC "gray" (no policy, or `p=none` as at Gmail and Outlook) together with a DKIM pass, which Resend gives only when the sender's own domain signed. SPF alone, a fail, no verdict, two senders or another address: it's dropped. So forwarding an email gives nobody the right to answer.
+- **The same rules as the page.** `services.reply` posts it, so lost access, a limit, a closed topic, hidden or removed topics, links in the first two days, the account's own address and the limits against floods all count. Under new terms nothing is posted until they are accepted. An email can never start a topic, change one, or react.
+- **Only what was written now is posted.** The quoted email, with other people's words, is cut off, and so are common signatures. A signature that looks like ordinary text can't be told apart, so the email asks to look at the answer afterwards. Its author sees “By email” at it, nobody else does. Attachments are never fetched, and an email without plain text isn't posted.
+- **Thrown away without a word:** a wrong or old address, a sender that isn't proven, automatic answers, lists, delivery reports, and the same email again. Whoever is proven to be the member reads in an email why an answer wasn't posted (never that they are limited, only to open the topic), at most 3 times a day.
+- **It ends at once** when they turn it off, unsubscribe, leave, lose access, change their address or delete their account, and when the space closes. Addresses from before don't come back when they turn it on again. A backup that is restored with all emails off has this off too.
+- **What is kept:** no email. Only a hash of its number for 60 days, and the hashes of addresses for 30. Resend keeps its copy for up to 30 days on a free plan. The server's log says why something was dropped, never who or what.
+- **For everybody else in the topic:** a reply that was sent to somebody stays in their mailbox when it's changed or deleted later. The guidelines page and Privacy say so while this is on.
+
+To set it up:
+1. At [Resend](https://resend.com), make a separate team that does nothing but receive. Emails that arrive count towards the same daily number as those that go out, and anybody can write to the domain. In a team of its own, a flood stops only the answering and never a password reset.
+2. There, add the domain `reply.<your domain>` and turn on **Receiving**. Resend shows one MX record.
+3. Add exactly that MX record where the domain's DNS is, for the name `reply`. Leave the records of the main domain as they are.
+4. In that team, add a webhook to `https://<your address>/hooks/community-mail/` with only the event `email.received`, and copy its signing secret (`whsec_…`). Make an API key that can read received emails.
+5. Put the domain, the key and the secret into `project12.env` and restart. Then answer one email yourself, and one from another address: only the first may appear.
 
 ## What is kept
 | What | How long |
@@ -83,4 +103,4 @@ Written for Project12. The owner's Dogear, ChapterWiz and SalvageFlow have commu
 2. The owner agrees to the guidelines, the 18+ rule, the times above and the part about the community in the Terms of Use. That part is in the text only while a community is switched on. **Switching it on changes the Terms:** every member is asked to accept it before they next use the app, also those who never join. Switching it off and on again asks nobody who accepted it. The wording is `templates/project12/public/terms_community.html`; a change that matters needs a new version in `community/apps.py`.
 3. A moderator is named, and `P12_ADMIN_EMAIL` and the contact form work.
 
-Tests: `tests/test_community.py`, `tests/e2e/test_community_browser.py`.
+Tests: `tests/test_community.py`, `tests/test_community_mail.py`, `tests/e2e/test_community_browser.py`.

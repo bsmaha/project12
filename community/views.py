@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from training.views import app_view
 
-from . import kinds, services
+from . import by_mail, kinds, services
 from .models import Block, Follow, Member, Reaction, Report, Restriction, Space
 
 TOPICS, REPLIES = 20, 30
@@ -36,7 +36,7 @@ def _words(space):
     kicker, heading = kind.heading(space)
     runner = kind.runner(space)
     return {"space": space, "title": kind.title(space), "kicker": kicker, "heading": heading, "short": kind.short(space), "runner": runner, "team": runner or "A moderator",
-            "above_name": kind.above_name(space), "reads": kind.reads(space), "advice": kind.advice, "stays": kind.stays(space)}
+            "above_name": kind.above_name(space), "reads": kind.reads(space), "advice": kind.advice, "by_mail": by_mail.is_on(), "stays": kind.stays(space)}
 
 
 def community_view(view):
@@ -64,6 +64,7 @@ def posting(view):
 
 def _page(request, here, name, status=200, **ctx):
     return render(request, P + name, {**_words(here.space), "here": here, "me": here.member, "strip": here.kind.strip(here.user, here.space),
+                                      "asks_to_share": services.asks_to_share(here.member), "share": request.POST.get("share", ""),
                                       "unseen": services.unseen(here.member).count() if here.member else 0,
                                       "open_reports": services.reported_posts(here) if here.moderator else 0,
                                       **ctx}, status=status)
@@ -196,7 +197,7 @@ def new(request, space):
     announcing = here.announces and category == kinds.ANNOUNCEMENTS  # a form of its own
     if request.method == "POST":
         try:
-            return _to_post(services.start(request.user, space, posted.get("category", ""), posted.get("title", ""), posted.get("text", ""), key, not announcing or "mail" in posted))
+            return _to_post(services.start(request.user, space, posted.get("category", ""), posted.get("title", ""), posted.get("text", ""), key, not announcing or "mail" in posted, share=posted.get("share")))
         except services.Refused as e:
             error = str(e)
     choices = [c for c in here.kind.categories if c[0] != kinds.ANNOUNCEMENTS]
@@ -209,7 +210,7 @@ def new(request, space):
 def reply(request, space, uid):
     key, text = _key(request.POST.get("form_key")), request.POST.get("text", "")
     try:
-        return _to_post(services.reply(request.user, space, uid, text, key))
+        return _to_post(services.reply(request.user, space, uid, text, key, share=request.POST.get("share")))
     except services.Refused as e:
         return _topic(request, services.enter(request.user, space), uid, str(e), text, key)
 
@@ -305,17 +306,20 @@ def settings(request, space):
     here = services.enter(request.user, space)
     if here.member is None:
         raise services.NotJoined
-    m, error, form = here.member, "", {"name": here.member.name, "look": here.member.look, "emails": here.member.emails, "news": here.member.news}
+    m, error, form = here.member, "", {"name": here.member.name, "look": here.member.look, "emails": here.member.emails, "news": here.member.news, "texts": here.member.texts, "share": here.member.sharing == services.SHARING}
     if request.method == "POST":
-        form = {"name": request.POST.get("name", m.name), "look": request.POST.get("look", ""), "emails": "emails" in request.POST, "news": "news" in request.POST}
+        form = {"name": request.POST.get("name", m.name), "look": request.POST.get("look", ""), "emails": "emails" in request.POST, "news": "news" in request.POST,
+                "texts": by_mail.is_on() and "texts" in request.POST, "share": "share" in request.POST if by_mail.is_on() else None}
         try:
+            if form["texts"] and not form["emails"]:
+                raise services.Refused("Answer by email needs New replies. Turn that on too.")
             services.settings(request.user, space, **form)
             messages.info(request, "Saved.")
             return redirect("community:settings", space.uid)
         except services.Refused as e:
             error = str(e)
     return _page(request, here, "settings.html", form=form, looks=Member.LOOKS, error=error, status=400 if error else 200,
-                 hidden=[b.other for b in Block.objects.filter(member=m).select_related("other")], reports=services.my_reports(m))
+                 texts_a_day=by_mail.EACH_A_DAY, hidden=[b.other for b in Block.objects.filter(member=m).select_related("other")], reports=services.my_reports(m))
 
 
 @never_cache

@@ -201,6 +201,11 @@ P12_PHOTOS = env_bool("P12_PHOTOS", False) and bool(GOOGLE_CLIENT_ID and GOOGLE_
 P12_ALCOHOL = env_bool("P12_ALCOHOL", False)
 # The members' community (#87, docs/COMMUNITY.md): off until the owner opens it. Leaving it, and exporting what one wrote, work also while it is off.
 P12_COMMUNITY = env_bool("P12_COMMUNITY", False)
+# Answering a community by email (docs/COMMUNITY.md). Works only with all three. The key and the secret are those of a Resend account that only receives.
+P12_REPLY_DOMAIN = (env("P12_REPLY_DOMAIN", "") or "").strip().lower()
+P12_REPLY_API_KEY = env("P12_REPLY_API_KEY", "")
+P12_REPLY_WEBHOOK_SECRET = env("P12_REPLY_WEBHOOK_SECRET", "")
+P12_REPLY_EMAILS_A_DAY = int(env("P12_REPLY_EMAILS_A_DAY", "") or 40)  # to everybody together, because a free plan sends 100 a day and sign-up needs them too
 PROJECT12_PERSONAL_TESTING = env_bool("P12_PERSONAL_TESTING", True)
 
 # AI apps over MCP (#6, docs/MCP.md): ChatGPT and other MCP clients read a bounded training summary and draft changes

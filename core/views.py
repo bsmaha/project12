@@ -4,6 +4,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
+from community import by_mail
 from core import features, launch
 from training import catalog, shared, stages
 from training.models import Exercise, ExerciseVideo
@@ -113,7 +114,7 @@ def equipment(request):
 
 
 def privacy(request):
-    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM, "shared": shared.released(), "alcohol": settings.P12_ALCOHOL, "community": settings.P12_COMMUNITY})
+    return render(request, "project12/public/privacy.html", {"photos": settings.P12_PHOTOS, "own": settings.P12_OWN_PROGRAM, "shared": shared.released(), "alcohol": settings.P12_ALCOHOL, "community": settings.P12_COMMUNITY, "by_mail": by_mail.is_on()})
 
 
 def safety(request):

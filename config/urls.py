@@ -3,6 +3,7 @@ from django.urls import include, path
 
 from accounts import views as acc
 from coach import views as coach_views
+from community import inbound as community_inbound
 from connector import mcp as connector_mcp, oauth as connector_oauth
 from core import launch, views as core
 from donations import views as donate
@@ -287,6 +288,7 @@ urlpatterns = [
     path("app/data/health/", include(health)),
     path("app/support-project12/", include(donations)),
     path("stripe/webhook/", donate.webhook, name="stripe_webhook"),
+    path("hooks/community-mail/", community_inbound.webhook, name="community_mail"),
 
     path("admin/", admin.site.urls),
 ]

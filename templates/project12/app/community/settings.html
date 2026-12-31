@@ -15,9 +15,19 @@
           {% include "project12/app/community/_look.html" with look=form.look initial=form.name|slice:":1"|upper %}
         </section>
         <section class="p12-panel"><h2>Email</h2>
-          <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">New replies</span><span class="p12-option__note">At most one email a day. It says how many, never what was written.</span></span></label>
+          <label class="p12-option"><input type="checkbox" name="emails"{% if form.emails %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">New replies</span><span class="p12-option__note">At most one email a day. It says how many, never what was written{% if by_mail %}, unless you turn on Answer by email{% endif %}.</span></span></label>
+          {% if by_mail %}<label class="p12-option"><input type="checkbox" name="texts"{% if form.texts %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Answer by email</span><span class="p12-option__note">Needs New replies. You get up to {{ texts_a_day }} emails a day with the text of the replies, and can answer them like any email.</span></span></label>{% endif %}
           {% include "project12/app/community/_news.html" %}
+          {% if by_mail %}<h3 style="margin:8px 0 0">If you answer by email</h3><ul class="p12-com-rules">
+            <li>Your answer is posted under your community name, never with your email address.</li>
+            <li>Send it from {{ user.email }}. If you change that address, older emails take no answers any more.</li>
+            <li>We cut off the old text and your signature where we can. Look at your answer in the community after.</li>
+            <li>Attachments and pictures aren't posted.</li>
+            <li>Emails with other people's words stay in your mailbox until you delete them. Keep them to yourself. Posts of members who didn't agree to it are only counted.</li></ul>{% endif %}
         </section>
+        {% if by_mail %}<section class="p12-panel"><h2>My own posts</h2>
+          <label class="p12-option"><input type="checkbox" name="share"{% if form.share %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">My posts in emails</span><span class="p12-option__note">Members who turned on Answer by email get the text of your new posts. If this is off, their email only says that there are new replies.</span></span></label>
+          <p class="p12-com-fine">An email that has arrived can't be called back, also if you change or delete the post later. Posts from before you turn this on are never sent.</p></section>{% endif %}
         <button class="p12-btn p12-btn--primary">Save</button>
       </form>
       <section class="p12-panel"><h2>People you hide</h2>

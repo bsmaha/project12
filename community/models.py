@@ -43,9 +43,12 @@ class Member(models.Model):
     name = models.CharField(max_length=40, blank=True)  # empty after leaving, when the row is kept for posts they left there, a restriction or an open report
     look = models.CharField(max_length=8, choices=LOOKS, default="blue")
     emails = models.BooleanField(default=False)
+    texts = models.BooleanField(default=False)  # emails about replies have what was written and can be answered (by_mail.py). Counts only while `emails` is on
     news = models.BooleanField(default=False)  # emails about announcements
     emailed_at = models.DateTimeField(null=True, blank=True)  # what is older was counted in an email, or came before they asked for them
     guidelines = models.CharField(max_length=20)  # the version they agreed to
+    sharing = models.CharField(max_length=20, blank=True)  # may others get their posts by email: the version of the question they said yes to, "no", or "" (not asked)
+    shared_at = models.DateTimeField(null=True, blank=True)  # when they answered
     adult_at = models.DateTimeField(null=True, blank=True)  # when they said that they are 18 or older, together with that version
     joined_at = models.DateTimeField(default=timezone.now)
     left_at = models.DateTimeField(null=True, blank=True)
@@ -84,6 +87,8 @@ class Post(models.Model):
     form_key = models.UUIDField(default=uuid.uuid4)  # one per form, so a second tap adds nothing
     first = models.BooleanField(default=False)
     text = models.TextField(blank=True)
+    by_mail = models.BooleanField(default=False)  # it came by email (inbound.py). Only its author sees that
+    mailable = models.BooleanField(default=False)  # when it was written, its author had agreed that others may get it by email. Later it can only be taken back
     created_at = models.DateTimeField(default=timezone.now)
     edited_at = models.DateTimeField(null=True, blank=True)
     removed_at = models.DateTimeField(null=True, blank=True)  # by a moderator
@@ -118,7 +123,7 @@ class Follow(models.Model):
 
 
 class Notice(models.Model):
-    """Something for one member to see in the app. An email only ever says how many there are."""
+    """Something for one member to see in the app. An email says how many there are, or what the replies say to whoever asked for that."""
 
     KINDS = [("reply", "Reply"), ("removed", "Removed"), ("restored", "Restored"), ("limited", "Limited"), ("lifted", "Limit ended"), ("warned", "Warning"), ("renamed", "Name reset"),
              ("answer", "Answer")]
@@ -129,6 +134,7 @@ class Notice(models.Model):
     above = models.BooleanField(default=False)  # decided by one who stands above whoever runs the space (Kind.above)
     created_at = models.DateTimeField(default=timezone.now)
     seen_at = models.DateTimeField(null=True, blank=True)
+    mailed_at = models.DateTimeField(null=True, blank=True)  # its text went out in an email
 
     class Meta:
         ordering = ["-created_at", "-pk"]
@@ -199,3 +205,21 @@ class Action(models.Model):
 
     class Meta:
         ordering = ["-at", "-pk"]
+
+
+class ReplyAddress(models.Model):
+    """An address that one email about a topic can be answered to. It's good for one member, in one topic, and from the very address that the email went
+    to, as it was confirmed then (inbound.py). Only hashes are kept."""
+
+    member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="reply_addresses")
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="+")
+    key_hash = models.CharField(max_length=64, unique=True)
+    account_hash = models.CharField(max_length=64)  # the account's address and when it was confirmed (by_mail.account)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class Received(models.Model):
+    """An email that was dealt with, so that the same one never counts twice. Only a hash of its number: not who sent it or what it says."""
+
+    key_hash = models.CharField(max_length=64, unique=True)
+    at = models.DateTimeField(default=timezone.now)
