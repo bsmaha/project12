@@ -138,6 +138,7 @@
 
 /* Forms: one column, centred on wide screens */
 @media (min-width: 900px) { .p12-com-form { max-width: 640px; } .p12-com-form .p12-actionbar { position: static; border: 0; background: none; padding: 0 16px 32px; } }
+.p12-com-share { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
 .p12-com-pick { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .p12-com-pick legend { width: 100%; }
 .p12-com-pick label { position: relative; }

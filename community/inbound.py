@@ -1,7 +1,7 @@
 """Answers by email (docs/COMMUNITY.md, "Answering by email"). Resend receives them and calls `webhook`.
 
 Two things have to be right, and neither is enough alone. The address says which member and which topic: it's secret, was sent to that member only, and
-stops with their choice, their access, or after a time. And the email must really come from that member's own account address: the sender is
+stops with their choice, their access, another account address, or after a time. And the email must really come from that member's own account address: the sender is
 compared, and the receiving server must have found that the sender's domain vouches for it (`vouched`). Everything else is thrown away, unread and
 without an answer to whoever sent it. What passes goes through services.reply, with the same rules as the page."""
 import base64
@@ -190,56 +190,60 @@ def take(data):
     number = data.get("email_id")
     if not isinstance(number, str) or not NUMBER.fullmatch(number):
         raise Drop("no number")
-    row = by_mail.valid(key_in(data))
+    row = by_mail.found(key_in(data))
     if row is None:
         raise Drop("an address that isn't valid any more, or never was")
     if Received.objects.filter(key_hash=by_mail.hashed(number)).exists():
         raise Drop("had already")
-    member, user = row.member, row.member.user
-    if rate_limited("community-mail", member.pk, 40, 3600):  # before asking Resend for it
+    if rate_limited("community-mail", row.member_id, 40, 3600):  # before asking Resend for it
         raise Drop("too many for one member")
     message = fetch(number)
     headers = headers_of(message)
-    if not comes_from(message, headers, user):
-        raise Drop("not proven to be from the member")
     if automatic(headers):
         raise Drop("written by a program")
-    if not user.is_active or not user.email_verified_at:
-        raise Drop("no confirmed account")
-    why = ""
     try:
         with transaction.atomic():
+            # Fetching takes a while. Who it is, and whether they still may, counts from here on: nothing read before is used
+            held = by_mail.answered(row)
+            if held is None:
+                raise Drop("not valid any more, or the member can't come in")
+            member, topic = held
+            if not comes_from(message, headers, member.user):
+                raise Drop("not proven to be from the member")
             for name in {number, (headers.get("message-id") or [number])[0]}:  # the same email can come twice under two numbers
                 Received.objects.create(key_hash=by_mail.hashed(name if name == number else f"{member.pk}:{name}"))
-            try:
-                if not terms.accepted(user):
-                    raise services.Refused("Project12 has new terms. Open the app and accept them first.")
-                text = words(message.get("text") if isinstance(message.get("text"), str) else "")
-                if not text:
-                    raise services.Refused("We found no text in it. Perhaps it had only a picture, or the text stood below the old email. Write above the old text, and try again.")
-                with transaction.atomic():
-                    services.reply(user, member.space, row.topic.uid, text, uuid.uuid4(), by_mail=True)
-                    if not by_mail.still(row):  # turned off meanwhile. Their row is locked now
-                        raise services.NoEntry
-            except services.Limited:
-                why = "Open the topic. It shows whether you can post there right now."
-            except services.Refused as e:
-                why = str(e)
-            except (services.NoEntry, services.NotJoined, services.ShutOut):
-                log.info("community mail: the member can't write there")
+            why = _post(member, topic, message)
     except IntegrityError as e:
         raise Drop("had already") from e
     if why:
-        refused(row, why)
+        refused(member, topic, why)
 
 
-def refused(row, why):
+def _post(member, topic, message):
+    """Why it wasn't posted, in words for its author, or ""."""
+    try:
+        if not terms.accepted(member.user):
+            raise services.Refused("Project12 has new terms. Open the app and accept them first.")
+        text = words(message.get("text") if isinstance(message.get("text"), str) else "")
+        if not text:
+            raise services.Refused("We found no text in it. Perhaps it had only a picture, or the text stood below the old email. Write above the old text, and try again.")
+        services.reply(member.user, member.space, topic.uid, text, uuid.uuid4(), by_mail=True)
+    except services.Limited:
+        return "Open the topic. It shows whether you can post there right now."
+    except services.Refused as e:
+        return str(e)
+    except services.NoEntry:
+        log.info("community mail: the topic isn't there for the member any more")
+    return ""
+
+
+def refused(member, topic, why):
     """Only to somebody who is proven to have sent it, and seldom."""
-    member, user = row.member, row.member.user
+    user = member.user
     if rate_limited("community-mail-back", member.pk, 3, 24 * 3600):
         return
     kind, subject = kinds.of(member.space), "Your answer wasn't posted"
-    facts = {"why": why, "headers": by_mail.QUIET, "link": kind.address(member.space, "topic", user, row.topic.uid), "settings_link": kind.address(member.space, "settings", user)}
+    facts = {"why": why, "headers": by_mail.QUIET, "link": kind.address(member.space, "topic", user, topic.uid), "settings_link": kind.address(member.space, "settings", user)}
     try:
         if not kind.letter(user, member.space, "refused", **facts):
             emails.send_optional("community_refused", user, subject, **facts)

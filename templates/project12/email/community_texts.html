@@ -2,7 +2,7 @@
 {% block preheader %}Open it to read and answer them.{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px 0;font-size:14px;color:#4A4F57;">{{ mark }}</p>
-<p style="margin:0 0 16px 0;">New in <strong>{{ topic }}</strong></p>
+<p style="margin:0 0 16px 0;">{% if topic %}New in <strong>{{ topic }}</strong>{% else %}New in a topic you follow{% endif %}</p>
 {% for r in replies %}<div style="margin:0 0 16px 0;padding:0 0 0 14px;border-left:3px solid #DDD9D0;"><p style="margin:0 0 4px 0;font-weight:800;">{{ r.name }}</p><p style="margin:0;">{{ r.text|linebreaksbr }}{% if r.cut %} …{% endif %}</p></div>
 {% endfor %}{% if more %}<p style="margin:0 0 16px 0;">And {{ more }} more.</p>{% endif %}
 {% include "project12/email/_button.html" with url=link label="Open the topic" %}

@@ -17,13 +17,24 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts import emails, terms
+from accounts.models import User
 from accounts.views import delete_user
 from community import by_mail, inbound, services as s
 from community.models import Block, Member, Post, Received, ReplyAddress
-from tests.test_community import fresh_limits, me, person, program, reply, space, start, url  # noqa: F401
+from tests.test_community import fresh_limits, me, person as unasked, program, reply, space, start, url  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 SECRET = base64.b64encode(b"s" * 24).decode()
+
+
+@pytest.fixture
+def person(unasked, space):
+    """Most here have said yes to their posts in emails."""
+    def make(name, **kw):
+        u = unasked(name, **kw)
+        Member.objects.filter(user=u).update(sharing=s.SHARING, shared_at=timezone.now())
+        return u
+    return make
 
 
 @pytest.fixture(autouse=True)
@@ -38,12 +49,14 @@ class Resend:
     """What it would answer for each email, and how often it was asked."""
 
     def __init__(self):
-        self.emails, self.asked, self.status = {}, [], 200
+        self.emails, self.asked, self.status, self.meanwhile = {}, [], 200, None
 
     def get(self, address, **kw):
         assert kw["allow_redirects"] is False and kw["headers"]["Authorization"] == "Bearer re_test"
         number = address.removeprefix(inbound.API)
         self.asked.append(number)
+        if self.meanwhile:  # something happens while we wait for the answer
+            self.meanwhile()
         body, status = json.dumps(self.emails[number]).encode(), self.status
 
         class R:
@@ -135,6 +148,169 @@ def test_the_senders_own_domain_must_vouch_for_it(asked, resend, found, posted):
     ann, bob, p, to = asked
     answer(resend, to, ann.email, authentication=found)
     assert bool(answers(p)) == posted and len(mail.outbox) == 1
+
+
+def change(user, **values):
+    """As a page or Admin does it: another instance of the row, saved."""
+    row = User.objects.get(pk=user.pk)
+    for k, v in values.items():
+        setattr(row, k, v)
+    row.save()
+
+
+def new_and_back(ann):
+    old = ann.email
+    change(ann, email="new@example.test")
+    change(ann, email=old)
+
+
+MEANWHILE = {
+    "another address": lambda ann, space: change(ann, email="new@example.test"),
+    "another address and back": lambda ann, space: new_and_back(ann),
+    "confirmed anew without a signal": lambda ann, space: User.objects.filter(pk=ann.pk).update(email_verified_at=timezone.now()),
+    "not confirmed any more": lambda ann, space: User.objects.filter(pk=ann.pk).update(email_verified_at=None),
+    "account closed": lambda ann, space: User.objects.filter(pk=ann.pk).update(is_active=False),
+    "address too old": lambda ann, space: ReplyAddress.objects.update(created_at=timezone.now() - dt.timedelta(days=30, minutes=1)),
+    "turned off": lambda ann, space: s.settings(ann, space, "Ann", "blue", True),
+    "left": lambda ann, space: s.leave(ann, space),
+    "shut out": lambda ann, space: me(ann, space).restrictions.create(kind="out", reason="x"),
+    "space closed": lambda ann, space: type(space).objects.filter(pk=space.pk).update(is_open=False),
+    "new guidelines": lambda ann, space: Member.objects.update(guidelines="old"),
+    "account deleted": lambda ann, space: delete_user(ann),
+}
+
+
+@pytest.mark.parametrize("what", MEANWHILE)
+def test_what_changes_while_the_email_is_fetched_counts(asked, resend, space, what):
+    ann, bob, p, to = asked
+    address, resend.meanwhile = ann.email, lambda: MEANWHILE[what](ann, space)
+    before = Post.objects.filter(topic=p.topic, first=False).count()
+    assert answer(resend, to, address).status_code == 200 and len(resend.asked) == 1
+    assert Post.objects.filter(topic=p.topic, first=False).count() == before and len(mail.outbox) == 1 and not Received.objects.exists()
+
+
+def test_the_new_address_doesnt_open_what_went_to_the_old_one(asked, resend):
+    ann, bob, p, to = asked
+    change(ann, email="new@example.test")
+    answer(resend, to, "new@example.test")
+    assert not answers(p) and not ReplyAddress.objects.exists()
+
+
+# ---- the author's yes ----------------------------------------------------------------------------------------------------------
+
+def test_only_what_was_written_after_the_authors_yes_goes_out(person, space, program, client_for):
+    ann, bob, cid = person("Ann"), person("Bob"), person("Cid")
+    Member.objects.update(sharing="", shared_at=None)
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    p = s.start(cid, space, "questions", "Old title", "Old text", uuid.uuid4())
+    s.follow(ann, space, p.topic.uid, True)
+    old = s.reply(bob, space, p.topic.uid, "Old words", uuid.uuid4())
+    page, b = url("topic", space, p.topic.uid), client_for(bob)
+    assert 'name="share"' in b.get(page).content.decode() and not me(bob, space).sharing
+    call_command("send_reminders")
+    assert len(mail.outbox) == 1 and "1 new reply" in mail.outbox[0].body and "Old" not in str(mail.outbox[0].message()) and not ReplyAddress.objects.exists()
+    b.post(url("reply", space, p.topic.uid), {"text": "New words", "form_key": uuid.uuid4(), "share": "yes"})
+    assert me(bob, space).sharing == s.SHARING and me(bob, space).shared_at and 'name="share"' not in b.get(page).content.decode()
+    s.edit(bob, space, old.uid, "new", "Old words, changed")
+    assert not Post.objects.get(pk=old.pk).mailable  # neither the yes nor an edit makes it eligible
+    call_command("send_reminders")
+    assert len(mail.outbox) == 2 and "New words" in mail.outbox[1].body and "Old" not in str(mail.outbox[1].message()) and "a topic you follow" in mail.outbox[1].body
+
+
+@pytest.mark.parametrize("answer", ["no", "", "nonsense"])
+def test_without_a_yes_it_is_posted_and_only_counted(person, space, program, client_for, answer):
+    ann, bob = person("Ann"), person("Bob")
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    p = start(ann, space)
+    Member.objects.filter(user=bob).update(sharing="")
+    client_for(bob).post(url("reply", space, p.topic.uid), {"text": "Only here", "form_key": uuid.uuid4(), "share": answer})
+    assert Post.objects.get(topic=p.topic, first=False).text == "Only here" and s.asks_to_share(me(bob, space)) == (answer != "no")
+    call_command("send_reminders")
+    assert len(mail.outbox) == 1 and "Only here" not in str(mail.outbox[0].message()) and "1 new reply" in mail.outbox[0].body
+
+
+def test_a_count_and_a_text_can_go_the_same_day(person, space, program):
+    ann, bob, cid = person("Ann"), person("Bob"), person("Cid")
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    p = start(ann, space)
+    Member.objects.filter(user=cid).update(sharing="no")
+    reply(bob, p, "May go out")
+    reply(cid, p, "May not")
+    call_command("send_reminders")
+    bodies = [m.body for m in mail.outbox]
+    assert len(bodies) == 2 and sum("May go out" in b for b in bodies) == 1 and not any("May not" in b for b in bodies) and sum("1 new reply" in b for b in bodies) == 1
+
+
+def test_the_yes_can_be_taken_back_for_good(person, space, program, client_for):
+    ann, bob = person("Ann"), person("Bob")
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    r = reply(bob, start(ann, space), "Waiting words")
+    form = {"name": "Bob", "look": "blue"}
+    client_for(bob).post(url("settings", space), form)
+    assert me(bob, space).sharing == "no" and not Post.objects.get(pk=r.pk).mailable
+    client_for(bob).post(url("settings", space), form | {"share": "on"})
+    assert me(bob, space).sharing == s.SHARING and not Post.objects.get(pk=r.pk).mailable
+    call_command("send_reminders")
+    assert "Waiting" not in "".join(str(m.message()) for m in mail.outbox)
+
+
+def test_saving_other_settings_isnt_an_answer(person, space, client_for):
+    bob = person("Bob")
+    Member.objects.update(sharing="")
+    client_for(bob).post(url("settings", space), {"name": "Robert", "look": "blue"})
+    assert me(bob, space).name == "Robert" and s.asks_to_share(me(bob, space))
+
+
+# ---- right before it goes out --------------------------------------------------------------------------------------------------
+
+BEFORE_IT_GOES = {
+    "turned off": lambda ann, bob, r, space: s.settings(ann, space, "Ann", "blue", True),
+    "shut out": lambda ann, bob, r, space: me(ann, space).restrictions.create(kind="out", reason="x"),
+    "not confirmed": lambda ann, bob, r, space: User.objects.filter(pk=ann.pk).update(email_verified_at=None),
+    "account closed": lambda ann, bob, r, space: User.objects.filter(pk=ann.pk).update(is_active=False),
+    "reply deleted": lambda ann, bob, r, space: s.delete(bob, space, r.uid),
+    "reply removed": lambda ann, bob, r, space: Post.objects.filter(pk=r.pk).update(removed_at=timezone.now()),
+    "topic removed": lambda ann, bob, r, space: type(r.topic).objects.filter(pk=r.topic_id).update(removed_at=timezone.now()),
+    "author hidden": lambda ann, bob, r, space: s.hide(ann, space, r.uid),
+    "yes taken back": lambda ann, bob, r, space: s.settings(bob, space, "Bob", "blue", share=False),
+    "author left": lambda ann, bob, r, space: s.leave(bob, space, keep=True),
+    "already read": lambda ann, bob, r, space: s.see(me(ann, space)),
+    "space closed": lambda ann, bob, r, space: type(space).objects.filter(pk=space.pk).update(is_open=False),
+}
+
+
+@pytest.mark.parametrize("what", BEFORE_IT_GOES)
+def test_everything_is_asked_again_right_before_it_goes(person, space, program, monkeypatch, what):
+    from training.management.commands import send_reminders as command
+    ann, bob = person("Ann"), person("Bob")
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    r = reply(bob, start(ann, space), "Secret words")
+    claim = command.claim
+
+    def late(user, kind, key):
+        """It was found and is about to go. Now something changes."""
+        if kind == by_mail.KIND:
+            BEFORE_IT_GOES[what](ann, bob, r, space)
+        return claim(user, kind, key)
+    monkeypatch.setattr(command, "claim", late)
+    call_command("send_reminders")
+    assert "Secret" not in "".join(str(m.message()) for m in mail.outbox) and not ReplyAddress.objects.exists()
+
+
+def test_a_try_that_failed_doesnt_keep_the_words(person, space, program, monkeypatch):
+    ann, bob = person("Ann"), person("Bob")
+    s.settings(ann, space, "Ann", "blue", True, texts=True)
+    r = reply(bob, start(ann, space), "First words")
+
+    def down(*args, **kw):
+        raise OSError
+    with monkeypatch.context() as m:
+        m.setattr(emails, "send_optional", down)
+        call_command("send_reminders")
+    assert not mail.outbox and not ReplyAddress.objects.exists()
+    s.edit(bob, space, r.uid, "new", "Second words")
+    call_command("send_reminders")
+    assert len(mail.outbox) == 1 and "Second words" in mail.outbox[0].body and "First" not in mail.outbox[0].body
 
 
 def test_only_resend_can_call_it(asked, resend, settings):

@@ -9,6 +9,7 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cached_property
 
+from django.conf import settings as conf
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
@@ -26,6 +27,7 @@ from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Recei
 log = logging.getLogger("project12.community")
 User = get_user_model()
 GUIDELINES = "2026-12-30"  # a new version asks everybody to agree again
+SHARING = "2026-12-31"  # what they said yes to with "My posts in emails" (_share.html). A new version asks again
 TITLE_MAX, TEXT_MAX = 120, 5000
 NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
@@ -107,6 +109,24 @@ class Here:
     @property
     def writes(self):
         return self.member is not None and self.limit is None
+
+
+def by_mail_on():
+    """Whether replies can go out with their text and be answered by email."""
+    return bool(conf.P12_REPLY_DOMAIN and conf.P12_REPLY_API_KEY and conf.P12_REPLY_WEBHOOK_SECRET)
+
+
+def asks_to_share(member):
+    """Whether to ask with their next post if others may get their posts by email. Once: "no" is an answer too."""
+    return bool(member) and by_mail_on() and member.sharing not in (SHARING, "no")
+
+
+def _mailable(member, answer=None):
+    """Whether what they write now may go to others by email. `answer`: what they said with this very post, "yes" or "no". Without a yes it may not."""
+    if answer in ("yes", "no") and asks_to_share(member):
+        member.sharing, member.shared_at = SHARING if answer == "yes" else "no", timezone.now()
+        Member.objects.filter(pk=member.pk).update(sharing=member.sharing, shared_at=member.shared_at)
+    return by_mail_on() and member.sharing == SHARING
 
 
 # ---- who is here ---------------------------------------------------------------------------------------------------------------
@@ -245,8 +265,8 @@ def join(user, space, name, look="blue", adult=False, agreed=False):
 
 
 @transaction.atomic
-def settings(user, space, name, look, emails=False, news=False, texts=False):
-    """Name, colour and emails. `texts`: the emails about replies have what was written and can be answered, nothing without `emails`. Somebody who can't write now can still stop the emails, but keeps their name."""
+def settings(user, space, name, look, emails=False, news=False, texts=False, share=None):
+    """`share`: whether others may get what they write from now on by email; None leaves it. Turning it off also stops what is waiting. Name, colour and emails. `texts`: the emails about replies have what was written and can be answered, nothing without `emails`. Somebody who can't write now can still stop the emails, but keeps their name."""
     here = enter(user, space, lock=True)
     if here.member is None:
         raise NotJoined
@@ -254,6 +274,10 @@ def settings(user, space, name, look, emails=False, news=False, texts=False):
     had = here.member.emails and here.member.texts
     if emails and not here.member.emails or news and not here.member.news or fields["texts"] and not had:
         fields["emailed_at"] = timezone.now()  # count from now on
+    if share and here.member.sharing != SHARING:
+        fields |= {"sharing": SHARING, "shared_at": timezone.now()}
+    elif share is False and here.member.sharing == SHARING:  # somebody who wasn't asked yet still will be
+        fields |= {"sharing": "no", "shared_at": timezone.now()}
     if name != here.member.name:
         if here.limit:
             raise Refused("You can't change your name for now.")
@@ -263,6 +287,8 @@ def settings(user, space, name, look, emails=False, news=False, texts=False):
             Member.objects.filter(pk=here.member.pk).update(**fields)
     except IntegrityError as e:
         raise Refused("Somebody here already uses that name. Choose another one.") from e
+    if fields.get("sharing") == "no":
+        here.member.posts.filter(mailable=True).update(mailable=False)  # for good
     if not (had and fields["texts"]):
         here.member.reply_addresses.all().delete()  # what was sent before can't be answered any more, also not once it's on again
 
@@ -311,7 +337,8 @@ def leave(user, space, keep=False):
     if limit_of(member) or member.posts.exists() or member.reported.filter(closed_at__isnull=True).exists():
         for rows in (member.follows, member.notices, member.blocks, member.reply_addresses, Reaction.objects.filter(member=member)):
             rows.all().delete()
-        Member.objects.filter(pk=member.pk).update(name="", emails=False, news=False, left_at=timezone.now())
+        member.posts.filter(mailable=True).update(mailable=False)
+        Member.objects.filter(pk=member.pk).update(name="", emails=False, news=False, sharing="", shared_at=None, left_at=timezone.now())
     else:
         member.delete()
 
@@ -331,7 +358,7 @@ def memberships(user):
 
 def export_rows(user):
     """What the member wrote and chose, for their export. Never what anybody else wrote."""
-    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "said_18_or_older_at": m.adult_at and m.adult_at.isoformat(), "guidelines": m.guidelines, "emails": m.emails, "emails_with_text": m.emails and m.texts, "announcement_emails": m.news,
+    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "said_18_or_older_at": m.adult_at and m.adult_at.isoformat(), "guidelines": m.guidelines, "emails": m.emails, "emails_with_text": m.emails and m.texts, "my_posts_in_emails": m.sharing, "my_posts_in_emails_chosen_at": m.shared_at and m.shared_at.isoformat(), "announcement_emails": m.news,
              "left_at": m.left_at and m.left_at.isoformat(),
              "posts": [{"topic": p.topic.title if p.first else None, "text": p.text, "reply": not p.first, "at": p.created_at.isoformat(),
                         "removed": bool(p.removed_at or p.topic.removed_at)} for p in m.posts.select_related("topic").order_by("created_at", "pk")]}
@@ -439,6 +466,7 @@ def silence(members, keep=False):
     the space that closed and not their access that ended, so what they chose about emails stays."""
     now = timezone.now()
     Notice.objects.filter(member__in=members, kind="reply", seen_at__isnull=True).update(seen_at=now)
+    ReplyAddress.objects.filter(member__in=members).delete()  # an email from before can't be answered any more, also not once they are back
     Member.objects.filter(pk__in=[m.pk for m in members]).update(emailed_at=now, **({} if keep else {"emails": False, "news": False}))
 
 
@@ -497,7 +525,7 @@ def _follow(topic_, member):
 
 
 @transaction.atomic
-def start(user, space, category, title, text, form_key, mail=True):
+def start(user, space, category, title, text, form_key, mail=True, share=None):
     """An announcement goes to the top until somebody unpins it. `mail`: it counts in the email of those who asked for that."""
     here = _writer(user, space)
     if done := Post.objects.filter(author=here.member, form_key=form_key).select_related("topic").first():
@@ -508,13 +536,13 @@ def start(user, space, category, title, text, form_key, mail=True):
     text = _text(here, text, TEXT_MAX, "your message")
     _not_too_often(here.member, "topic", 5, 24 * 3600)
     t = Topic.objects.create(space=space, category=category, title=title, pinned=category == kinds.ANNOUNCEMENTS, mail=bool(mail))
-    p = Post.objects.create(topic=t, author=here.member, first=True, text=text, form_key=form_key)
+    p = Post.objects.create(topic=t, author=here.member, first=True, text=text, form_key=form_key, mailable=_mailable(here.member, share))
     _follow(t, here.member)
     return p
 
 
 @transaction.atomic
-def reply(user, space, topic_uid, text, form_key, by_mail=False):
+def reply(user, space, topic_uid, text, form_key, by_mail=False, share=None):
     here = _writer(user, space)
     if done := Post.objects.filter(author=here.member, form_key=form_key).select_related("topic").first():
         return done
@@ -523,7 +551,7 @@ def reply(user, space, topic_uid, text, form_key, by_mail=False):
         raise Refused("This topic is closed to new replies.")
     text = _text(here, text, TEXT_MAX, "your reply")
     _not_too_often(here.member, "reply", 20, 3600)
-    p = Post.objects.create(topic=t, author=here.member, text=text, form_key=form_key, by_mail=by_mail)
+    p = Post.objects.create(topic=t, author=here.member, text=text, form_key=form_key, by_mail=by_mail, mailable=_mailable(here.member, share))
     Topic.objects.filter(pk=t.pk).update(last_at=p.created_at)
     _follow(t, here.member)
     readers = Member.objects.select_related("user").filter(follows__topic=t, follows__on=True, left_at__isnull=True).exclude(pk=here.member.pk).exclude(
@@ -559,7 +587,7 @@ def edit(user, space, uid, seen, text, title=None):
     title = " ".join(_text(here, title, TITLE_MAX, "a title").split()) if p.first else p.topic.title
     if (text, title) == (p.text, p.topic.title):
         return p
-    Post.objects.filter(pk=p.pk).update(text=text, edited_at=timezone.now())
+    Post.objects.filter(pk=p.pk).update(text=text, edited_at=timezone.now(), mailable=p.mailable and _mailable(here.member))
     if p.first:
         Topic.objects.filter(pk=p.topic_id).update(title=title)
     return p

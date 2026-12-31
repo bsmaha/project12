@@ -27,10 +27,10 @@ def send(claim, deliver, quiet):
         count = by_mail.waiting(m).count() if m.emails else 0
         news = services.news(m).count() if m.news else 0
         if count and m.texts and by_mail.is_on():
-            left = by_mail.room(m)
+            left, only_counted = by_mail.room(m), by_mail.waiting(m).filter(post__mailable=False).exists()  # its author didn't agree to more
             if left:
                 sent += by_mail.send(m, claim, deliver)
-            if left and not news:  # the others come with the next runs
+            if left and not news and not only_counted:  # the others come with the next runs
                 continue
             count = by_mail.waiting(m).count()
         if not count and not news:

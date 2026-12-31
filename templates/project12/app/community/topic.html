@@ -22,6 +22,7 @@
       {% if can_reply %}<form class="p12-com-compose" id="reply" method="post" action="{% url 'community:reply' space.uid topic.uid %}">{% csrf_token %}<input type="hidden" name="form_key" value="{{ form_key }}">
         {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
         <label class="p12-field">Your reply<textarea name="text" rows="4" maxlength="5000" required>{{ text }}</textarea><span class="p12-help">Plain text. Links show as text and can't be clicked.</span></label>
+        {% include "project12/app/community/_share.html" %}
         <button class="p12-btn p12-btn--primary">Reply</button></form>
       {% elif topic.locked %}<p class="p12-com-closed">This topic is closed to new replies.</p>
       {% elif here.limit %}<p class="p12-com-closed">You can read, but not reply{% if here.limit.until %}, until {{ here.limit.until|timezone:user.profile.tz|date:"j F" }}{% endif %}.</p>

@@ -47,6 +47,8 @@ class Member(models.Model):
     news = models.BooleanField(default=False)  # emails about announcements
     emailed_at = models.DateTimeField(null=True, blank=True)  # what is older was counted in an email, or came before they asked for them
     guidelines = models.CharField(max_length=20)  # the version they agreed to
+    sharing = models.CharField(max_length=20, blank=True)  # may others get their posts by email: the version of the question they said yes to, "no", or "" (not asked)
+    shared_at = models.DateTimeField(null=True, blank=True)  # when they answered
     adult_at = models.DateTimeField(null=True, blank=True)  # when they said that they are 18 or older, together with that version
     joined_at = models.DateTimeField(default=timezone.now)
     left_at = models.DateTimeField(null=True, blank=True)
@@ -86,6 +88,7 @@ class Post(models.Model):
     first = models.BooleanField(default=False)
     text = models.TextField(blank=True)
     by_mail = models.BooleanField(default=False)  # it came by email (inbound.py). Only its author sees that
+    mailable = models.BooleanField(default=False)  # when it was written, its author had agreed that others may get it by email. Later it can only be taken back
     created_at = models.DateTimeField(default=timezone.now)
     edited_at = models.DateTimeField(null=True, blank=True)
     removed_at = models.DateTimeField(null=True, blank=True)  # by a moderator
@@ -205,12 +208,13 @@ class Action(models.Model):
 
 
 class ReplyAddress(models.Model):
-    """An address that one email about a topic can be answered to. It's good for one member, from their own account's email, in one topic (inbound.py).
-    Only a hash is kept."""
+    """An address that one email about a topic can be answered to. It's good for one member, in one topic, and from the very address that the email went
+    to, as it was confirmed then (inbound.py). Only hashes are kept."""
 
     member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="reply_addresses")
     topic = models.ForeignKey(Topic, on_delete=models.CASCADE, related_name="+")
     key_hash = models.CharField(max_length=64, unique=True)
+    account_hash = models.CharField(max_length=64)  # the account's address and when it was confirmed (by_mail.account)
     created_at = models.DateTimeField(default=timezone.now)
 
 

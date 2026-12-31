@@ -1,6 +1,6 @@
 {% autoescape off %}{{ mark }}
 
-New in "{{ topic }}"
+{% if topic %}New in "{{ topic }}"{% else %}New in a topic you follow{% endif %}
 {% for r in replies %}
 {{ r.name }}:
 {{ r.text }}{% if r.cut %} …{% endif %}

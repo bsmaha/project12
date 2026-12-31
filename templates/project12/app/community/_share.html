@@ -1,0 +1,6 @@
+{# Asked once, with the first post since the server can send posts by email. Both answers post it. share: what was chosen when something else was refused #}
+{% if asks_to_share %}<fieldset class="p12-com-share"><legend class="p12-legend">May members get this post's text by email?</legend>
+  <label class="p12-option"><input type="radio" name="share" value="yes" required{% if share == "yes" %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Yes, this and my later posts</span><span class="p12-option__note">Only members of this community who turned it on</span></span></label>
+  <label class="p12-option"><input type="radio" name="share" value="no" required{% if share == "no" %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">No, only that there is a new reply</span><span class="p12-option__note">They read it here</span></span></label>
+  <p class="p12-com-fine">Before you say yes: an email stays in the other person's mailbox and can't be called back, also if you change or delete the post or leave. It has your community name, never your email address. Your older posts are never sent. You're asked once and can change it under Community settings.</p>
+</fieldset>{% endif %}

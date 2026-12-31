@@ -17,6 +17,7 @@
     {% if with_title %}<label class="p12-field">Title<input type="text" name="title" maxlength="120" required value="{{ topic_title }}"></label>{% endif %}
     <label class="p12-field">{% if with_title %}Message{% else %}Your reply{% endif %}<textarea name="text" rows="9" maxlength="5000" required>{{ text }}</textarea></label>
     {% if announcing %}<label class="p12-option"><input type="checkbox" name="mail"{% if mail %} checked{% endif %}><span class="p12-option__card"><span class="p12-option__title">Also email the members who asked for that</span><span class="p12-option__note">{{ told.0 }} of {{ told.1 }} member{{ told.1|pluralize }} turned on emails about announcements. Only they can do that. The email says there is one, never the title or the text.</span></span></label>{% endif %}
+    {% if not post and not announcing %}{% include "project12/app/community/_share.html" %}{% endif %}
     <p class="p12-com-privacy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>{{ reads|default:"Every member can read this." }} Only what you type is posted: nothing from your training, journals or measurements.</span></p>
   </main>
   <div class="p12-actionbar"><button class="p12-btn p12-btn--primary p12-btn--block">{% if post %}Save changes{% else %}{% if announcing %}Post announcement{% else %}Post topic{% endif %}{% endif %}</button></div>
