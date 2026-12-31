@@ -91,6 +91,12 @@ def _value_text(value, value2, paired):
     return f"{catalog.text(value)}/{catalog.text(value2)}" if paired else catalog.text(value)
 
 
+def on_day(user, day):
+    """The member's own values dated that day, for the day page."""
+    return [{"pk": r.pk, "label": Series(metric=catalog.BY_CODE.get(r.metric), custom=r.custom).label, "text": value_text(r), "time": r.time}
+            for r in Reading.objects.filter(user=user, date=day).select_related("custom")]
+
+
 def value_text(r):
     """A reading as it was entered."""
     return f"{_value_text(r.value, r.value2, r.metric == 'blood_pressure')} {r.unit}"

@@ -1,0 +1,6 @@
+{# days: {date, label, previous, next ("" when there is none), pick: where a chosen day goes, max?}. The page loads forms.js, which goes to a day as soon as it is chosen. #}
+<nav class="p12-days" aria-label="Day">
+  {% if days.previous %}<a href="{{ days.previous }}" aria-label="Previous day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>{% else %}<span></span>{% endif %}
+  <form method="get" action="{{ days.pick }}" data-p12-auto><label><span class="p12-sr">Choose a day</span>{% include "project12/includes/_icon.html" with name="calendar" only %}<strong>{{ days.label }}</strong><input type="date" name="date" value="{{ days.date|date:'Y-m-d' }}"{% if days.max %} max="{{ days.max|date:'Y-m-d' }}"{% endif %} required></label><noscript><button class="p12-btn">Go</button></noscript></form>
+  {% if days.next %}<a href="{{ days.next }}" aria-label="Next day"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span></span>{% endif %}
+</nav>

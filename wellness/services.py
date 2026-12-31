@@ -19,6 +19,8 @@ from .errors import ModuleOff, Refused
 from .models import DayEntry, ModuleSetting
 from .modules import BY_CODE, CODES, DAY_CODES, MODULES, REMINDER_CODES
 
+FIRST, LAST = dt.date(2000, 1, 1), dt.date(2100, 12, 31)  # the days that have a page
+
 
 # ---- settings -----------------------------------------------------------------------------------------------------
 
@@ -131,9 +133,22 @@ def edit_url(e):
 
 
 @transaction.atomic
-def add(user, module, **fields):
-    require_on(user, module)
-    return DayEntry.objects.create(user=user, module=module, **fields)
+def add(user, module, happened=False, photo_key=None, **fields):
+    """`happened`: the member says that this, on a day that has passed, was done. `photo_key`: a meal that a photo will be added to,
+    named by the form it came from, so that sending it twice adds one."""
+    if photo_key:
+        from nutrition.services import add_meal
+        e = add_meal(user, {**fields, "label": "Meal"}, form_key=photo_key)
+    else:
+        require_on(user, module)
+        e = DayEntry.objects.create(user=user, module=module, **fields)
+    if happened and e.status == "planned" and e.date < user.profile.today():
+        e = record(user, e.pk, "done")
+        at = e.time and local_moment(user.profile, e.date, e.time)
+        if at:
+            e.done_at = at
+            e.save(update_fields=["done_at", "updated_at"])
+    return e
 
 
 @transaction.atomic
@@ -200,12 +215,26 @@ def row(e, profile, today):
             "url": reverse("wellness:edit", args=[e.pk])}
 
 
+def day_url(user, day):
+    """Today for today, the day page for any other day."""
+    return reverse("today") if day == user.profile.today() else reverse("wellness:day", args=[day.isoformat()])
+
+
+def day_nav(user, day):
+    """What includes/_days.html shows: the day before and after, and any other day."""
+    label, away = f"{day:%a} {day.day} {day:%b}" + (f" {day.year}" if day.year != user.profile.today().year else ""), (day - user.profile.today()).days
+    near = {0: "Today", -1: "Yesterday", 1: "Tomorrow"}.get(away)
+    return {"date": day, "label": f"{near}, {label}" if near else label, "pick": reverse("wellness:day_pick"),
+            "previous": day_url(user, day - dt.timedelta(days=1)) if day > FIRST else "", "next": day_url(user, day + dt.timedelta(days=1)) if day < LAST else ""}
+
+
 def links(user, day=None):
-    """Each module's own page, for the modules that are on and have one. `day`: the past day a page is about, for the one that has its own."""
+    """Each module's own page, for the modules that are on and have one. `day`: the past day a page is about, for those that show one."""
     on = enabled(user)
-    extra = [{"label": "Photo of a meal", "tile": "Photo of a meal", "icon": "camera", "url": reverse("nutrition:log")}] if "meal_photos" in on else []
+    own = {"nutrition": "nutrition:week_of", alcohol.MODULE: "alcohol:day"} if day else {}
+    extra = [{"label": "Photo of a meal", "tile": "Photo of a meal", "icon": "camera", "url": reverse("nutrition:log")}] if "meal_photos" in on and not day else []
     return extra + [{"label": m.home_label, "tile": m.tile, "icon": m.icon,
-                     "url": reverse("alcohol:day", args=[day.isoformat()]) if day and m.code == alcohol.MODULE else reverse(m.home)} for m in (BY_CODE[c] for c in on) if m.home]
+                     "url": reverse(own[m.code], args=[day.isoformat()]) if m.code in own else reverse(m.home)} for m in (BY_CODE[c] for c in on) if m.home]
 
 
 def agenda(user, day):
@@ -222,7 +251,7 @@ def agenda(user, day):
     rows = [row(e, profile, today) for e in found]
     if "nutrition" in on:
         nutrition.describe(user, found, rows)
-    return {"date": day, "rows": rows, "links": links(user, day if day < today else None), "can_add": bool(on)}
+    return {"date": day, "days": day_nav(user, day), "rows": rows, "links": links(user, day if day < today else None), "can_add": bool(on)}
 
 
 def calendar_notes(user, start, end):

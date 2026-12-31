@@ -46,6 +46,7 @@ health = ([path("", hv.overview, name="overview"), path("recovery/", hv.insights
            path("delete/", hv.delete_data, name="delete")], "health")
 wellness = ([
     path("add/", wv.add, name="add"),
+    path("pick/", wv.day_pick, name="day_pick"),
     path("entry/<int:pk>/", wv.edit, name="edit"),
     path("entry/<int:pk>/record/", wv.record, name="record"),
     path("entry/<int:pk>/delete/", wv.delete, name="delete"),
@@ -220,6 +221,7 @@ urlpatterns = [
     path("contact/", launch.contact, name="contact"),
     path("analytics/", launch.analytics_preferences, name="analytics_preferences"),
     path("analytics/choice/", launch.analytics_choice, name="analytics_choice"),
+    path("app.webmanifest", core.web_manifest, name="web_manifest"),
     path("robots.txt", launch.robots, name="robots"),
     path("sitemap.xml", launch.sitemap, name="sitemap"),
 

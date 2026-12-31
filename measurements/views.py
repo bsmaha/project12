@@ -121,7 +121,7 @@ def _add(request, title, series_list, back):
         else:
             messages.info(request, "Saved.")
             if entry:
-                return redirect("today")
+                return redirect(wellness.day_url(user, entry.date))
             return redirect(_series_url(_of(saved[0])) if len(saved) == 1 else reverse("measurements:home"))
     return render(request, "project12/app/measurements/values.html", {
         "title": title, "form": form, "entry": entry, "back": back,
@@ -188,6 +188,7 @@ def custom_remove(request, pk):
 def edit(request, pk):
     reading = get_object_or_404(Reading.objects.select_related("custom"), pk=pk, user=request.user)
     s = _of(reading)
+    from_day = "day" in request.GET  # opened from the page of its day, so back to it
     form = ValuesForm(request.user.profile, [s], services.display_units(request.user), request.POST or None, reading=reading)
     if request.method == "POST" and form.is_valid():
         try:
@@ -196,9 +197,10 @@ def edit(request, pk):
             form.add_error(None, str(err))
         else:
             messages.info(request, "Saved.")
-            return redirect(_series_url(s))
+            return redirect(wellness.day_url(request.user, form.cleaned_data["date"]) if from_day else _series_url(s))
     return render(request, "project12/app/measurements/values.html", {
-        "title": f"Correct {s.label}", "form": form, "reading": reading, "back": _series_url(s)})
+        "title": f"Correct {s.label}", "form": form, "reading": reading,
+        "back": wellness.day_url(request.user, reading.date) if from_day else _series_url(s)})
 
 
 @require_POST

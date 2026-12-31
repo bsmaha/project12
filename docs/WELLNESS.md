@@ -27,6 +27,8 @@ Turning a module off hides it everywhere, refuses its writes (403), stops its re
 
 ## Where it shows
 - **Today**: "Also today" under the workout card, ordered by time, with any-time entries last. It also shows on rest days and while the plan is paused. Below it, one button per optional page that is on (`tile` and `icon` in `modules.py`), two to a row.
+- **Other days**: under the heading of Today, arrows to the day before and after and a calendar for any other day, once a module is on. They open the day page, where entries can be recorded late, corrected, added and deleted, with the ways to that day's meals and alcohol journal and the measurements dated that day. Saving goes back to the same day. Workouts are only shown there: nothing about training can be done or changed for a day that has passed.
+- **An entry added to a day that has passed** is marked as done, at its own time if it has one, unless the member unticks "This happened".
 - **Plan**: the same calendar, with an entry count per day. When a module is on, a day opens `/app/day/<date>/`: that day's workout or rest, then its entries. The same buttons are at the bottom, after **Your whole year** and the member's own program.
 
 ## Reminders

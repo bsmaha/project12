@@ -1,5 +1,6 @@
 import datetime as dt
 import functools
+import uuid
 
 from django.contrib import messages
 from django.db import transaction
@@ -8,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from measurements import services as measurements
 from training.models import ImportAudit
 from training.stages import full_body_released
 from training.views import app_view, calendar_days
@@ -34,9 +36,7 @@ def entry_view(view):
 
 
 def _back_url(request, day):
-    if day is None or day == request.user.profile.today():
-        return reverse("today")
-    return reverse("wellness:day", args=[day.isoformat()])
+    return reverse("today") if day is None else services.day_url(request.user, day)
 
 
 def _back_to(request, day):
@@ -48,7 +48,7 @@ def _day(value):
         day = dt.date.fromisoformat(value or "")
     except ValueError:
         return None
-    return day if 2000 <= day.year <= 2100 else None
+    return day if services.FIRST <= day <= services.LAST else None
 
 
 @app_view()
@@ -89,7 +89,13 @@ def day(request, day):
     if training["url"].startswith("#"):
         training["url"] = ""
     return render(request, "project12/app/wellness/day.html", {
-        "agenda": agenda, "training": training, "previous": date - dt.timedelta(days=1), "next": date + dt.timedelta(days=1)})
+        "agenda": agenda, "training": training, "later": date > request.user.profile.today(),
+        "readings": measurements.on_day(request.user, date) if measurements.MODULE in services.enabled(request.user) else []})
+
+
+@app_view()
+def day_pick(request):
+    return _back_to(request, _day(request.GET.get("date")))
 
 
 @app_view()
@@ -99,12 +105,21 @@ def add(request):
     modules = services.day_modules(request.user)
     if not modules or (request.method == "POST" and request.POST.get("module") not in ["", None, *modules]):
         return HttpResponseForbidden(OFF, content_type="text/plain")
-    form = EntryForm(profile, modules, request.POST or None,
-                     initial={"module": modules[0], "date": _day(request.GET.get("date")) or profile.today()})
+    can_photo = "meal_photos" in services.enabled(request.user)
+    photo = can_photo and "photo" in request.POST and request.POST.get("module") == "nutrition"
+    form = EntryForm(profile, modules, request.POST or None, photo=photo,
+                     initial={"module": modules[0], "date": _day(request.GET.get("date")) or profile.today(), "happened": True})
+    try:
+        key = uuid.UUID(request.POST.get("form_key", ""))
+    except ValueError:
+        key = uuid.uuid4()
     if request.method == "POST" and form.is_valid():
-        e = services.add(request.user, **form.cleaned_data)
-        return _back_to(request, e.date)
-    return render(request, "project12/app/wellness/entry.html", {"form": form, "back": _back_url(request, _day(str(form["date"].value())))})
+        e = services.add(request.user, **form.cleaned_data, photo_key=key if photo else None)
+        return redirect(reverse("nutrition:meal", args=[e.pk]) + "#p12-photos") if photo else _back_to(request, e.date)
+    day = _day(str(form["date"].value()))
+    return render(request, "project12/app/wellness/entry.html", {
+        "form": form, "back": _back_url(request, day), "today": profile.today(), "past": day is not None and day < profile.today(),
+        "can_photo": can_photo, "form_key": key})
 
 
 @app_view()

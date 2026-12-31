@@ -7,7 +7,7 @@
   <main class="p12-screen__body">
     <div style="display:grid;gap:6px"><span class="p12-tag p12-tag--{{ row.status }}" style="justify-self:start">{{ row.status_label }}</span>
       <h1 class="p12-h1">{{ entry.title }}</h1>
-      <p class="p12-lede">{{ meal.label|default:"Meal" }} · {{ entry.date|date:"D j M" }}{% if entry.time %}, {{ row.time }}{% endif %}{% if meal.repeat %} · {{ meal.repeat.get_every_display }}{% if meal.changed %}, this day changed{% endif %}{% endif %}</p></div>
+      <p class="p12-lede">{{ meal.label|default:"Meal" }} · <a href="{{ day_url }}">{{ entry.date|date:"D j M" }}</a>{% if entry.time %}, {{ row.time }}{% endif %}{% if meal.repeat %} · {{ meal.repeat.get_every_display }}{% if meal.changed %}, this day changed{% endif %}{% endif %}</p></div>
     {% if row.warning %}<p class="p12-alert" style="margin:0">Mentions {{ row.warning }}, which you avoid. This only compares words, so always check the label.</p>{% endif %}
     {% if portion or meal.instead or meal.eaten or figures or meal.adaptation or entry.note %}<dl class="p12-facts-list">
       {% if meal.instead %}<div><dt>Had instead</dt><dd>{{ meal.instead }}</dd></div>{% endif %}
