@@ -6,11 +6,13 @@
   <header class="p12-topbar">{% url 'workouts:recap' attempt.session_id as u %}{% include "project12/includes/_back.html" with href=u label="Recap" %}</header>
   <main class="p12-screen__body">
     <h1 class="p12-h1">{{ attempt.exercise.name }}</h1>
-    <p class="p12-lede">Correct a number you logged. Targets don't change.</p>
+    <p class="p12-lede">Correct a number you logged, or a set you skipped by mistake. Targets don't change.</p>
     {% if error %}<div class="p12-alert" role="alert"><span>{{ error }}</span></div>{% endif %}
     {% for s in sets %}
       <h2 class="p12-legend">Set {{ s.number }} · target {{ s.target }}{% if attempt.unit == "seconds" %} s{% endif %}</h2>
-      {% include "project12/includes/_stepper.html" with name=s.field value=s.actual label=attempt.unit %}
+      {% if s.status == "skipped" %}<div class="p12-skipped"><label class="p12-option"><input type="checkbox" name="did_{{ s.pk }}" value="1"><span class="p12-option__card"><span class="p12-option__title">I did this set</span><span class="p12-option__note">It was marked as skipped.</span></span></label>{% endif %}
+      {% include "project12/includes/_stepper.html" with name=s.field value=s.shown label=attempt.unit %}
+      {% if s.status == "skipped" %}</div>{% endif %}
     {% empty %}<p class="p12-lede">No logged sets to correct.</p>{% endfor %}
   </main>
   {% if sets %}<div class="p12-actionbar"><button class="p12-btn p12-btn--primary">Save</button></div>{% endif %}

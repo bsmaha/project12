@@ -331,12 +331,20 @@ def attempt_view(request, pk):
     nxt = workouts.next_open_attempt(session, after=attempt) if phase == "done" else None
     if nxt is not None and nxt.pk == attempt.pk:
         nxt = None
+    # A set skipped by mistake: do it now while the workout is open, or mark it done (also for a day after finishing).
+    withdrawn = attempt.stop_reason == "withdrawn"
+    open_now = session.finished_at is None
+    skipped_elsewhere = next((a for a in attempts if a.pk != attempt.pk and a.stop_reason != "withdrawn"
+                              and any(s.status == "skipped" for s in a.sets.all())), None) if open_now else None
     ctx = {
+        "can_reopen": open_now and workouts.can_reopen(attempt, request.user.profile),
+        "can_mark_done": not withdrawn and (open_now or timezone.now() - session.finished_at <= dt.timedelta(hours=24)),
+        "skipped_elsewhere": skipped_elsewhere,
         "session": _session_ctx(session),
         "attempt": {"pk": attempt.pk, "index": attempts.index(next(a for a in attempts if a.pk == attempt.pk)) + 1,
                     "total": len(attempts), "steps": steps, "exercise": exercise_view(attempt.exercise, request.user),
                     "weight": attempt.weight, "can_change_weight": len(weights) > 1 and phase == "set"},
-        "sets": [{"number": s.number, "target": s.target, "actual": s.actual, "status": s.status, "unit": attempt.unit} for s in sets],
+        "sets": [{"pk": s.pk, "number": s.number, "target": s.target, "actual": s.actual, "status": s.status, "unit": attempt.unit} for s in sets],
         "current_set": {"pk": current.pk, "number": current.number, "target": current.target,
                         "unit": "seconds" if attempt.unit == "seconds" else "reps"} if current else None,
         "next_set": {"number": current.number} if current else None,
@@ -454,6 +462,27 @@ def undo_set(request, pk):
     return redirect("workouts:attempt", a.pk)
 
 
+def _change_skipped(request, pk, change):
+    s = get_object_or_404(SetResult, pk=pk, attempt__session__user=request.user)
+    try:
+        change(request.user, s.pk)
+    except workouts.Refused as e:
+        messages.error(request, str(e))
+    return redirect("workouts:attempt", s.attempt_id)
+
+
+@require_POST
+@app_view()
+def reopen_set(request, pk):
+    return _change_skipped(request, pk, workouts.reopen_set)
+
+
+@require_POST
+@app_view()
+def mark_done(request, pk):
+    return _change_skipped(request, pk, workouts.mark_done)
+
+
 SWAP_REASONS = SessionExercise.REASONS
 
 
@@ -552,13 +581,17 @@ def finish(request, pk):
 @app_view()
 def edit_attempt(request, pk):
     attempt = get_object_or_404(SessionExercise.objects.select_related("exercise", "session"), pk=pk, session__user=request.user)
-    sets = [s for s in attempt.sets.all() if s.status in ("completed", "partial")]
+    fixable = ("completed", "partial") if attempt.stop_reason == "withdrawn" else ("completed", "partial", "skipped")
+    sets = [s for s in attempt.sets.all() if s.status in fixable]
     for s in sets:
         s.field = f"set_{s.pk}"
+        s.shown = s.target if s.status == "skipped" else s.actual
     error = ""
     if request.method == "POST":
         try:
             for s in sets:
+                if s.status == "skipped" and f"did_{s.pk}" not in request.POST:
+                    continue
                 value = request.POST.get(f"set_{s.pk}")
                 if value not in (None, "") and int(value) != s.actual:
                     workouts.edit_set(request.user, s.pk, int(value))

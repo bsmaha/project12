@@ -380,3 +380,59 @@ def test_skipped_or_unstarted_session_cannot_be_finished(planned_user, client_fo
     c.post(reverse("workouts:finish", args=[s.pk]))
     s.refresh_from_db()
     assert s.status == "skipped" and s.finished_at is None
+
+
+@pytest.mark.django_db
+def test_a_set_skipped_by_mistake_can_be_done_or_marked_done(planned_user, client_for):
+    c = client_for(planned_user)
+    s = first_session(planned_user)
+    a = s.attempts.filter(unit="reps").first()
+    s1, s2 = list(a.sets.all())[:2]
+    c.post(reverse("workouts:log_set", args=[s1.pk]), {"status": "skipped"})
+    c.post(reverse("workouts:log_set", args=[s2.pk]), {"actual": s2.target})
+    # go back: the earlier set is the current one again, and is logged like any other
+    c.post(reverse("workouts:reopen_set", args=[s1.pk]))
+    r = c.get(reverse("workouts:attempt", args=[a.pk]))
+    assert r.context["phase"] == "set" and r.context["current_set"]["pk"] == s1.pk
+    c.post(reverse("workouts:log_set", args=[s1.pk]), {"actual": s1.target - 1})
+    # neither button touches a set that has a number, such as from a second tap
+    c.post(reverse("workouts:reopen_set", args=[s1.pk]))
+    c.post(reverse("workouts:mark_done", args=[s1.pk]))
+    s1.refresh_from_db()
+    assert (s1.status, s1.actual) == ("partial", s1.target - 1)
+    # mark done: in one tap, a timed hold included
+    hold = first_set(s, "seconds")
+    c.post(reverse("workouts:log_set", args=[hold.pk]), {"status": "skipped"})
+    c.post(reverse("workouts:mark_done", args=[hold.pk]))
+    hold.refresh_from_db()
+    assert (hold.status, hold.actual) == ("completed", hold.target)
+
+
+@pytest.mark.django_db
+def test_a_skipped_set_after_finishing_and_the_limits(planned_user, client_for):
+    c = client_for(planned_user)
+    s = first_session(planned_user)
+    a = s.attempts.filter(unit="reps").first()
+    x = a.sets.first()
+    c.post(reverse("workouts:log_set", args=[x.pk]), {"status": "skipped"})
+    log_all(c, s)
+    c.post(reverse("workouts:finish", args=[s.pk]))
+    s.refresh_from_db()
+    assert s.status == "partial"
+    with pytest.raises(workouts.Refused):
+        workouts.reopen_set(planned_user, x.pk)  # a finished workout doesn't start again
+    edit = reverse("workouts:edit_attempt", args=[a.pk])
+    c.post(edit, {f"set_{x.pk}": x.target})  # not ticked: stays skipped
+    x.refresh_from_db()
+    assert x.status == "skipped"
+    c.post(edit, {f"set_{x.pk}": x.target, f"did_{x.pk}": "1"})
+    x.refresh_from_db(); s.refresh_from_db()
+    assert x.status == "completed" and s.status == "completed"
+    # another member can't touch it, and after a day it is history
+    SetResult.objects.filter(pk=x.pk).update(status="skipped", actual=None)
+    other = client_for(make_user("other@example.com", onboarded_at=timezone.now()))
+    for name in ("reopen_set", "mark_done"):
+        assert other.post(reverse(f"workouts:{name}", args=[x.pk])).status_code == 404
+    ScheduledSession.objects.filter(pk=s.pk).update(finished_at=timezone.now() - dt.timedelta(hours=25))
+    with pytest.raises(workouts.Refused):
+        workouts.mark_done(planned_user, x.pk)

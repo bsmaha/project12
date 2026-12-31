@@ -279,23 +279,65 @@ def undo_last(user, attempt_pk):
     return a
 
 
+def reopen_set(user, set_pk):
+    close_stale(user)
+    return _reopen_set(user, set_pk)
+
+
+@transaction.atomic
+def _reopen_set(user, set_pk):
+    """Go back to a set the member skipped, whichever it was, and do it now. A repeated tap changes nothing."""
+    s = SetResult.objects.get(pk=set_pk, attempt__session__user=user)
+    a = _locked_attempt(user, s.attempt_id)
+    _check_trainable(a.session)
+    s.refresh_from_db()
+    if s.status != "skipped":
+        return s
+    if not can_reopen(a, Profile.objects.get(user=user)):
+        raise Refused("That exercise isn't available to you now.")
+    a.sets.filter(status="pending").update(started_at=None)  # a hold left running starts again when its turn comes
+    s.status, s.logged_at, s.started_at = "pending", None, None
+    s.save(update_fields=["status", "logged_at", "started_at"])
+    a.resting_until = None
+    a.save(update_fields=["resting_until"])
+    return s
+
+
+def can_reopen(attempt, profile):
+    """Sets the server closed never reopen, nor an exercise the safety answers now rule out."""
+    return attempt.stop_reason != "withdrawn" and not (attempt.exercise.overhead and profile.gentle_start)
+
+
+@transaction.atomic
+def mark_done(user, set_pk):
+    """A set skipped by mistake was done: logged at its target. Never overwrites a number already logged."""
+    s = SetResult.objects.select_related("attempt").get(pk=set_pk, attempt__session__user=user)
+    _lock_session(user, s.attempt.session_id)
+    s.refresh_from_db()
+    return edit_set(user, set_pk, s.target) if s.status == "skipped" else s
+
+
 @transaction.atomic
 def edit_set(user, set_pk, actual):
-    """Correct a number on the recap. Finished sessions stay editable for 24 hours, then they are history."""
+    """Correct a number on the recap, or give a skipped set the one it was done with. Finished sessions stay editable for 24 hours, then they are history."""
     s = SetResult.objects.select_related("attempt").get(pk=set_pk, attempt__session__user=user)
     session = _lock_session(user, s.attempt.session_id)
     s = SetResult.objects.select_for_update().select_related("attempt__session").get(pk=set_pk)
     if session.finished_at and timezone.now() - session.finished_at > dt.timedelta(hours=24):
         raise Refused("Sessions can be corrected for 24 hours after finishing.")
-    if s.status in ("pending", "skipped", "stopped"):
-        raise Refused("Only logged sets can be corrected here.")
+    if s.status in ("pending", "stopped") or (s.status == "skipped" and s.attempt.stop_reason == "withdrawn"):
+        raise Refused("Only logged or skipped sets can be corrected here.")
     limit = MAX_HOLD_SECONDS if s.attempt.unit == "seconds" else MAX_REPS
     actual = int(actual)
     if not 0 <= actual <= limit:
         raise ValueError("actual out of range")
+    if s.status == "skipped":  # done after all: from here on it counts like any set logged with its weight
+        s.load = s.attempt.weight
+        if session.finished_at is None:
+            s.logged_at = timezone.now()
     s.actual = actual
     s.status = "completed" if actual >= s.target else "partial"
-    s.save(update_fields=["actual", "status"])
+    s.save(update_fields=["actual", "status", "load", "logged_at"])
     if session.finished_at is not None:
         session.status = "completed" if is_complete(session) else "partial"
         session.save(update_fields=["status"])
