@@ -45,14 +45,14 @@ RULES = [("Two or more similar sessions felt comfortable, with no symptoms the n
 
 
 @require_GET
-def web_manifest(request):
+def web_manifest(request, name="Project12"):
     """The name and icon a phone uses for a shortcut on its home screen. It opens in the browser, as the site does: signing in and
     Google Drive work the same there, and nothing is kept offline."""
     icons = [("icon-192", 192, "any"), ("icon-512", 512, "any"), ("icon-maskable-512", 512, "maskable")]
     return JsonResponse({
-        "id": reverse("today"), "name": "Project12", "short_name": "Project12", "start_url": reverse("today"), "scope": "/", "display": "browser",
+        "id": reverse("today"), "name": name, "short_name": name, "start_url": reverse("today"), "scope": "/", "display": "browser",
         "theme_color": "#0057B7", "background_color": "#FFFFFF",
-        "icons": [{"src": static(f"project12/img/{name}.png"), "sizes": f"{n}x{n}", "type": "image/png", "purpose": purpose} for name, n, purpose in icons],
+        "icons": [{"src": static(f"project12/img/{file}.png"), "sizes": f"{n}x{n}", "type": "image/png", "purpose": purpose} for file, n, purpose in icons],
     }, content_type="application/manifest+json")
 
 
