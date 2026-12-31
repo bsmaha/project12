@@ -165,12 +165,16 @@ class Kind:
         the notice of the decision, or None. Answer whether it reached them."""
         return False
 
-    def address(self, space, page, user=None):
-        """A link for an email to `user`, or to whoever moderates."""
-        return settings.PUBLIC_BASE_URL + reverse(f"community:{page}", args=[space.uid])
+    def address(self, space, page, user=None, *args):
+        """A link for an email to `user`, or to whoever moderates. `args`: what the page's address has after the space."""
+        return settings.PUBLIC_BASE_URL + reverse(f"community:{page}", args=[space.uid, *args])
 
     def email(self, user, space, **facts):
         """Send the email about new replies in a look of its own and answer True. False: the usual one is right."""
+        return False
+
+    def letter(self, user, space, what, **facts):
+        """The same for the emails of by_mail.py: `what` is "texts" (new replies in one topic) or "refused" (an answer that wasn't posted)."""
         return False
 
     def tidy(self, now):

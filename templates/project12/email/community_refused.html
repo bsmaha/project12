@@ -1,0 +1,8 @@
+{% extends "project12/email/base.html" %}
+{% block preheader %}Open it to see why.{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;">Hi {{ user.display_name }},</p>
+<p style="margin:0 0 4px 0;">Your answer by email wasn't posted in the community. {{ why }}</p>
+{% include "project12/email/_button.html" with url=link label="Open the topic" %}
+{% endblock %}
+{% block footer %}{% include "project12/email/_optional_footer.html" %}{% endblock %}

@@ -8,7 +8,7 @@
     <main class="p12-screen__body p12-com-main"><h1 class="p12-h1">Guidelines</h1>
       <p class="p12-lede">A place for adults to swap what works. {{ run_by }}</p>
       <section class="p12-panel">{% include "project12/app/community/_rules.html" %}</section>
-      <section class="p12-panel"><h2>What others see</h2><p style="margin:0">Your community name, the colour behind its initial, and what you type. Never your email, account name, training, journals, measurements or photos. AI features never read the community.</p></section>
+      <section class="p12-panel"><h2>What others see</h2><p style="margin:0">Your community name, the colour behind its initial, and what you type. Never your email, account name, training, journals, measurements or photos. AI features never read the community.</p>{% if by_mail %}<p style="margin:0">Members can get replies by email. A copy in somebody's mailbox stays there when you change or delete your reply.</p>{% endif %}</section>
     </main>
   </div>
   {% include "project12/includes/_tabbar.html" with active="" %}

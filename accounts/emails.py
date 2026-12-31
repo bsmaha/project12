@@ -50,10 +50,10 @@ def layout_context():
             "logo_url": absolute(static("project12/img/email-mark.png"))}
 
 
-def build(template, user, subject, headers=None, **context):
+def build(template, user, subject, headers=None, reply_to=None, **context):
     ctx = {"user": user, "subject": subject, **layout_context(), **context}
     msg = EmailMultiAlternatives(subject, render_to_string(f"project12/email/{template}.txt", ctx),
-                                 settings.DEFAULT_FROM_EMAIL, [user.email], headers=headers)
+                                 settings.DEFAULT_FROM_EMAIL, [user.email], headers=headers, reply_to=reply_to)
     msg.attach_alternative(render_to_string(f"project12/email/{template}.html", ctx), "text/html")
     return msg
 
@@ -67,8 +67,8 @@ def send_verification(user):
     return send("verify", user, "Confirm your email for Project12", link=link)
 
 
-def send_optional(template, user, subject, **context):
+def send_optional(template, user, subject, headers=None, **context):
     """Opt-in email (reminders, weekly summary): carries a one-click unsubscribe link and RFC 8058 headers."""
     unsub = absolute(reverse("unsubscribe", args=[unsubscribe_token(user)]))
-    headers = {"List-Unsubscribe": f"<{unsub}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    headers = {**(headers or {}), "List-Unsubscribe": f"<{unsub}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     return build(template, user, subject, headers=headers, unsubscribe_link=unsub, **context).send()

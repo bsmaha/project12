@@ -1,0 +1,9 @@
+{% autoescape off %}Hi {{ user.display_name }},
+
+Your answer by email wasn't posted in the community. {{ why }}
+
+Open the topic: {{ link }}
+
+Turn these emails off: {{ settings_link }}
+Unsubscribe in one click: {{ unsubscribe_link }}
+{% endautoescape %}

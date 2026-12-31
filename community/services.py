@@ -21,7 +21,7 @@ from training.program_file import bad_text
 from training.shared import CONTACT
 
 from . import kinds
-from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Report, Restriction, Space, Topic
+from .models import Action, Block, Follow, Member, Notice, Post, Reaction, Received, ReplyAddress, Report, Restriction, Space, Topic
 
 log = logging.getLogger("project12.community")
 User = get_user_model()
@@ -31,6 +31,7 @@ NEW_FOR = dt.timedelta(days=2)  # somebody this new can't post links
 KEEP_REPORTS, KEEP_ACTIONS = dt.timedelta(days=90), dt.timedelta(days=365)  # closed reports; the log
 KEEP_REMOVED, KEEP_LIMITS, KEEP_NOTICES = dt.timedelta(days=90), dt.timedelta(days=365), dt.timedelta(days=90)  # removed posts; limits that ended
 ASK_MAX = 1000
+KEEP_ADDRESSES = dt.timedelta(days=30)  # how long an email can be answered (by_mail.py)
 OUTCOMES = ("removed topic", "removed reply", "restored topic", "restored reply", "pinned", "unpinned", "closed", "reopened")  # what anybody there can see
 DECISIONS = ("removed", "limited", "warned", "renamed")
 REMIND = dt.timedelta(days=7)  # while reports stay open
@@ -57,6 +58,10 @@ class ShutOut(Exception):
 
 class Refused(Exception):
     """Nothing was saved. The message can be shown."""
+
+
+class Limited(Refused):
+    """They may only read for now. An email never says that (inbound.py)."""
 
 
 @dataclass
@@ -172,7 +177,7 @@ def _writer(user, space):
     if here.member is None:
         raise NotJoined
     if here.limit:
-        raise Refused("You can read the community, but not write in it for now.")
+        raise Limited("You can read the community, but not write in it for now.")
     return here
 
 
@@ -240,13 +245,14 @@ def join(user, space, name, look="blue", adult=False, agreed=False):
 
 
 @transaction.atomic
-def settings(user, space, name, look, emails=False, news=False):
-    """Name, colour and emails. Somebody who can't write now can still stop the emails, but keeps their name."""
+def settings(user, space, name, look, emails=False, news=False, texts=False):
+    """Name, colour and emails. `texts`: the emails about replies have what was written and can be answered, nothing without `emails`. Somebody who can't write now can still stop the emails, but keeps their name."""
     here = enter(user, space, lock=True)
     if here.member is None:
         raise NotJoined
-    fields = {"look": _look(look), "emails": bool(emails), "news": bool(news)}
-    if emails and not here.member.emails or news and not here.member.news:
+    fields = {"look": _look(look), "emails": bool(emails), "news": bool(news), "texts": bool(emails and texts)}
+    had = here.member.emails and here.member.texts
+    if emails and not here.member.emails or news and not here.member.news or fields["texts"] and not had:
         fields["emailed_at"] = timezone.now()  # count from now on
     if name != here.member.name:
         if here.limit:
@@ -257,6 +263,8 @@ def settings(user, space, name, look, emails=False, news=False):
             Member.objects.filter(pk=here.member.pk).update(**fields)
     except IntegrityError as e:
         raise Refused("Somebody here already uses that name. Choose another one.") from e
+    if not (had and fields["texts"]):
+        here.member.reply_addresses.all().delete()  # what was sent before can't be answered any more, also not once it's on again
 
 
 # ---- leaving -------------------------------------------------------------------------------------------------------------------
@@ -301,7 +309,7 @@ def leave(user, space, keep=False):
         return
     _erase(member, removed_only=keep and member.left_at is None)
     if limit_of(member) or member.posts.exists() or member.reported.filter(closed_at__isnull=True).exists():
-        for rows in (member.follows, member.notices, member.blocks, Reaction.objects.filter(member=member)):
+        for rows in (member.follows, member.notices, member.blocks, member.reply_addresses, Reaction.objects.filter(member=member)):
             rows.all().delete()
         Member.objects.filter(pk=member.pk).update(name="", emails=False, news=False, left_at=timezone.now())
     else:
@@ -323,7 +331,7 @@ def memberships(user):
 
 def export_rows(user):
     """What the member wrote and chose, for their export. Never what anybody else wrote."""
-    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "said_18_or_older_at": m.adult_at and m.adult_at.isoformat(), "guidelines": m.guidelines, "emails": m.emails, "announcement_emails": m.news,
+    return [{"community": kinds.of(m.space).title(m.space), "name_shown": m.name, "joined_at": m.joined_at.isoformat(), "said_18_or_older_at": m.adult_at and m.adult_at.isoformat(), "guidelines": m.guidelines, "emails": m.emails, "emails_with_text": m.emails and m.texts, "announcement_emails": m.news,
              "left_at": m.left_at and m.left_at.isoformat(),
              "posts": [{"topic": p.topic.title if p.first else None, "text": p.text, "reply": not p.first, "at": p.created_at.isoformat(),
                         "removed": bool(p.removed_at or p.topic.removed_at)} for p in m.posts.select_related("topic").order_by("created_at", "pk")]}
@@ -506,7 +514,7 @@ def start(user, space, category, title, text, form_key, mail=True):
 
 
 @transaction.atomic
-def reply(user, space, topic_uid, text, form_key):
+def reply(user, space, topic_uid, text, form_key, by_mail=False):
     here = _writer(user, space)
     if done := Post.objects.filter(author=here.member, form_key=form_key).select_related("topic").first():
         return done
@@ -515,7 +523,7 @@ def reply(user, space, topic_uid, text, form_key):
         raise Refused("This topic is closed to new replies.")
     text = _text(here, text, TEXT_MAX, "your reply")
     _not_too_often(here.member, "reply", 20, 3600)
-    p = Post.objects.create(topic=t, author=here.member, text=text, form_key=form_key)
+    p = Post.objects.create(topic=t, author=here.member, text=text, form_key=form_key, by_mail=by_mail)
     Topic.objects.filter(pk=t.pk).update(last_at=p.created_at)
     _follow(t, here.member)
     readers = Member.objects.select_related("user").filter(follows__topic=t, follows__on=True, left_at__isnull=True).exclude(pk=here.member.pk).exclude(
@@ -980,6 +988,8 @@ def tidy(now=None):
             _sweep([pk])
     Restriction.objects.filter(Q(lifted_at__lt=now - KEEP_LIMITS) | Q(until__lt=now - KEEP_LIMITS)).delete()
     Notice.objects.filter(created_at__lt=now - KEEP_NOTICES).delete()
+    ReplyAddress.objects.filter(Q(created_at__lt=now - KEEP_ADDRESSES) | Q(member__emails=False) | Q(member__texts=False)).delete()
+    Received.objects.filter(at__lt=now - 2 * KEEP_ADDRESSES).delete()
     Report.objects.filter(closed_at__lt=now - KEEP_REPORTS).delete()
     Action.objects.filter(at__lt=now - KEEP_ACTIONS).delete()
     slot = int(now.timestamp()) // 900 % 96  # of the day's quarter hours
