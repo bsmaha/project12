@@ -8,7 +8,7 @@ from typing import Callable
 
 from django.utils import timezone
 
-VERSION = "2026-12-17"
+VERSION = "2026-12-31"
 
 _parts = {}
 
