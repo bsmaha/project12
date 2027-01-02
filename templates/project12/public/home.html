@@ -121,6 +121,14 @@
     <p class="p12-lede">Project12 is general fitness, not medical treatment. If you have pain, weakness or limited overhead movement, get assessed first. Check bars and straps before each session. Stop on pain: the app will never push you to finish.</p></aside>
 </div></section>
 
+{% if request.get_host == 'p12.fit' %}
+<section id="for-coaches"><div class="p12-wrap p12-section" style="gap:20px">
+  <h2 style="margin:0;font-size:2.125rem">Turn your coaching expertise into your own fitness business.</h2>
+  <p class="p12-lede" style="max-width:760px">Create personalized training programs, launch your branded website, manage clients and offer your own fitness coaching app — all with Project12 for Coaches.</p>
+  <div><a class="p12-btn p12-btn--primary" href="https://coaches.p12.fit/">Explore Project12 for Coaches →</a></div>
+</div></section>
+{% endif %}
+
 <section class="p12-cta"><div class="p12-wrap" style="padding-block:72px;display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap">
   <h2 style="margin:0;font-size:2.5rem;line-height:1.1">{% if own %}Follow my goal,<br>or bring your own.{% else %}Your first session is<br>about ten minutes.{% endif %}</h2>
   <a class="p12-btn p12-btn--yellow" style="min-height:64px;font-size:1.3125rem;padding:0 36px" href="{% url 'signup' %}" data-p12-event="cta_signup">Start training</a>
