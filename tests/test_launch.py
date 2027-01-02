@@ -310,3 +310,13 @@ def test_privacy_page_is_no_draft_claims_no_review_and_covers_own_programs_once_
     assert "whether your plan has a gentle start" in html
     settings.P12_OWN_PROGRAM = True
     assert "Optional own program" in Client().get(reverse("privacy")).content.decode()
+
+
+@pytest.mark.django_db
+def test_coach_cross_promotion_on_official_free_site_only(settings, catalog):
+    settings.ALLOWED_HOSTS = ["p12.fit", "testserver"]
+    html = Client(HTTP_HOST="p12.fit").get(reverse("home")).content.decode()
+    assert html.count('href="https://coaches.p12.fit/"') == 3
+    assert 'id="for-coaches"' in html and "For Coaches" in html
+    assert 'href="https://coaches.p12.fit/"' in Client(HTTP_HOST="p12.fit").get(reverse("program")).content.decode()
+    assert "coaches.p12.fit" not in Client().get(reverse("home")).content.decode()
